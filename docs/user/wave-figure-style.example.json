@@ -1,0 +1,21 @@
+{
+  "comment": "Example style for SIMILERA waveform figures (docs/user/waveform-figure-export.md). Navy #1F4E79 is only an example colour. Keys not given keep the built-in values.",
+  "width": 340,
+  "row_height": 12,
+  "row_gap": 5,
+  "font_family": "Helvetica, Arial, sans-serif",
+  "font_size": 7,
+  "tikz_font": "\\sffamily",
+  "line_color": "#1F4E79",
+  "line_width": 0.7,
+  "bus_fill": "#EAF0F6",
+  "partial_fill": "#F2F2F2",
+  "x_fill": "#F2F2F2",
+  "x_hatch": true,
+  "z_color": "#7F7F7F",
+  "show_grid": true,
+  "grid_color": "#E3E3E3",
+  "clock_edges": "rising",
+  "clock_lines": true,
+  "marker_color": "#1F4E79"
+}

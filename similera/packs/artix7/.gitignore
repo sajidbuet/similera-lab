@@ -1,0 +1,2 @@
+# the chip databases are produced by tools/regenerate-chipdb.sh and are not committed (40 MB and 30 MB)
+chipdb/

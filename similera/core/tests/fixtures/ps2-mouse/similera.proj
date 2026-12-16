@@ -1,0 +1,5 @@
+format=1
+name=ps2-mouse
+top=ps2_mouse
+part=xc7a100tcsg324-1
+constraints=ps2_mouse.xdc

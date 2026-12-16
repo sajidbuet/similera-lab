@@ -1,0 +1,926 @@
+Info: Using uarch 'xilinx' for device 'xc7a100tcsg324-1'
+
+Info: Parsing XDC file...
+Info: Packing constants..
+Info: Inserting IO buffers..
+Info:     IO port 'led[14]' driven by OBUF '$iopadmap$mini_board_top.led_14'
+Info:     IO port 'led[13]' driven by OBUF '$iopadmap$mini_board_top.led_13'
+Info:     IO port 'led[12]' driven by OBUF '$iopadmap$mini_board_top.led_12'
+Info:     IO port 'led[11]' driven by OBUF '$iopadmap$mini_board_top.led_11'
+Info:     IO port 'led[10]' driven by OBUF '$iopadmap$mini_board_top.led_10'
+Info:     IO port 'led[9]' driven by OBUF '$iopadmap$mini_board_top.led_9'
+Info:     IO port 'led[8]' driven by OBUF '$iopadmap$mini_board_top.led_8'
+Info:     IO port 'led[7]' driven by OBUF '$iopadmap$mini_board_top.led_7'
+Info:     IO port 'led[6]' driven by OBUF '$iopadmap$mini_board_top.led_6'
+Info:     IO port 'led[5]' driven by OBUF '$iopadmap$mini_board_top.led_5'
+Info:     IO port 'led[4]' driven by OBUF '$iopadmap$mini_board_top.led_4'
+Info:     IO port 'led[3]' driven by OBUF '$iopadmap$mini_board_top.led_3'
+Info:     IO port 'led[2]' driven by OBUF '$iopadmap$mini_board_top.led_2'
+Info:     IO port 'led[1]' driven by OBUF '$iopadmap$mini_board_top.led_1'
+Info:     IO port 'led[0]' driven by OBUF '$iopadmap$mini_board_top.led'
+Info:     IO port 'cpu_resetn' driven by IBUF '$iopadmap$mini_board_top.cpu_resetn'
+Info:     IO port 'clk' driven by IBUF '$iopadmap$mini_board_top.clk'
+Info:     IO port 'btnc' driven by IBUF '$iopadmap$mini_board_top.btnc'
+Info:     IO port 'sw[1]' driven by IBUF '$iopadmap$mini_board_top.sw_1'
+Info:     IO port 'sw[0]' driven by IBUF '$iopadmap$mini_board_top.sw'
+Info:     IO port 'led[15]' driven by OBUF '$iopadmap$mini_board_top.led_15'
+Info:     Constraining 'led[14]' to pad 'X0Y146/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'led[13]' to pad 'X0Y150/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'led[12]' to pad 'X0Y138/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'led[11]' to pad 'X0Y136/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'led[10]' to pad 'X0Y150/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'led[9]' to pad 'X0Y134/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'led[8]' to pad 'X0Y138/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'led[7]' to pad 'X0Y142/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'led[6]' to pad 'X0Y140/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'led[5]' to pad 'X0Y142/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'led[4]' to pad 'X0Y119/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'led[3]' to pad 'X0Y121/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'led[2]' to pad 'X0Y88/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'led[1]' to pad 'X0Y102/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'led[0]' to pad 'X0Y90/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'cpu_resetn' to pad 'X0Y59/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'clk' to pad 'X147Y77/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'btnc' to pad 'X0Y123/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'sw[1]' to pad 'X0Y111/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'sw[0]' to pad 'X0Y102/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'led[15]' to pad 'X0Y148/IOB_X0Y0.IOB33S.PAD'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led_14'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led_13'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led_12'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led_11'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led_10'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led_9'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led_8'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led_7'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led_6'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led_5'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led_4'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led_3'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led_2'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led_1'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led'
+Info: Generating input buffer for '$iopadmap$mini_board_top.cpu_resetn'
+Info: Generating input buffer for '$iopadmap$mini_board_top.clk'
+Info: Generating input buffer for '$iopadmap$mini_board_top.btnc'
+Info: Generating input buffer for '$iopadmap$mini_board_top.sw_1'
+Info: Generating input buffer for '$iopadmap$mini_board_top.sw'
+Info: Generating output buffer for '$iopadmap$mini_board_top.led_15'
+Info:     Created 21 PAD cells from:
+Info:             21x PAD
+Info: Preparing clocking...
+Info: Packing constants..
+Info: Packing IOLOGIC...
+Info: Packing cfg...
+Info: Packing PLLs...
+Info: Packing global buffers...
+Info:     Constrained BUFGCTRL '$auto$clkbufmap.cc:261:execute$3363' to bel 'X78Y103/BUFGCTRL_X0Y0.BUFGCTRL' based on dedicated routing
+Info: Packing Gigabit Transceivers..
+Info: Generating derived timing constraints...
+Info:     Derived frequency constraint of 100.0 MHz for net $auto$clkbufmap.cc:262:execute$3364
+Info:     Derived frequency constraint of 100.0 MHz for net u_ce.clk
+Info: Packing MUX[789]s..
+Info: Packing carries..
+Info:    Grouped 68 MUXCYs and 68 XORCYs into 6 chains.
+Info:    Moved 8 shared LUTs driving carry S inputs into the carry site.
+Info:    Blasted 0 non-chain MUXCYs and 0 non-chain XORCYs to soft logic
+Info: Packing LUTs..
+Info:     Created 257 SLICE_LUTX cells from:
+Info:            186x LUT1
+Info:             15x LUT2
+Info:              4x LUT3
+Info:             15x LUT4
+Info:              1x LUT5
+Info:             36x LUT6
+Info: Packing DRAM..
+Info:    Transformed 0 tied-low DRAM address inputs to be tied-high
+Info: Packing BRAM..
+Info: BRAM cascade scan: 0 BRAM(s), 0 tie(s) seen, 0 dropped
+Info: Packing DSPs..
+Info: Packing flipflops..
+Info:     Created 91 SLICE_FFX cells from:
+Info:             91x FDRE
+Info:     Created 27 SELMUX2_1 cells from:
+Info:             18x MUXF7
+Info:              9x MUXF8
+Info: Constrained 62 LUTFF pairs.
+Info: Checksum: 0xef2d5eb1
+
+Info: Device utilisation:
+Info: 	          SLICE_LUTX:     265/ 126800     0%
+Info: 	           SLICE_FFX:      91/ 126800     0%
+Info: 	              CARRY4:      17/  15850     0%
+Info: 	          PSEUDO_GND:       1/      1   100%
+Info: 	          PSEUDO_VCC:       1/      1   100%
+Info: 	               HARD0:       0/   2376     0%
+Info: 	             DSP48E1:       0/    240     0%
+Info: 	                 PAD:      21/    630     3%
+Info: 	       IOB33M_OUTBUF:       0/    144     0%
+Info: 	       IOB33S_OUTBUF:       0/    144     0%
+Info: 	        IOB33_OUTBUF:      16/    300     5%
+Info: 	     IOB33M_INBUF_EN:       0/    144     0%
+Info: 	     IOB33S_INBUF_EN:       0/    144     0%
+Info: 	      IOB33_INBUF_EN:       5/    300     1%
+Info: 	IOB33M_TERM_OVERRIDE:       0/    144     0%
+Info: 	IOB33S_TERM_OVERRIDE:       0/    144     0%
+Info: 	 IOB33_TERM_OVERRIDE:       0/    300     0%
+Info: 	       PULL_OR_KEEP1:       0/    588     0%
+Info: 	            IDELAYE2:       0/    300     0%
+Info: 	        OLOGICE3_TFF:       0/    300     0%
+Info: 	      OLOGICE3_OUTFF:       0/    300     0%
+Info: 	       OLOGICE3_MISR:       0/    300     0%
+Info: 	           OSERDESE2:       0/    300     0%
+Info: 	        ILOGICE3_IFF:       0/    300     0%
+Info: 	ILOGICE3_ZHOLD_DELAY:       0/    300     0%
+Info: 	           ISERDESE2:       0/    300     0%
+Info: 	                BUFR:       0/     24     0%
+Info: 	               BUFIO:       0/     24     0%
+Info: 	            BUFGCTRL:       1/     32     3%
+Info: 	            PCIE_2_1:       0/      1     0%
+Info: 	               BSCAN:       0/      4     0%
+Info: 	            DCIRESET:       0/      1     0%
+Info: 	            DNA_PORT:       0/      1     0%
+Info: 	           EFUSE_USR:       0/      1     0%
+Info: 	                BUFG:       0/     32     0%
+Info: 	              BUFHCE:       0/     96     0%
+Info: 	            FIFO18E1:       0/    135     0%
+Info: 	       GTPE2_CHANNEL:       0/      8     0%
+Info: 	        GTPE2_COMMON:       0/      2     0%
+Info: 	         IBUFDS_GTE2:       0/      4     0%
+Info: 	          IDELAYCTRL:       0/      6     0%
+Info: 	            INVERTER:       0/    144     0%
+Info: 	          MMCME2_ADV:       0/      6     0%
+Info: 	        OLOGICE2_TFF:       0/    300     0%
+Info: 	      OLOGICE2_OUTFF:       0/    300     0%
+Info: 	           PLLE2_ADV:       0/      6     0%
+Info: 	            RAMB18E1:       0/    270     0%
+Info: 	            RAMB36E1:       0/    135     0%
+Info: 	           SELMUX2_1:      27/  48750     0%
+Info: 	        RAMBFIFO36E1:       0/    135     0%
+Info: 	           FRAME_ECC:       0/      1     0%
+Info: 	                ICAP:       0/      2     0%
+Info: 	             STARTUP:       0/      1     0%
+Info: 	          USR_ACCESS:       0/      1     0%
+Info: 	              BUFFER:       0/     42     0%
+Info: 	        ILOGICE2_IFF:       0/    300     0%
+Info: 	       OLOGICE2_MISR:       0/    300     0%
+
+Info:     source at X72Y103 reached 816 of 2401 offsets
+Info:     source at X59Y110 reached 658 of 2401 offsets
+Info:     source at X84Y94 reached 799 of 2401 offsets
+Info: Delay matrix: 1675 of 2401 offsets measured from 3 sources in 3.16s (window 24).
+Info: Delay matrix: interpolated 726 structural holes.
+Info: Delay matrix: out-of-window rates 13.1 ps/tile (x), 20.6 ps/tile (y).
+Info: Indexed 42 control sets.
+Info: Placed 21 cells based on constraints.
+Info: Creating initial analytic placement for 130 cells, random placement wirelen = 42107.
+Info:     at initial placer iter 0, wirelen = 799
+Info:     at initial placer iter 1, wirelen = 647
+Info:     at initial placer iter 2, wirelen = 623
+Info:     at initial placer iter 3, wirelen = 626
+Info: Running main analytical placer, max placement attempts per cell = 24753.
+Info:     at iteration #1, type ALL: wirelen solved = 624, spread = 2048, legal = 3444; time = 0.03s
+Info:     at iteration #2, type ALL: wirelen solved = 714, spread = 2697, legal = 4209; time = 0.03s
+Info:     at iteration #3, type ALL: wirelen solved = 914, spread = 2545, legal = 3055; time = 0.03s
+Info:     at iteration #4, type ALL: wirelen solved = 1030, spread = 1902, legal = 2343; time = 0.03s
+Info:     at iteration #5, type ALL: wirelen solved = 1017, spread = 1704, legal = 2050; time = 0.03s
+Info:     at iteration #6, type ALL: wirelen solved = 1053, spread = 1911, legal = 2190; time = 0.03s
+Info:     at iteration #7, type ALL: wirelen solved = 1076, spread = 1988, legal = 2297; time = 0.03s
+Info:     at iteration #8, type ALL: wirelen solved = 1095, spread = 2013, legal = 2422; time = 0.03s
+Info:     at iteration #9, type ALL: wirelen solved = 1095, spread = 1971, legal = 2297; time = 0.03s
+Info:     at iteration #10, type ALL: wirelen solved = 1128, spread = 1899, legal = 2257; time = 0.03s
+Info: HeAP Placer Time: 0.66s
+Info:   of which solving equations: 0.06s
+Info:   of which spreading cells: 0.15s
+Info:   of which strict legalisation: 0.02s
+
+Info: Running simulated annealing placer for refinement.
+Info:   at iteration #1: temp = 0.000000, timing cost = 30, wirelen = 2050
+Info:   at iteration #5: temp = 0.000000, timing cost = 29, wirelen = 1668
+Info:   at iteration #10: temp = 0.000000, timing cost = 31, wirelen = 1610
+Info:   at iteration #13: temp = 0.000000, timing cost = 30, wirelen = 1594 
+Info: SA placement time 0.17s
+
+Info: Max frequency for clock 'u_ce.clk': 167.53 MHz (PASS at 100.00 MHz)
+
+Info: Slack histogram:
+Info:  legend: * represents 1 endpoint(s)
+Info:          + represents [1,1) endpoint(s)
+Info: [  4031,   4300) |+
+Info: [  4300,   4569) | 
+Info: [  4569,   4838) | 
+Info: [  4838,   5107) | 
+Info: [  5107,   5376) |+
+Info: [  5376,   5645) |****+
+Info: [  5645,   5914) |*+
+Info: [  5914,   6183) | 
+Info: [  6183,   6452) | 
+Info: [  6452,   6721) | 
+Info: [  6721,   6990) | 
+Info: [  6990,   7259) |*******************+
+Info: [  7259,   7528) |***********+
+Info: [  7528,   7797) |******+
+Info: [  7797,   8066) |***********+
+Info: [  8066,   8335) |**********************************+
+Info: [  8335,   8604) |************************************************************ 
+Info: [  8604,   8873) |*******************************+
+Info: [  8873,   9142) |****************************+
+Info: [  9142,   9411) |*******+
+Info: Checksum: 0xc3f6872e
+Info: Running post-placement legalisation...
+Info: Routing global clocks...
+Info:     routing clock 'u_ce.clk'
+Info: Running router2...
+Info: Setting up routing resources...
+Info: Running main router loop...
+Info:     iter=1 wires=5127 overused=176 overuse=197 archfail=NA
+Info:     iter=2 wires=5160 overused=43 overuse=49 archfail=NA
+Info:     iter=3 wires=5174 overused=32 overuse=32 archfail=NA
+Info:     iter=4 wires=5182 overused=12 overuse=12 archfail=NA
+Info:     iter=5 wires=5183 overused=6 overuse=6 archfail=NA
+Info:     iter=6 wires=5184 overused=4 overuse=4 archfail=NA
+Info:     iter=7 wires=5184 overused=4 overuse=4 archfail=NA
+Info:     iter=8 wires=5184 overused=4 overuse=4 archfail=NA
+Info:     iter=9 wires=5185 overused=2 overuse=2 archfail=NA
+Info:     iter=10 wires=5186 overused=0 overuse=0 archfail=0
+Info: 1000 slowest nets by runtime:
+                                                                         $PACKER_GND_NET    106 138.7ms
+                                                                             u_cpu.ir[7]     22 22.7ms
+                                                                                  rstn_s     38 20.7ms
+                                                                                state[0]     22 17.6ms
+                                                                         u_cpu.imm_sx[1]     46 16.6ms
+                                                                                      ce     11 13.3ms
+                                                                         $PACKER_VCC_NET    154 12.1ms
+                                                                                state[1]     22 11.7ms
+                                                                             u_cpu.ir[6]     20 11.0ms
+                                                                             u_cpu.ir[5]     22 10.7ms
+                                                                             u_cpu.ir[4]     22 7.9ms
+                                                                         u_cpu.imm_sx[2]     19 7.8ms
+                                   $abc$3209$auto$simple.cc:210:make_patterns_logic$1418      8 7.3ms
+                                                             $abc$3209$blif$3209$28.A[6]     11 6.6ms
+                                   $abc$3209$auto$simple.cc:210:make_patterns_logic$1381      9 5.7ms
+                                                             $abc$3209$blif$3209$28.A[7]      8 5.4ms
+                                                                                  acc[7]      5 4.9ms
+                                                             $abc$3209$blif$3209$28.A[5]      6 4.7ms
+                                                                         u_cpu.imm_sx[0]     21 4.7ms
+                                                 $techmap3261$abc$3209$blif$3209$50.A[0]      2 4.5ms
+                                                                                  acc[3]      6 4.0ms
+                                                                                  acc[4]      6 3.8ms
+                                                                                   pc[1]     10 3.4ms
+                                                                                  acc[0]      6 3.3ms
+                                                                                  acc[5]      6 3.1ms
+                                                                                   pc[2]     10 3.0ms
+                                   $abc$3209$auto$simple.cc:210:make_patterns_logic$1389      7 3.0ms
+                                        $abc$3209$auto$simple.cc:234:combine_resets$1406     20 2.8ms
+                                                                                   pc[3]     10 2.8ms
+                                                                                   pc[0]     10 2.6ms
+                                   $abc$3209$auto$simple.cc:210:make_patterns_logic$1393      8 2.4ms
+                                                                                  acc[6]      6 2.4ms
+                                                                                  acc[1]      6 2.3ms
+                                                                            u_cpu.mdr[4]      1 2.2ms
+                                                                          u_cpu.alu_y[0]      2 2.1ms
+                                                 $techmap3265$abc$3209$blif$3209$48.A[0]      2 2.1ms
+                                                                            u_cpu.mdr[1]      2 2.0ms
+                                                                            u_s_rst.meta      1 1.9ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.X[2]      2 1.7ms
+                                                 $techmap3268$abc$3209$blif$3209$19.A[0]      2 1.7ms
+                                                                               zero_flag      2 1.7ms
+                                                 $techmap3263$abc$3209$blif$3209$49.A[0]      2 1.7ms
+                                                                           u_deb.cnt[18]      2 1.7ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.Y[0]      1 1.5ms
+                                                                            u_s_btn.meta      1 1.5ms
+                                                                               u_s_btn.d      1 1.5ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.Y[4]      1 1.4ms
+                                                 $techmap3310$abc$3209$blif$3209$17.A[0]      5 1.4ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3107      1 1.3ms
+                                                                                   btn_s      5 1.3ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.X[3]      2 1.3ms
+                                                 $techmap3282$abc$3209$blif$3209$61.A[2]      4 1.3ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.Y[7]      1 1.2ms
+                                                                             u_ce.cnt[0]      2 1.2ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3091      1 1.1ms
+                                                                                  acc[2]      6 1.1ms
+                                                                              out_reg[1]      1 1.1ms
+                                                  $techmap3281$abc$3209$blif$3209$1.A[5]      4 1.0ms
+                                                                              out_reg[0]      1 1.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.Y[6]      1 1.0ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3083      1 1.0ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3045      1 0.9ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3069      1 0.9ms
+                                                         $\u_cpu.u_ram.mem$rdreg[0]$d[2]      1 0.9ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.X[5]      2 0.9ms
+                                                                               u_s_rst.d      1 0.9ms
+                                                 $techmap3277$abc$3209$blif$3209$65.A[2]      3 0.9ms
+                                                                             u_ce.cnt[8]      2 0.9ms
+                                                                              out_reg[6]      1 0.9ms
+                                                                          u_cpu.alu_y[2]      2 0.8ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3063      1 0.8ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3067      1 0.8ms
+                                                                            u_cpu.mdr[3]      2 0.8ms
+                                              $auto$alumacc.cc:576:replace_alu$1469.Y[0]      1 0.8ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3075      1 0.8ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.Y[2]      1 0.8ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.Y[5]      1 0.8ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3097      1 0.8ms
+                                                         $\u_cpu.u_ram.mem$rdreg[0]$d[0]      1 0.8ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.X[0]      2 0.7ms
+                                                                          u_cpu.u_ram.we      8 0.7ms
+                                        $abc$3209$auto$simple.cc:234:combine_resets$1403      1 0.7ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3055      1 0.7ms
+                                                                           u_deb.cnt[10]      2 0.7ms
+                                                                          u_cpu.alu_y[3]      2 0.6ms
+                                                                              out_reg[2]      1 0.6ms
+                                                 $techmap3277$abc$3209$blif$3209$65.A[3]      3 0.6ms
+                                                                          u_cpu.alu_y[5]      2 0.6ms
+                                                                            u_deb.cnt[9]      2 0.6ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.Y[3]      1 0.6ms
+                                                                            u_cpu.mdr[7]      1 0.6ms
+                                                                           u_deb.cnt[16]      2 0.6ms
+                                              $auto$alumacc.cc:576:replace_alu$1454.Y[3]      1 0.6ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3057      1 0.6ms
+                                                                          u_cpu.alu_y[1]      2 0.6ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3095      1 0.6ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.Y[4]      1 0.6ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3081      1 0.6ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.X[4]      2 0.6ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3051      1 0.5ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.X[1]      2 0.5ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3099      1 0.5ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3073      1 0.5ms
+                                                                            u_ce.cnt[18]      2 0.5ms
+                                                                           u_s_fast.meta      1 0.5ms
+                                                         $\u_cpu.u_ram.mem$rdreg[0]$d[6]      1 0.5ms
+                                                                            u_deb.cnt[3]      2 0.5ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.Y[1]      1 0.5ms
+                                                                            u_deb.cnt[0]      2 0.5ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3089      1 0.5ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3071      1 0.5ms
+                                                  $techmap3273$abc$3209$blif$3209$9.A[1]      1 0.5ms
+                                                                           u_deb.cnt[19]      2 0.5ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3117      1 0.5ms
+                                                                          u_cpu.alu_y[7]      3 0.5ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.Y[5]      1 0.5ms
+                                                 $techmap3298$abc$3209$blif$3209$39.A[1]      1 0.5ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.X[7]      2 0.5ms
+                                                  $techmap3276$abc$3209$blif$3209$6.A[4]      1 0.5ms
+                                                 $techmap3259$abc$3209$blif$3209$51.A[0]      2 0.4ms
+                                              $auto$alumacc.cc:576:replace_alu$1469.Y[2]      1 0.4ms
+                                                                                u_ce.clk     99 0.4ms
+                                                                             u_ce.cnt[2]      2 0.4ms
+                                                                             u_ce.cnt[4]      2 0.4ms
+                                                                            u_ce.cnt[21]      2 0.4ms
+                                                         $\u_cpu.u_ram.mem$rdreg[0]$d[5]      1 0.4ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3113      1 0.4ms
+                                                                           u_deb.cnt[17]      2 0.4ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.X[6]      2 0.4ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3079      1 0.4ms
+                                                                            u_deb.cnt[8]      2 0.4ms
+                                                                             u_ce.cnt[6]      2 0.4ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3111      1 0.4ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3049      1 0.4ms
+                                                                            u_deb.cnt[1]      2 0.4ms
+                                                                            u_ce.cnt[14]      2 0.4ms
+                                                                             u_ce.cnt[1]      2 0.4ms
+                                                         $\u_cpu.u_ram.mem$rdreg[0]$d[4]      1 0.4ms
+                                                                            u_ce.cnt[13]      2 0.4ms
+                                                                              out_reg[4]      1 0.4ms
+                                                                            u_ce.cnt[20]      2 0.4ms
+                                                                           u_deb.cnt[13]      2 0.3ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3085      1 0.3ms
+                                                                             u_ce.cnt[7]      2 0.3ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3115      1 0.3ms
+                                                                            u_deb.cnt[5]      2 0.3ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3103      1 0.3ms
+                                                                            u_deb.cnt[7]      2 0.3ms
+                                                                            u_ce.cnt[19]      2 0.3ms
+                                                                            u_deb.cnt[4]      2 0.3ms
+                                                                             u_ce.cnt[3]      2 0.3ms
+                                                                               btn_press      1 0.3ms
+                                   $abc$3209$auto$simple.cc:210:make_patterns_logic$1398      1 0.3ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3101      1 0.3ms
+                                                                            u_ce.cnt[17]      2 0.3ms
+                                                                            u_ce.cnt[16]      2 0.3ms
+                                                                            u_deb.cnt[6]      2 0.3ms
+                                                                            u_ce.cnt[15]      2 0.3ms
+                                                                          u_cpu.alu_y[4]      2 0.3ms
+                                                                              out_reg[5]      1 0.3ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.Y[7]      1 0.3ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.Y[0]      1 0.3ms
+                                                                           u_deb.cnt[14]      2 0.3ms
+                                                 $techmap3298$abc$3209$blif$3209$39.A[2]      1 0.2ms
+                                                     $auto$clkbufmap.cc:262:execute$3364      1 0.2ms
+                                                                            u_deb.cnt[2]      2 0.2ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.Y[1]      1 0.2ms
+                                                         $\u_cpu.u_ram.mem$rdreg[0]$d[3]      1 0.2ms
+                                                                           u_deb.cnt[11]      2 0.2ms
+                                                                             u_ce.cnt[5]      2 0.2ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3077      1 0.2ms
+                                                 $techmap3297$abc$3209$blif$3209$40.A[0]      1 0.2ms
+                                                                             u_ce.cnt[9]      2 0.2ms
+                                                                            u_cpu.mdr[5]      1 0.2ms
+                                                                            u_ce.cnt[11]      2 0.2ms
+                                              $auto$alumacc.cc:576:replace_alu$1454.Y[0]      1 0.2ms
+                                                                            u_cpu.mdr[2]      2 0.2ms
+                                              $auto$alumacc.cc:576:replace_alu$1469.Y[3]      1 0.2ms
+                                                                            u_ce.cnt[10]      2 0.2ms
+                                                                                  fast_s      1 0.2ms
+                                              $auto$alumacc.cc:576:replace_alu$1454.Y[1]      1 0.2ms
+                                                 $techmap3294$abc$3209$blif$3209$43.A[1]      1 0.2ms
+                                                                            u_ce.cnt[12]      2 0.2ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3093      1 0.2ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3065      1 0.2ms
+                                                                              u_s_fast.d      1 0.2ms
+                                                 $techmap3297$abc$3209$blif$3209$40.A[1]      1 0.2ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3043      1 0.2ms
+                                                                           u_deb.cnt[12]      2 0.2ms
+                                                                               btn_clean      3 0.2ms
+                                                                           u_deb.cnt[15]      2 0.2ms
+                                                                            u_s_manual.d      1 0.2ms
+                                                         $\u_cpu.u_ram.mem$rdreg[0]$d[1]      1 0.2ms
+                                                                          u_cpu.alu_y[6]      2 0.2ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.Y[3]      1 0.2ms
+                                                 $techmap3294$abc$3209$blif$3209$43.A[0]      1 0.2ms
+                                                                         u_s_manual.meta      1 0.1ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3059      1 0.1ms
+                                              $auto$alumacc.cc:576:replace_alu$1469.Y[1]      1 0.1ms
+                                              $auto$alumacc.cc:576:replace_alu$1454.Y[2]      1 0.1ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.Y[6]      1 0.1ms
+                                                                              out_reg[3]      1 0.1ms
+                                                 $techmap3298$abc$3209$blif$3209$39.A[0]      1 0.1ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.Y[2]      1 0.1ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3053      1 0.1ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3047      1 0.1ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3109      1 0.1ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3087      1 0.1ms
+                                                                                  halted      1 0.1ms
+                                                  $techmap3273$abc$3209$blif$3209$9.A[0]      1 0.1ms
+                                                                              out_reg[7]      1 0.1ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3105      1 0.1ms
+                                                                            u_cpu.mdr[0]      1 0.1ms
+                                                                          u_cpu.alu_zero      1 0.1ms
+                                                                                  led[2]      1 0.0ms
+                                                                                manual_s      1 0.0ms
+                                                                            u_cpu.mdr[6]      1 0.0ms
+                                               $abc$3209$auto$rtlil.cc:3482:NotGate$3061      1 0.0ms
+                                                  $techmap3276$abc$3209$blif$3209$6.A[5]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1463.CO[3]      1 0.0ms
+        acc[5]$legal$$auto$alumacc.cc:576:replace_alu$1466.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1460.CO[7]      1 0.0ms
+                                                                    u_cpu.u_ctrl.next[0]      1 0.0ms
+        acc[3]$legal$$auto$alumacc.cc:576:replace_alu$1466.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        acc[4]$legal$$auto$alumacc.cc:576:replace_alu$1463.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+                                                                                 led[15]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1457.CO[3]      1 0.0ms
+        acc[5]$legal$$auto$alumacc.cc:576:replace_alu$1463.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+                                            $auto$alumacc.cc:576:replace_alu$1460.CO[15]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1460.CO[3]      1 0.0ms
+                                            $auto$alumacc.cc:576:replace_alu$1457.CO[15]      1 0.0ms
+        acc[3]$legal$$auto$alumacc.cc:576:replace_alu$1463.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1466.CO[3]      1 0.0ms
+                                            $auto$alumacc.cc:576:replace_alu$1460.CO[19]      1 0.0ms
+                                            $auto$alumacc.cc:576:replace_alu$1460.CO[11]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1457.CO[7]      1 0.0ms
+        acc[7]$legal$$auto$alumacc.cc:576:replace_alu$1463.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+                                            $auto$alumacc.cc:576:replace_alu$1457.CO[11]      1 0.0ms
+                                                 $auto$xilinx_dffopt.cc:347:execute$3356      1 0.0ms
+                                                                                  led[0]      1 0.0ms
+                                                                                    $35y      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        acc[1]$legal$$auto$alumacc.cc:576:replace_alu$1466.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        acc[6]$legal$$auto$alumacc.cc:576:replace_alu$1463.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        acc[2]$legal$$auto$alumacc.cc:576:replace_alu$1463.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1460.Y[5]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1457.Y[18]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1457.Y[17]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1457.Y[15]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1457.Y[13]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1454.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        acc[4]$legal$$auto$alumacc.cc:576:replace_alu$1466.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        acc[2]$legal$$auto$alumacc.cc:576:replace_alu$1466.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        acc[0]$legal$$auto$alumacc.cc:576:replace_alu$1466.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+                                                 $auto$xilinx_dffopt.cc:347:execute$3358      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1460.Y[20]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1457.Y[14]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1457.Y[11]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1457.Y[10]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        acc[7]$legal$$auto$alumacc.cc:576:replace_alu$1466.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        acc[6]$legal$$auto$alumacc.cc:576:replace_alu$1466.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_VCC_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+                                                         $\u_cpu.u_ram.mem$rdreg[0]$d[7]      1 0.0ms
+                                                 $auto$xilinx_dffopt.cc:347:execute$3360      1 0.0ms
+                                                 $auto$xilinx_dffopt.cc:347:execute$3362      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1460.Y[21]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1460.Y[17]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1460.Y[15]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1460.Y[14]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1460.Y[13]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1460.Y[11]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1460.Y[10]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1460.Y[0]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1457.Y[19]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1457.Y[16]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1457.Y[9]      1 0.0ms
+                                        $$auto$proc_rom.cc:155:do_switch$2$rdreg[0]$d[5]      1 0.0ms
+                                        $$auto$proc_rom.cc:155:do_switch$2$rdreg[0]$d[0]      1 0.0ms
+                                        $$auto$proc_rom.cc:155:do_switch$2$rdreg[0]$d[7]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1454.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        $PACKER_VCC_NET$legal$$auto$alumacc.cc:576:replace_alu$1454.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        u_cpu.ir[7]$legal$$auto$alumacc.cc:576:replace_alu$1469.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        u_cpu.ir[6]$legal$$auto$alumacc.cc:576:replace_alu$1469.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        u_cpu.ir[5]$legal$$auto$alumacc.cc:576:replace_alu$1469.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        u_cpu.ir[4]$legal$$auto$alumacc.cc:576:replace_alu$1469.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        acc[1]$legal$$auto$alumacc.cc:576:replace_alu$1463.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        acc[0]$legal$$auto$alumacc.cc:576:replace_alu$1463.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+                                                                                  led[9]      1 0.0ms
+                                                                                 led[13]      1 0.0ms
+                                                                                 led[11]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1460.Y[19]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1460.Y[18]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1460.Y[16]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1460.Y[9]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1460.Y[8]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1460.Y[3]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1460.Y[1]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1457.Y[5]      1 0.0ms
+                                        $$auto$proc_rom.cc:155:do_switch$2$rdreg[0]$d[4]      1 0.0ms
+                                        $$auto$proc_rom.cc:155:do_switch$2$rdreg[0]$d[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1454.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_VCC_NET$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+                                                                                  led[8]      1 0.0ms
+                                                                                  led[5]      1 0.0ms
+                                                                                 led[14]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1460.Y[12]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1460.Y[7]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1460.Y[4]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1457.Y[12]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1457.Y[8]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1457.Y[6]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1457.Y[4]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1457.Y[3]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1457.Y[2]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1457.Y[1]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1457.Y[0]      1 0.0ms
+                                        $$auto$proc_rom.cc:155:do_switch$2$rdreg[0]$d[1]      1 0.0ms
+                                        $$auto$proc_rom.cc:155:do_switch$2$rdreg[0]$d[6]      1 0.0ms
+        $abc$3209$blif$3209$37.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+                                                                    u_cpu.u_ctrl.next[1]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1460.Y[6]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1460.Y[2]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1457.Y[7]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.X[1]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.X[7]      1 0.0ms
+        $abc$3209$blif$3209$37.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$30.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$30.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        pc[2]$legal$$auto$alumacc.cc:576:replace_alu$1454.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        pc[1]$legal$$auto$alumacc.cc:576:replace_alu$1454.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        $PACKER_VCC_NET$legal$$abc$3209$blif$3209$34.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7$I0      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.X[3]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.X[4]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.X[6]      1 0.0ms
+        $abc$3209$blif$3209$30.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        pc[3]$legal$$auto$alumacc.cc:576:replace_alu$1454.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        u_deb.cnt[19]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        u_deb.cnt[18]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        u_deb.cnt[13]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        u_deb.cnt[12]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        u_deb.cnt[11]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        u_deb.cnt[9]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        u_deb.cnt[7]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        u_deb.cnt[6]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        u_deb.cnt[5]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        u_deb.cnt[3]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        u_cpu.ir[5]$legal$$auto$alumacc.cc:576:replace_alu$1469.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        u_cpu.ir[4]$legal$$auto$alumacc.cc:576:replace_alu$1469.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        u_ce.cnt[21]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        u_ce.cnt[19]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        u_ce.cnt[18]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        u_ce.cnt[17]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        u_ce.cnt[16]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        u_ce.cnt[14]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        u_ce.cnt[11]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        u_ce.cnt[10]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        u_ce.cnt[9]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        u_ce.cnt[7]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        u_ce.cnt[6]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        u_ce.cnt[5]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        u_ce.cnt[4]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        u_ce.cnt[3]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        u_ce.cnt[2]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        u_ce.cnt[1]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        $PACKER_GND_NET$legal$$abc$3209$blif$3209$20.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7$I0      1 0.0ms
+        $PACKER_GND_NET$legal$$abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7$I1      1 0.0ms
+        $PACKER_GND_NET$legal$$abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7$I0      1 0.0ms
+        $PACKER_GND_NET$legal$$abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7$I1      1 0.0ms
+        $PACKER_GND_NET$legal$$abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7$I0      1 0.0ms
+        $PACKER_VCC_NET$legal$$abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7$I0      1 0.0ms
+        $PACKER_GND_NET$legal$$abc$3209$blif$3209$34.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7$I0      1 0.0ms
+                                                                                  led[6]      1 0.0ms
+                                                                                  led[4]      1 0.0ms
+                                                                                  led[3]      1 0.0ms
+                                                                                  led[1]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1466.CO[7]      0 0.0ms
+                                     $auto$alumacc.cc:576:replace_alu$1460.genblk1.O[23]      0 0.0ms
+                                     $auto$alumacc.cc:576:replace_alu$1460.genblk1.O[22]      0 0.0ms
+                                            $auto$alumacc.cc:576:replace_alu$1457.CO[19]      0 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1454.CO[3]      0 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1463.X[2]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1469.X[3]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1460.X[0]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.X[0]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1466.X[5]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1457.X[0]      1 0.0ms
+                                              $auto$alumacc.cc:576:replace_alu$1454.X[0]      1 0.0ms
+        $abc$3209$blif$3209$37.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$37.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$37.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$36.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$36.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$32.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$32.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$30.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$30.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$28.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$28.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$28.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$28.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$28.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$20.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        u_deb.cnt[17]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        u_deb.cnt[16]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        u_deb.cnt[15]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        u_deb.cnt[14]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        u_deb.cnt[10]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        u_deb.cnt[8]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        u_deb.cnt[4]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        u_deb.cnt[2]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        u_deb.cnt[1]$legal$$auto$alumacc.cc:576:replace_alu$1457.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        u_cpu.ir[6]$legal$$auto$alumacc.cc:576:replace_alu$1469.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        u_ce.cnt[20]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        u_ce.cnt[15]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        u_ce.cnt[13]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        u_ce.cnt[12]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        u_ce.cnt[8]$legal$$auto$alumacc.cc:576:replace_alu$1460.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        $PACKER_VCC_NET$legal$$abc$3209$blif$3209$20.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7$I0      1 0.0ms
+        $PACKER_GND_NET$legal$$abc$3209$blif$3209$36.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7$I0      1 0.0ms
+        $PACKER_VCC_NET$legal$$abc$3209$blif$3209$36.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7$I0      1 0.0ms
+                                                                                   sw[1]      2 0.0ms
+                                                                                   sw[0]      2 0.0ms
+                                                                                  led[7]      1 0.0ms
+                                                                                 led[12]      1 0.0ms
+                                                                                 led[10]      1 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1469.CO[3]      0 0.0ms
+                                             $auto$alumacc.cc:576:replace_alu$1463.CO[7]      0 0.0ms
+                                     $auto$alumacc.cc:576:replace_alu$1460.genblk1.C[23]      0 0.0ms
+        $abc$3209$blif$3209$37.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$36.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$36.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$34.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$34.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$34.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$34.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$32.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$32.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$32.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$32.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$30.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$28.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$20.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+        $abc$3209$blif$3209$20.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0      1 0.0ms
+        $abc$3209$blif$3209$20.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1      1 0.0ms
+                                                                              cpu_resetn      2 0.0ms
+                                                                                     clk      2 0.0ms
+                                                                                    btnc      2 0.0ms
+Info: Router2 time 3.01s
+Info: Running router1 to check that route is legal...
+
+Info: Routing..
+Info: Setting up routing queue.
+Info: Routing 0 arcs.
+Info:            |   (re-)routed arcs  |   delta    | remaining|       time spent     |
+Info:    IterCnt |  w/ripup   wo/ripup |  w/r  wo/r |      arcs| batch(sec) total(sec)|
+Info:          0 |        0          0 |    0     0 |         0|       0.02       0.02|
+Info: Routing complete.
+Info: Router1 time 0.02s
+Info: Checksum: 0xba2f7eab
+
+Info: Critical path report for clock 'u_ce.clk' (posedge -> posedge):
+Info:       type curr  total name
+Info:   clk-to-q  0.35  0.35 Source $auto$ff.cc:337:slice$2591.Q
+Info:    routing  1.39  1.74 Net u_cpu.ir[7] (10,136) -> (10,135)
+Info:                          Sink $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.A3
+Info:      logic  0.12  1.87 Source $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.O6
+Info:    routing  0.00  1.87 Net $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1 (10,135) -> (10,135)
+Info:                          Sink $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:85.46-85.71
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:78.16-78.18
+Info:      logic  0.22  2.09 Source $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.OUT
+Info:    routing  0.00  2.09 Net $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0 (10,135) -> (10,135)
+Info:                          Sink $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:84.12-84.14
+Info:      logic  0.22  2.31 Source $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.OUT
+Info:    routing  0.82  3.13 Net $techmap3261$abc$3209$blif$3209$50.A[0] (10,135) -> (10,123)
+Info:                          Sink $abc$3209$blif$3209$50.A1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  3.26 Source $abc$3209$blif$3209$50.O6
+Info:    routing  0.51  3.77 Net $auto$alumacc.cc:576:replace_alu$1463.X[4] (10,123) -> (10,126)
+Info:                          Sink $abc$3209$blif$3209$71.A2
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  3.89 Source $abc$3209$blif$3209$71.O6
+Info:    routing  0.00  3.89 Net $auto$alumacc.cc:576:replace_alu$1466.X[4] (10,126) -> (10,126)
+Info:                          Sink $auto$alumacc.cc:576:replace_alu$1466.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.S0
+Info:                          Defined in:
+Info:                               mini_alu.sv:13.26-13.31
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/arith_map.v:112.23-112.24
+Info:      logic  0.40  4.29 Source $auto$alumacc.cc:576:replace_alu$1466.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.O1
+Info:    routing  0.51  4.80 Net $auto$alumacc.cc:576:replace_alu$1466.Y[5] (10,126) -> (10,123)
+Info:                          Sink $abc$3209$blif$3209$33.A4
+Info:                          Defined in:
+Info:                               mini_alu.sv:13.26-13.31
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/arith_map.v:112.26-112.27
+Info:      logic  0.12  4.93 Source $abc$3209$blif$3209$33.O6
+Info:    routing  0.59  5.52 Net u_cpu.alu_y[5] (10,123) -> (10,126)
+Info:                          Sink $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.A6
+Info:      logic  0.12  5.64 Source $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.O6
+Info:    routing  0.00  5.64 Net $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0 (10,126) -> (10,126)
+Info:                          Sink $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:85.46-85.71
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:78.12-78.14
+Info:      logic  0.22  5.86 Source $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.OUT
+Info:    routing  0.00  5.86 Net $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0 (10,126) -> (10,126)
+Info:                          Sink $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:84.12-84.14
+Info:      logic  0.22  6.08 Source $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.OUT
+Info:    routing  0.26  6.34 Net u_cpu.alu_zero (10,126) -> (10,126)
+Info:                          Sink $auto$ff.cc:337:slice$2128.D
+Info:      setup  0.10  6.44 Source $auto$ff.cc:337:slice$2128.D
+Info: 2.36 ns logic, 4.08 ns routing
+
+Info: Max frequency for clock 'u_ce.clk': 155.28 MHz (PASS at 100.00 MHz)
+
+Info: Slack histogram:
+Info:  legend: * represents 1 endpoint(s)
+Info:          + represents [1,1) endpoint(s)
+Info: [  3560,   3841) |* 
+Info: [  3841,   4122) | 
+Info: [  4122,   4403) | 
+Info: [  4403,   4684) | 
+Info: [  4684,   4965) |*** 
+Info: [  4965,   5246) |**** 
+Info: [  5246,   5527) | 
+Info: [  5527,   5808) |* 
+Info: [  5808,   6089) |**** 
+Info: [  6089,   6370) |**** 
+Info: [  6370,   6651) |*** 
+Info: [  6651,   6932) |**************************** 
+Info: [  6932,   7213) |************* 
+Info: [  7213,   7494) |******** 
+Info: [  7494,   7775) |************* 
+Info: [  7775,   8056) |******************************* 
+Info: [  8056,   8337) |***************************************** 
+Info: [  8337,   8618) |*************************************************** 
+Info: [  8618,   8899) |********* 
+Info: [  8899,   9180) |*********** 
+
+Info: Critical path report for clock 'u_ce.clk' (posedge -> posedge):
+Info:       type curr  total name
+Info:   clk-to-q  0.35  0.35 Source $auto$ff.cc:337:slice$2591.Q
+Info:    routing  1.39  1.74 Net u_cpu.ir[7] (10,136) -> (10,135)
+Info:                          Sink $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.A3
+Info:      logic  0.12  1.87 Source $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.O6
+Info:    routing  0.00  1.87 Net $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1 (10,135) -> (10,135)
+Info:                          Sink $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:85.46-85.71
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:78.16-78.18
+Info:      logic  0.22  2.09 Source $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.OUT
+Info:    routing  0.00  2.09 Net $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0 (10,135) -> (10,135)
+Info:                          Sink $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:84.12-84.14
+Info:      logic  0.22  2.31 Source $abc$3209$blif$3209$27.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.OUT
+Info:    routing  0.82  3.13 Net $techmap3261$abc$3209$blif$3209$50.A[0] (10,135) -> (10,123)
+Info:                          Sink $abc$3209$blif$3209$50.A1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  3.26 Source $abc$3209$blif$3209$50.O6
+Info:    routing  0.51  3.77 Net $auto$alumacc.cc:576:replace_alu$1463.X[4] (10,123) -> (10,126)
+Info:                          Sink $abc$3209$blif$3209$71.A2
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  3.89 Source $abc$3209$blif$3209$71.O6
+Info:    routing  0.00  3.89 Net $auto$alumacc.cc:576:replace_alu$1466.X[4] (10,126) -> (10,126)
+Info:                          Sink $auto$alumacc.cc:576:replace_alu$1466.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.S0
+Info:                          Defined in:
+Info:                               mini_alu.sv:13.26-13.31
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/arith_map.v:112.23-112.24
+Info:      logic  0.40  4.29 Source $auto$alumacc.cc:576:replace_alu$1466.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.O1
+Info:    routing  0.51  4.80 Net $auto$alumacc.cc:576:replace_alu$1466.Y[5] (10,126) -> (10,123)
+Info:                          Sink $abc$3209$blif$3209$33.A4
+Info:                          Defined in:
+Info:                               mini_alu.sv:13.26-13.31
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/arith_map.v:112.26-112.27
+Info:      logic  0.12  4.93 Source $abc$3209$blif$3209$33.O6
+Info:    routing  0.59  5.52 Net u_cpu.alu_y[5] (10,123) -> (10,126)
+Info:                          Sink $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.A6
+Info:      logic  0.12  5.64 Source $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.O6
+Info:    routing  0.00  5.64 Net $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0 (10,126) -> (10,126)
+Info:                          Sink $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:85.46-85.71
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:78.12-78.14
+Info:      logic  0.22  5.86 Source $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.OUT
+Info:    routing  0.00  5.86 Net $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0 (10,126) -> (10,126)
+Info:                          Sink $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Temp\claude\7362a5c8c676c882\661f218c-5c65-4725-9ea5-cf04e9efe5ec\scratchpad\similera-bundle\oss\bin\../share/yosys/xilinx/lut_map.v:84.12-84.14
+Info:      logic  0.22  6.08 Source $abc$3209$blif$3209$22.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.OUT
+Info:    routing  0.26  6.34 Net u_cpu.alu_zero (10,126) -> (10,126)
+Info:                          Sink $auto$ff.cc:337:slice$2128.D
+Info:      setup  0.10  6.44 Source $auto$ff.cc:337:slice$2128.D
+Info: 2.36 ns logic, 4.08 ns routing
+
+Info: Max frequency for clock 'u_ce.clk': 155.28 MHz (PASS at 100.00 MHz)
+
+Info: Slack histogram:
+Info:  legend: * represents 1 endpoint(s)
+Info:          + represents [1,1) endpoint(s)
+Info: [  3560,   3841) |* 
+Info: [  3841,   4122) | 
+Info: [  4122,   4403) | 
+Info: [  4403,   4684) | 
+Info: [  4684,   4965) |*** 
+Info: [  4965,   5246) |**** 
+Info: [  5246,   5527) | 
+Info: [  5527,   5808) |* 
+Info: [  5808,   6089) |**** 
+Info: [  6089,   6370) |**** 
+Info: [  6370,   6651) |*** 
+Info: [  6651,   6932) |**************************** 
+Info: [  6932,   7213) |************* 
+Info: [  7213,   7494) |******** 
+Info: [  7494,   7775) |************* 
+Info: [  7775,   8056) |******************************* 
+Info: [  8056,   8337) |***************************************** 
+Info: [  8337,   8618) |*************************************************** 
+Info: [  8618,   8899) |********* 
+Info: [  8899,   9180) |*********** 
+Info: Running post-routing legalisation...
+
+Info: Program finished normally.

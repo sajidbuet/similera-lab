@@ -1,0 +1,172 @@
+$comment
+  Copyright (c) 2026 Sajid Muhaimin Choudhury. Licensed under the Apache License, Version 2.0.
+  Written by hand for core/tests/wave_figure.rs: a clock, 1-bit signals, an 8-bit bus, X and Z values, a 200 ps glitch on q at 103 ns,
+  a burst of 100 ps toggles on noise (60 ns to 62 ns), a signal that stays 1 for the whole dump (hold), and q in an inner scope.
+$end
+$timescale 1ps $end
+$scope module tb $end
+$var wire 1 ! clk $end
+$var wire 1 " rst_n $end
+$var wire 1 # en $end
+$var wire 1 $ q $end
+$var wire 8 % data [7:0] $end
+$var wire 1 & hold $end
+$var wire 1 ' noise $end
+$scope module dut $end
+$var wire 1 ( q $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+#0
+$dumpvars
+0!
+0"
+x#
+0$
+bxxxxxxxx %
+1&
+0'
+0(
+$end
+#5000
+1!
+#10000
+0!
+#12000
+0#
+#15000
+1!
+#20000
+0!
+#22000
+1"
+b0 %
+#25000
+1!
+#30000
+0!
+1#
+#35000
+1!
+b10100101 %
+#40000
+0!
+#45000
+1!
+1$
+#50000
+0!
+1(
+#55000
+1!
+b0000xxxx %
+#60000
+0!
+1'
+#60100
+0'
+#60200
+1'
+#60300
+0'
+#60400
+1'
+#60500
+0'
+#60600
+1'
+#60700
+0'
+#60800
+1'
+#60900
+0'
+#61000
+1'
+#61100
+0'
+#61200
+1'
+#61300
+0'
+#61400
+1'
+#61500
+0'
+#61600
+1'
+#61700
+0'
+#61800
+1'
+#61900
+0'
+#65000
+1!
+#70000
+0!
+#75000
+1!
+bz %
+#80000
+0!
+#85000
+1!
+0$
+#90000
+0!
+#95000
+1!
+b11111111 %
+#100000
+0!
+#103000
+1$
+#103200
+0$
+#105000
+1!
+#110000
+0!
+#115000
+1!
+#120000
+0!
+z#
+#125000
+1!
+b111100 %
+#130000
+0!
+#135000
+1!
+#140000
+0!
+b0000zzzz %
+#145000
+1!
+#150000
+0!
+1$
+#155000
+1!
+#160000
+0!
+1#
+#165000
+1!
+#170000
+0!
+b1 %
+#175000
+1!
+#180000
+0!
+#185000
+1!
+#190000
+0!
+#195000
+1!
+#200000
+0!

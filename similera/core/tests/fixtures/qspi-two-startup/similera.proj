@@ -1,0 +1,5 @@
+format=1
+name=qspi-two-startup
+top=qspi_two_startup
+part=xc7a100tcsg324-1
+constraints=qspi_two_startup.xdc

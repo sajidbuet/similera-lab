@@ -1,0 +1,8 @@
+date: 2026-12-14T01:53:30.2252486+06:00
+PC: home
+build: 8395c3d
+command: similera-cli load --detect --backend d2xx
+NoBoard
+OFL-001: No board found. Check the USB cable, the power switch and the port, then try again.
+exit=4
+

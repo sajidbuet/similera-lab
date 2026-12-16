@@ -1,0 +1,5 @@
+format=1
+name=board-demo
+top=board_demo
+part=xc7a100tcsg324-1
+constraints=board_demo.xdc

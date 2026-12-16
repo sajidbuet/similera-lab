@@ -1,0 +1,21 @@
+# Copyright (c) 2026 Sajid Muhaimin Choudhury.
+# Output of the bundled iverilog -g2012 / vvp (rc3 bundle) for common mistakes, measured 2026-12-08 (G-08, report 64).
+# Format: tool <TAB> expected id/key (or - for none) <TAB> the line as printed. Read by messages.rs tests.
+iverilog	ICV-020/syntax-error	c01_semicolon.sv:3: syntax error
+iverilog	-	I give up.
+iverilog	ICV-011/unbound-name	c02_undeclared.sv:2: error: Unable to bind wire/reg/memory `b' in `m'
+iverilog	ICV-001/iverilog-syntax	c02_undeclared.sv:2: error: Unable to elaborate r-value: b
+iverilog	ICV-010/unknown-module	c03_unknown_module.sv:2: error: Unknown module type: foo
+iverilog	ICV-012/not-a-port	c04_bad_port.sv:3: error: port ``q'' is not a port of u.
+iverilog	ICV-013/not-an-lvalue	c05_wire_in_always.sv:2: error: 'y' is not a valid l-value for a procedural assignment.
+iverilog	-	c05_wire_in_always.sv:1:      : 'y' is declared here as a wire.
+iverilog	ICV-019/port-width	c07_width.sv:3: warning: Port 1 (a) of module s expects 4 bit(s), given 8.
+iverilog	-	c07_width.sv:3:        : Pruning 4 high bits of the expression.
+iverilog	ICV-014/declared-twice	c08_redeclared.sv:3: error: 't' has already been declared in this scope.
+iverilog	ICV-016/include-missing	c11_include.sv:2: Include file defs.svh not found
+iverilog	ICV-015/multiple-drivers	c12_multi_driver.sv:3: error: Variable 'y' cannot have multiple drivers.
+iverilog	ICV-020/syntax-error	c14_begin_end.sv:5: syntax error
+iverilog	ICV-017/port-count	c16_integer_port_conn.sv:3: error: Wrong number of ports. Expecting at most 2, got 3.
+iverilog	ICV-020/syntax-error	c17_keyword_name.sv:2: error: Syntax error in variable list.
+iverilog	ICV-018/top-missing	error: Unable to find the root module "nope" in the Verilog source.
+vvp	ICV-021/unknown-system-task	c10_unknown_task.sv:1: Error: System task/function $displya() is not defined by any module.

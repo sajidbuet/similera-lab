@@ -1,0 +1,226 @@
+=== p1 read_slang+proc+opt+check (latch.sv)
+
+ /----------------------------------------------------------------------------\
+ |  yosys -- Yosys Open SYnthesis Suite                                       |
+ |  Copyright (C) 2012 - 2026  Claire Xenia Wolf <claire@yosyshq.com>         |
+ |  Distributed under an ISC-like license, type "license" to see terms        |
+ \----------------------------------------------------------------------------/
+ Yosys 0.69+212 (git sha1 6f53afa5d, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 15.2.1)
+
+-- Executing script file `p1.ys' --
+
+1. Executing SLANG frontend.
+Top level design units:
+    bad
+
+
+Build succeeded: 0 errors, 0 warnings
+
+1.1. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Found and cleaned up 1 empty switch in `\bad.$8'.
+Removing empty process `bad.$6'.
+Found and cleaned up 1 empty switch in `\bad.$0'.
+Cleaned up 2 empty switches.
+<suppressed ~12 debug messages>
+
+1.2. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+Removed a total of 0 dead cases.
+
+1.3. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+Removed 0 redundant assignments.
+Promoted 0 assignments to connections.
+
+1.4. Executing PROC_INIT pass (extract init attributes).
+
+1.5. Executing PROC_ROM pass (convert switches to ROMs).
+Converted 0 switches.
+<suppressed ~2 debug messages>
+
+1.6. Executing PROC_MUX pass (convert decision trees to multiplexers).
+Creating decoders for process `\bad.$8'.
+     1/1: $cs$9
+Creating decoders for process `\bad.$0'.
+     1/1: $q_latch$1
+
+1.7. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Found and cleaned up 1 empty switch in `\bad.$8'.
+Removing empty process `bad.$8'.
+Found and cleaned up 1 empty switch in `\bad.$0'.
+Removing empty process `bad.$0'.
+Cleaned up 2 empty switches.
+
+1.8. Executing OPT_EXPR pass (perform const folding).
+Optimizing module bad.
+Couldn't topologically sort cells, optimizing module bad may take a longer time.
+Couldn't topologically sort cells, optimizing module bad may take a longer time.
+<suppressed ~1 debug messages>
+
+2. Executing PROC pass (convert processes to netlists).
+
+2.1. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Cleaned up 0 empty switches.
+
+2.2. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+Removed a total of 0 dead cases.
+
+2.3. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+Removed 0 redundant assignments.
+Promoted 0 assignments to connections.
+
+2.4. Executing PROC_INIT pass (extract init attributes).
+
+2.5. Executing PROC_ARST pass (detect async resets in processes).
+
+2.6. Executing PROC_ROM pass (convert switches to ROMs).
+Converted 0 switches.
+
+2.7. Executing PROC_MUX pass (convert decision trees to multiplexers).
+
+2.8. Executing PROC_DLATCH pass (convert process syncs to latches).
+
+2.9. Executing PROC_DFF pass (convert process syncs to FFs).
+
+2.10. Executing PROC_MEMWR pass (convert process memory writes to cells).
+
+2.11. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Cleaned up 0 empty switches.
+
+2.12. Executing OPT_EXPR pass (perform const folding).
+Optimizing module bad.
+Couldn't topologically sort cells, optimizing module bad may take a longer time.
+
+3. Executing OPT pass (performing simple optimizations).
+
+3.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module bad.
+Couldn't topologically sort cells, optimizing module bad may take a longer time.
+Couldn't topologically sort cells, optimizing module bad may take a longer time.
+
+3.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\bad'.
+Computing hashes of 13 cells of `\bad'.
+Finding duplicate cells in `\bad'.
+Computing hashes of 12 cells of `\bad'.
+Finding duplicate cells in `\bad'.
+<suppressed ~3 debug messages>
+Removed a total of 1 cells.
+
+3.3. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \bad..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~4 debug messages>
+
+3.4. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \bad.
+Performed a total of 0 changes.
+
+3.5. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\bad'.
+Computing hashes of 12 cells of `\bad'.
+Finding duplicate cells in `\bad'.
+Removed a total of 0 cells.
+
+3.6. Executing OPT_DFF pass (perform DFF optimizations).
+
+3.7. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \bad..
+Removed 0 unused cells and 5 unused wires.
+<suppressed ~7 debug messages>
+
+3.8. Executing OPT_EXPR pass (perform const folding).
+Optimizing module bad.
+Couldn't topologically sort cells, optimizing module bad may take a longer time.
+Couldn't topologically sort cells, optimizing module bad may take a longer time.
+Couldn't topologically sort cells, optimizing module bad may take a longer time.
+<suppressed ~1 debug messages>
+
+3.9. Rerunning OPT passes. (Maybe there is more to do..)
+
+3.10. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \bad..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~4 debug messages>
+
+3.11. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \bad.
+Performed a total of 0 changes.
+
+3.12. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\bad'.
+Computing hashes of 5 cells of `\bad'.
+Finding duplicate cells in `\bad'.
+Removed a total of 0 cells.
+
+3.13. Executing OPT_DFF pass (perform DFF optimizations).
+
+3.14. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \bad..
+Removed 0 unused cells and 1 unused wires.
+<suppressed ~1 debug messages>
+
+3.15. Executing OPT_EXPR pass (perform const folding).
+Optimizing module bad.
+Couldn't topologically sort cells, optimizing module bad may take a longer time.
+Couldn't topologically sort cells, optimizing module bad may take a longer time.
+
+3.16. Rerunning OPT passes. (Maybe there is more to do..)
+
+3.17. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \bad..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~4 debug messages>
+
+3.18. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \bad.
+Performed a total of 0 changes.
+
+3.19. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\bad'.
+Computing hashes of 5 cells of `\bad'.
+Finding duplicate cells in `\bad'.
+Removed a total of 0 cells.
+
+3.20. Executing OPT_DFF pass (perform DFF optimizations).
+
+3.21. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \bad..
+
+3.22. Executing OPT_EXPR pass (perform const folding).
+Optimizing module bad.
+Couldn't topologically sort cells, optimizing module bad may take a longer time.
+Couldn't topologically sort cells, optimizing module bad may take a longer time.
+
+3.23. Finished fast OPT passes. (There is nothing left to do.)
+
+4. Executing CHECK pass (checking for obvious problems).
+Checking module bad...
+Warning: multiple conflicting drivers for bad.\a:
+    module input b[0]
+    module input a[0]
+Warning: found logic loop in module bad:
+    cell $procmux$4 ($mux) source: latch.sv:5.30-5.42|latch.sv:5.21-5.42
+      A[0] --> Y[0]
+    wire \q_latch
+Warning: found logic loop in module bad:
+    cell $procmux$1 ($pmux) source: latch.sv:14.59-14.69|latch.sv:14.21-14.77
+      A[0] --> Y[0]
+    wire \cs [0]
+Warning: found logic loop in module bad:
+    cell $procmux$1 ($pmux) source: latch.sv:14.59-14.69|latch.sv:14.21-14.77
+      A[1] --> Y[1]
+    wire \cs [1]
+Found and reported 4 problems.
+
+Warnings: 4 unique messages, 4 total
+End of script. Logfile hash: 2936991280
+Yosys 0.69+212 (git sha1 6f53afa5d, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 15.2.1)
+Time spent: 4% 6x opt_expr (0 sec), 4% 4x proc_clean (0 sec), ...

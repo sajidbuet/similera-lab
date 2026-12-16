@@ -1,0 +1,93 @@
+{
+  "bank_voltage": "not recorded",
+  "clock": {
+    "mhz": 100.0,
+    "pin": "A1",
+    "port": "clk",
+    "resource": "clk",
+    "std": "LVCMOS33"
+  },
+  "constraints": {
+    "dialect": "xdc-one-property-per-line"
+  },
+  "default_xdc": "default.xdc",
+  "device_pack": {
+    "id": "mini",
+    "max_revision": 2,
+    "min_revision": 2
+  },
+  "drawing": "board.svg",
+  "examples": [],
+  "id": "broken",
+  "kind": "board",
+  "licence": {
+    "notices": "NOTICES.md",
+    "pin_data": "MIT (test fixture)"
+  },
+  "pack_format": 1,
+  "part": {
+    "name": "mini-a-1",
+    "package": "pkg",
+    "speed": "-1"
+  },
+  "programming": {
+    "board": "none",
+    "cable": "digilent",
+    "modes": [
+      "sram"
+    ],
+    "usb": []
+  },
+  "resources": [
+    {
+      "base": "clk",
+      "dir": "in",
+      "group": "clock_signal",
+      "id": "clk",
+      "label": "clk",
+      "pin": "A1",
+      "port": "clk",
+      "std": "LVCMOS33"
+    },
+    {
+      "base": "led",
+      "dir": "out",
+      "group": "leds",
+      "id": "led0",
+      "index": 0,
+      "label": "led[0]",
+      "pin": "B1",
+      "port": "led[0]",
+      "std": "LVCMOS33"
+    },
+    {
+      "base": "led",
+      "dir": "out",
+      "group": "leds",
+      "id": "led1",
+      "index": 1,
+      "label": "led[1]",
+      "pin": "C1",
+      "port": "led[1]",
+      "std": "LVCMOS33"
+    },
+    {
+      "base": "sw",
+      "dir": "in",
+      "group": "switches",
+      "id": "sw0",
+      "index": 0,
+      "label": "sw[0]",
+      "pin": "D1",
+      "port": "sw[0]",
+      "std": "LVCMOS33"
+    }
+  ],
+  "revision": 1,
+  "status": {
+    "incomplete": [],
+    "tested_on_board": false
+  },
+  "title": "Test board broken",
+  "vendor": "SIMILERA tests"
+}

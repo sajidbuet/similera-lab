@@ -1,0 +1,5 @@
+format=1
+name=sd-demo
+top=sd_demo
+part=xc7a100tcsg324-1
+constraints=sd_demo.xdc

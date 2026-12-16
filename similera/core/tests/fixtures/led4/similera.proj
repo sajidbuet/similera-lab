@@ -1,0 +1,6 @@
+format=1
+name=led4
+top=led4
+part=xc7a100tcsg324-1
+constraints=led4.xdc
+

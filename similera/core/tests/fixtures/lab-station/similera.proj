@@ -1,0 +1,8 @@
+format=1
+name=lab-station
+top=lab_station
+part=xc7a100tcsg324-1
+constraints=lab_station.xdc
+sim_top=tb_lab_station
+sim_timeout_s=600
+board_pgo=1

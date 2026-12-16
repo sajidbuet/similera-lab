@@ -1,0 +1,14 @@
+[package]
+name = "similera-loader"
+version = "1.0.0-beta.1"   # DEC-118: SemVer; one version for every crate of the workspace
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+description = "SIMILERA loader: JTAG configuration of a 7-series FPGA through FTDI D2XX and MPSSE (no WinUSB, no driver change)"
+
+[lib]
+name = "similera_loader"
+path = "src/lib.rs"
+
+[dependencies]
+libloading = "0.8.9"

@@ -1,0 +1,6 @@
+format=1
+name=mini-cpu
+top=mini_board_top
+part=xc7a100tcsg324-1
+constraints=mini_cpu.xdc
+sim_top=tb_mini_cpu

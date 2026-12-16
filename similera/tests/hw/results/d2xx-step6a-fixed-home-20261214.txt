@@ -1,0 +1,25 @@
+date: 2026-12-14T03:47:13.1559749+06:00
+PC: home
+build: three fixes + LDR id on the card (uncommitted on 9650425)
+--- step 6a first (load led4):
+guard: board is xc7a100t, matches the project
+loaded C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\build\led4.bit to SRAM (loader rc 0, done flag 1)
+command: "similera-loader (d2xx)" -c digilent C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\build\led4.bit
+run folder: C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\runs\20261214-034707
+exit=0
+
+--- step 6a second (detect 1.5 s later):
+run folder: C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\runs\20261214-034708
+Unknown
+usb: 0x0000:0x0000 FTDI D2XX 
+usb: 0x0403:0x6010 FTDI D2XX Digilent USB Device B
+LDR-003: The board's USB chip is there but could not be opened. Close any other program that uses the board (another programmer, a terminal on its JTAG channel) and try again.
+exit=4
+
+--- 6d: detect right after (must be Ready at the first try):
+run folder: C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\runs\20261214-034713
+Ready xc7a100t (idcode 0x3631093, family artix a7 100t, cable digilent)
+usb: 0x0403:0x6010 FTDI D2XX Digilent USB Device A
+usb: 0x0403:0x6010 FTDI D2XX Digilent USB Device B
+exit=0
+

@@ -1,0 +1,9 @@
+constructed: not a capture. The real 100T text with an IDCODE that is not in the table (stands for a board whose IDCODE we have not verified, such as a 50T).
+Jtag frequency : requested 6.00MHz    -> real 6.00MHz   
+index 0:
+	idcode 0x0abc1093
+	manufacturer xilinx
+	family artix a7
+	model  unknown
+	irlength 6
+

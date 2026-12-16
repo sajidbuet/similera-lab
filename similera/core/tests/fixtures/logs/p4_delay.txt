@@ -1,0 +1,4 @@
+Build failed: 2 errors, 0 warnings
+delay.sv:5: ERROR: unsynthesizable timing control (ignore with '--ignore-timing')
+delay.sv:6: ERROR: unsynthesizable timing control (ignore with '--ignore-timing')
+ERROR: Design elaboration failed; see full log for details

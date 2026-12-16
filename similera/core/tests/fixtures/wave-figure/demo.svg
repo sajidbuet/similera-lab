@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SIMILERA waveform figure: 7 signal(s), window 0 to 200000 ps -->
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="172.4" viewBox="0 0 360 172.4" font-family="sans-serif" font-size="7">
+<polyline class="clock-line" points="45.01,15.2 45.01,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="60.64,15.2 60.64,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="76.26,15.2 76.26,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="91.89,15.2 91.89,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="107.51,15.2 107.51,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="123.14,15.2 123.14,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="138.76,15.2 138.76,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="154.39,15.2 154.39,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="170.01,15.2 170.01,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="185.64,15.2 185.64,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="201.26,15.2 201.26,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="216.89,15.2 216.89,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="232.51,15.2 232.51,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="248.14,15.2 248.14,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="263.76,15.2 263.76,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="279.39,15.2 279.39,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="295.01,15.2 295.01,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="310.64,15.2 310.64,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="326.26,15.2 326.26,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<polyline class="clock-line" points="341.89,15.2 341.89,149.2" fill="none" stroke="#B0B0B0" stroke-width="0.4" stroke-dasharray="1 1.5"/>
+<text class="name" x="4" y="24.65" text-anchor="start" fill="#000000">clk</text>
+<polyline class="level" points="37.2,29.2 45.01,29.2 45.01,15.2 52.83,15.2 52.83,29.2 60.64,29.2 60.64,15.2 68.45,15.2 68.45,29.2 76.26,29.2 76.26,15.2 84.08,15.2 84.08,29.2 91.89,29.2 91.89,15.2 99.7,15.2 99.7,29.2 107.51,29.2 107.51,15.2 115.33,15.2 115.33,29.2 123.14,29.2 123.14,15.2 130.95,15.2 130.95,29.2 138.76,29.2 138.76,15.2 146.57,15.2 146.57,29.2 154.39,29.2 154.39,15.2 162.2,15.2 162.2,29.2 170.01,29.2 170.01,15.2 177.82,15.2 177.82,29.2 185.64,29.2 185.64,15.2 193.45,15.2 193.45,29.2 201.26,29.2 201.26,15.2 209.07,15.2 209.07,29.2 216.89,29.2 216.89,15.2 224.7,15.2 224.7,29.2 232.51,29.2 232.51,15.2 240.32,15.2 240.32,29.2 248.14,29.2 248.14,15.2 255.95,15.2 255.95,29.2 263.76,29.2 263.76,15.2 271.57,15.2 271.57,29.2 279.39,29.2 279.39,15.2 287.2,15.2 287.2,29.2 295.01,29.2 295.01,15.2 302.82,15.2 302.82,29.2 310.64,29.2 310.64,15.2 318.45,15.2 318.45,29.2 326.26,29.2 326.26,15.2 334.07,15.2 334.07,29.2 341.89,29.2 341.89,15.2 349.7,15.2" fill="none" stroke="#000000" stroke-width="0.8"/>
+<text class="name" x="4" y="44.65" text-anchor="start" fill="#000000">rst_n</text>
+<polyline class="level" points="37.2,49.2 71.58,49.2 71.58,35.2 349.7,35.2" fill="none" stroke="#000000" stroke-width="0.8"/>
+<text class="name" x="4" y="64.65" text-anchor="start" fill="#000000">en</text>
+<polygon class="x" points="37.2,55.2 55.95,55.2 55.95,69.2 37.2,69.2" fill="#E0E0E0"/>
+<polyline class="hatch" points="37.2,55.8 37.8,55.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="37.2,58.8 40.8,55.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="37.2,61.8 43.8,55.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="37.2,64.8 46.8,55.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="37.2,67.8 49.8,55.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="38.8,69.2 52.8,55.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="41.8,69.2 55.8,55.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="44.8,69.2 55.95,58.05" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="47.8,69.2 55.95,61.05" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="50.8,69.2 55.95,64.05" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="53.8,69.2 55.95,67.05" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="x-edge" points="37.2,55.2 55.95,55.2" fill="none" stroke="#000000" stroke-width="0.8"/>
+<polyline class="x-edge" points="37.2,69.2 55.95,69.2" fill="none" stroke="#000000" stroke-width="0.8"/>
+<polyline class="level" points="55.95,69.2 84.08,69.2 84.08,55.2 224.7,55.2 224.7,62.2" fill="none" stroke="#000000" stroke-width="0.8"/>
+<polyline class="z" points="224.7,62.2 287.2,62.2" fill="none" stroke="#808080" stroke-width="0.8" stroke-dasharray="2 1.5"/>
+<polyline class="level" points="287.2,62.2 287.2,55.2 349.7,55.2" fill="none" stroke="#000000" stroke-width="0.8"/>
+<text class="name" x="4" y="84.65" text-anchor="start" fill="#000000">q</text>
+<polygon class="glitch" points="197.14,72.2 200.14,72.2 198.64,74.7" fill="#000000"/>
+<polyline class="level" points="37.2,89.2 107.51,89.2 107.51,75.2 170.01,75.2 170.01,89.2 198.14,89.2 198.14,75.2 199.14,75.2 199.14,89.2 271.57,89.2 271.57,75.2 349.7,75.2" fill="none" stroke="#000000" stroke-width="0.8"/>
+<text class="name" x="4" y="104.65" text-anchor="start" fill="#000000">data</text>
+<polygon class="x" points="37.2,95.2 37.2,95.2 69.58,95.2 71.58,102.2 71.58,102.2 69.58,109.2 37.2,109.2 37.2,109.2" fill="#E0E0E0"/>
+<polyline class="hatch" points="37.2,97.8 39.8,95.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="37.2,100.8 42.8,95.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="37.2,103.8 45.8,95.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="37.2,106.8 48.8,95.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="37.8,109.2 51.8,95.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="40.8,109.2 54.8,95.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="43.8,109.2 57.8,95.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="46.8,109.2 60.8,95.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="49.8,109.2 63.8,95.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="52.8,109.2 66.8,95.2" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="55.8,109.2 69.58,95.42" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="58.8,109.2 69.58,98.42" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="61.8,109.2 69.58,101.42" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="64.8,109.2 69.58,104.42" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polyline class="hatch" points="67.8,109.2 69.58,107.42" fill="none" stroke="#000000" stroke-width="0.4"/>
+<polygon class="x-edge" points="37.2,95.2 37.2,95.2 69.58,95.2 71.58,102.2 71.58,102.2 69.58,109.2 37.2,109.2 37.2,109.2" fill="none" stroke="#000000" stroke-width="0.8" stroke-linejoin="miter"/>
+<text class="value" x="54.39" y="104.65" text-anchor="middle" fill="#000000">XX</text>
+<polygon class="bus" points="71.58,102.2 73.58,95.2 89.89,95.2 91.89,102.2 91.89,102.2 89.89,109.2 73.58,109.2 71.58,102.2" fill="none" stroke="#000000" stroke-width="0.8" stroke-linejoin="miter"/>
+<text class="value" x="81.73" y="104.65" text-anchor="middle" fill="#000000">00</text>
+<polygon class="bus" points="91.89,102.2 93.89,95.2 121.14,95.2 123.14,102.2 123.14,102.2 121.14,109.2 93.89,109.2 91.89,102.2" fill="none" stroke="#000000" stroke-width="0.8" stroke-linejoin="miter"/>
+<text class="value" x="107.51" y="104.65" text-anchor="middle" fill="#000000">A5</text>
+<polygon class="bus-partial" points="123.14,102.2 125.14,95.2 152.39,95.2 154.39,102.2 154.39,102.2 152.39,109.2 125.14,109.2 123.14,102.2" fill="none" stroke="#000000" stroke-width="0.8" stroke-linejoin="miter"/>
+<text class="value" x="138.76" y="104.65" text-anchor="middle" fill="#000000">0X</text>
+<polyline class="z" points="154.39,102.2 185.64,102.2" fill="none" stroke="#808080" stroke-width="0.8" stroke-dasharray="2 1.5"/>
+<polygon class="bus" points="185.64,102.2 187.64,95.2 230.51,95.2 232.51,102.2 232.51,102.2 230.51,109.2 187.64,109.2 185.64,102.2" fill="none" stroke="#000000" stroke-width="0.8" stroke-linejoin="miter"/>
+<text class="value" x="209.07" y="104.65" text-anchor="middle" fill="#000000">FF</text>
+<polygon class="bus" points="232.51,102.2 234.51,95.2 253.95,95.2 255.95,102.2 255.95,102.2 253.95,109.2 234.51,109.2 232.51,102.2" fill="none" stroke="#000000" stroke-width="0.8" stroke-linejoin="miter"/>
+<text class="value" x="244.23" y="104.65" text-anchor="middle" fill="#000000">3C</text>
+<polygon class="bus-partial" points="255.95,102.2 257.95,95.2 300.82,95.2 302.82,102.2 302.82,102.2 300.82,109.2 257.95,109.2 255.95,102.2" fill="none" stroke="#000000" stroke-width="0.8" stroke-linejoin="miter"/>
+<text class="value" x="279.39" y="104.65" text-anchor="middle" fill="#000000">0Z</text>
+<polygon class="bus" points="302.82,102.2 304.82,95.2 349.7,95.2 349.7,95.2 349.7,109.2 349.7,109.2 304.82,109.2 302.82,102.2" fill="none" stroke="#000000" stroke-width="0.8" stroke-linejoin="miter"/>
+<text class="value" x="326.26" y="104.65" text-anchor="middle" fill="#000000">01</text>
+<text class="name" x="4" y="124.65" text-anchor="start" fill="#000000">hold</text>
+<polyline class="level" points="37.2,115.2 349.7,115.2" fill="none" stroke="#000000" stroke-width="0.8"/>
+<text class="name" x="4" y="144.65" text-anchor="start" fill="#000000">noise</text>
+<polyline class="level" points="37.2,149.2 130.95,149.2" fill="none" stroke="#000000" stroke-width="0.8"/>
+<polygon class="busy" points="130.95,135.2 133.92,135.2 133.92,149.2 130.95,149.2" fill="#A0A0A0" stroke="#000000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline class="level" points="133.92,149.2 349.7,149.2" fill="none" stroke="#000000" stroke-width="0.8"/>
+<polyline class="axis" points="37.2,153.2 349.7,153.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="tick" points="37.2,153.2 37.2,156.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<text class="tick-label" x="37.2" y="164.25" text-anchor="middle" fill="#000000">0</text>
+<polyline class="tick" points="115.33,153.2 115.33,156.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<text class="tick-label" x="115.33" y="164.25" text-anchor="middle" fill="#000000">50</text>
+<polyline class="tick" points="193.45,153.2 193.45,156.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<text class="tick-label" x="193.45" y="164.25" text-anchor="middle" fill="#000000">100</text>
+<polyline class="tick" points="271.57,153.2 271.57,156.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<text class="tick-label" x="271.57" y="164.25" text-anchor="middle" fill="#000000">150</text>
+<polyline class="tick" points="349.7,153.2 349.7,156.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<text class="tick-label" x="349.7" y="164.25" text-anchor="middle" fill="#000000">200</text>
+<text class="axis-title" x="4" y="164.25" text-anchor="start" fill="#000000">t (ns)</text>
+<polyline class="clock-edge" points="45.01,153.2 45.01,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="60.64,153.2 60.64,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="76.26,153.2 76.26,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="91.89,153.2 91.89,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="107.51,153.2 107.51,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="123.14,153.2 123.14,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="138.76,153.2 138.76,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="154.39,153.2 154.39,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="170.01,153.2 170.01,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="185.64,153.2 185.64,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="201.26,153.2 201.26,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="216.89,153.2 216.89,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="232.51,153.2 232.51,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="248.14,153.2 248.14,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="263.76,153.2 263.76,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="279.39,153.2 279.39,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="295.01,153.2 295.01,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="310.64,153.2 310.64,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="326.26,153.2 326.26,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="clock-edge" points="341.89,153.2 341.89,150.2" fill="none" stroke="#000000" stroke-width="0.6"/>
+<polyline class="marker" points="91.89,13.2 91.89,153.2" fill="none" stroke="#000000" stroke-width="0.6" stroke-dasharray="3 2"/>
+<text class="marker-label" x="91.89" y="11.35" text-anchor="middle" fill="#000000">A</text>
+<polyline class="marker" points="198.14,13.2 198.14,153.2" fill="none" stroke="#000000" stroke-width="0.6" stroke-dasharray="3 2"/>
+<text class="marker-label" x="198.14" y="11.35" text-anchor="middle" fill="#000000">glitch</text>
+</svg>

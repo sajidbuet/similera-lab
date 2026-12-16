@@ -1,0 +1,15 @@
+date: 2026-12-14T03:37:53.4540116+06:00
+PC: home
+build: 9d39e1c
+--- step 7: load --detect --backend ofl --bundle <1.0.0-alpha.1 full>
+run folder: C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\runs\20261214-033753
+WrongDriver
+OFL-002: A board is plugged in but the programmer cannot open it: the USB driver of the JTAG interface is not the one the loader needs. Run the driver step of the first-run guide.
+exit=4
+--- step 7, same minute: load --detect --backend d2xx
+run folder: C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\runs\20261214-033753-2
+Ready xc7a100t (idcode 0x3631093, family artix a7 100t, cable digilent)
+usb: 0x0403:0x6010 FTDI D2XX Digilent USB Device A
+usb: 0x0403:0x6010 FTDI D2XX Digilent USB Device B
+exit=0
+

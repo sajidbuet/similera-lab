@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "kind": "similera-schematic",
+  "module": "half_adder",
+  "grid": 10,
+  "parts": [
+    {"id": "U1", "prim": "xor", "inputs": 2, "x": 10, "y": 0, "rot": 0, "flip": false},
+    {"id": "U2", "prim": "and", "inputs": 2, "x": 10, "y": 8, "rot": 0, "flip": false}
+  ],
+  "ports": [
+    {"id": "P1", "name": "a", "dir": "input", "width": 1, "x": 0, "y": 2, "rot": 0},
+    {"id": "P2", "name": "b", "dir": "input", "width": 1, "x": 0, "y": 6, "rot": 0},
+    {"id": "P3", "name": "s", "dir": "output", "width": 1, "x": 20, "y": 2, "rot": 0},
+    {"id": "P4", "name": "c", "dir": "output", "width": 1, "x": 20, "y": 10, "rot": 0}
+  ],
+  "wires": [
+    {"pts": [[3, 2], [6, 2], [6, 1], [10, 1]]},
+    {"pts": [[6, 2], [6, 9], [10, 9]]},
+    {"pts": [[3, 6], [8, 6], [8, 3], [10, 3]]},
+    {"pts": [[8, 6], [8, 11], [10, 11]]},
+    {"pts": [[16, 2], [20, 2]]},
+    {"pts": [[16, 10], [20, 10]]}
+  ],
+  "labels": [],
+  "notes": []
+}

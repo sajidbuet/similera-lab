@@ -1,0 +1,6 @@
+format=1
+name=twoclk-sv
+top=twoclk_sv_top
+part=xc7a100tcsg324-1
+constraints=twoclk_sv.xdc
+

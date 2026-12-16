@@ -1,0 +1,5 @@
+format=1
+name=vga-paddle320
+top=vga_paddle320
+part=xc7a100tcsg324-1
+constraints=vga_paddle320.xdc

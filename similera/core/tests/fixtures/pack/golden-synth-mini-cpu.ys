@@ -1,0 +1,16 @@
+read_slang --top mini_board_top <PROJECT>/mini_alu.sv <PROJECT>/mini_board_top.sv <PROJECT>/mini_ce_gen.sv <PROJECT>/mini_cpu.sv <PROJECT>/mini_ctrl.sv <PROJECT>/mini_debounce.sv <PROJECT>/mini_ram.sv <PROJECT>/mini_rom.sv <PROJECT>/mini_sync.sv
+synth_xilinx -flatten -top mini_board_top -run :prepare
+proc
+flatten
+tribuf -logic
+synth_xilinx -flatten -top mini_board_top -run prepare:map_luts
+opt_expr -mux_undef -noclkinv
+abc -luts 2:2,3,6:5,10,20
+clean
+xilinx_srl -fixed -minlen 3
+techmap -map +/xilinx/lut_map.v -map +/xilinx/cells_map.v -D LUT_WIDTH=6
+xilinx_dffopt
+opt_lut_ins -tech xilinx
+synth_xilinx -run finalize:
+tee -q -o <PROJECT>/build/stat.txt stat
+write_json <PROJECT>/build/mini_board_top.json

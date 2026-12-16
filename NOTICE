@@ -1,0 +1,14 @@
+SIMILERA
+Copyright (c) 2026 Sajid Muhaimin Choudhury.
+
+This product is licensed under the Apache License, Version 2.0 (see the file LICENSE).
+
+SIMILERA (SIMulation and Implementation Lab for Education on Reconfigurable Arrays) is
+the author's own work. It uses and ships third-party software and data under their own
+licences: see NOTICES.md (components, licences, sources), THIRD_PARTY.md and THIRD_PARTY_LICENSES.txt (Rust crates),
+SOURCE-OFFER.md and the SOURCES folder of a release bundle (source archives of the GPL and
+LGPL components), and the LICENSES folder of a release bundle (licence texts).
+
+LICENCE NOTES: The SIMILERA name, wordmark, emblem, animated logo and icon (assets/logo/, and the PNG and ICO copies embedded in the app) are the author's artwork, ALL RIGHTS RESERVED, and are NOT covered by the Apache License 2.0 of the code. They may be displayed as part of an unmodified SIMILERA and of distributions of it; the name and the logo are not licensed for any other use (Apache-2.0 section 6 already excludes trademark use).
+
+SAMPLE ARTWORK: The two 320x128 logo pictures of the sample projects (SIMILERA.BMP, SAJIDLAB.BMP in the sdcard folders of logo-breaker and lab-station; also logo-breaker's logo_rom.mem and logo_pal.mem, the SIMILERA picture as the design's built-in logo) are licensed under CC BY-NC-ND 4.0 (https://creativecommons.org/licenses/by-nc-nd/4.0/, legal code read 2026-12-11; author decision 2026-12-10): "© 2026 Sajid Muhaimin Choudhury (SajidLab). Licensed under CC BY-NC-ND 4.0." Each sample carries LICENSE-ARTWORK.txt beside its sdcard folder. That licence grants no trademark rights (its section 2(b)(2)); the full-resolution logos keep the terms above.

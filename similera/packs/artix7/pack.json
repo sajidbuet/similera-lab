@@ -1,0 +1,74 @@
+{
+  "pack_format": 1,
+  "kind": "device",
+  "revision": 2,
+  "id": "artix7",
+  "title": "AMD Artix-7 (xc7a100t, xc7a50t), open-source flow",
+  "family": "artix7",
+  "parts": [
+    { "name": "xc7a100tcsg324-1", "package": "csg324", "speed": "-1", "chipdb": "chipdb-xc7a100t", "build_only": false },
+    { "name": "xc7a50tcsg324-1", "package": "csg324", "speed": "-1", "chipdb": "chipdb-xc7a50t", "build_only": true }
+  ],
+  "chipdbs": [
+    { "id": "chipdb-xc7a100t", "file": "chipdb/chipdb-xc7a100t.bin", "bytes": 40128339, "sha256": "4e353fb3d94f6b6a540776457c9cb0985cfdfc4a2661ef274eaf138458e8ec6d" },
+    { "id": "chipdb-xc7a50t", "file": "chipdb/chipdb-xc7a50t.bin", "bytes": 30515271, "sha256": "89c212e36ccb75da4be09d0f2e5765e6ccd542b39058545a193ee613a72bf0ca", "optional": true }
+  ],
+  "recipe": {
+    "doc": "docs/research/measurements/gui-specs/chipdb-regeneration.md",
+    "script": "tools/regenerate-chipdb.sh",
+    "inputs": "X-Ray artix7 database (774 files, tree hash e4cc2e54b22e811a146a781a3615fe9094bcbb6176b12482ab12cfbf807b0f65); upstream revisions: Could not verify"
+  },
+  "flow": {
+    "synth": {
+      "tool": "yosys",
+      "script": "synth.ys.tpl",
+      "args": ["{verbosity_args}", "-l", "{build}/yosys.log", "{build}/synth.ys"],
+      "note": "abc -luts workaround: synth_xilinx always uses abc9 and it fails natively (return code 3) [M k2]. Arguments are the ones flow.rs passes today (-l yosys.log, script in the build folder); the spec 9.12 text with {verbosity_args} and {run}/synth.ys is for GS-13."
+    },
+    "netlist": {
+      "tool": "yosys",
+      "script": "netlist.ys.tpl",
+      "args": ["{verbosity_args}", "{build}/netlist.ys"],
+      "output": "{mapped}",
+      "sim_models": "{bundle}/oss/share/yosys/xilinx/cells_sim.v",
+      "note": "Not run by the flow yet (GS-14); the template is synth.ys.tpl with the last two lines replaced by write_verilog -noattr {mapped} as in probe TS [M probes/ts/ts.ys]."
+    },
+    "place_route": {
+      "tool": "nextpnr-himbaechel",
+      "args": ["{verbosity_args}", "--device", "{part}", "--chipdb", "{chipdb}", "--json", "{json}", "--vopt", "xdc={xdc}", "--vopt", "fasm={fasm}", "--freq", "{freq_mhz}", "--timing-allow-fail", "--report", "{report}", "-l", "{build}/pnr.log"],
+      "uarch_arg": "Could not verify (no --uarch was passed in the recorded runs)"
+    },
+    "bitstream": {
+      "tool": "fpga-as",
+      "args": ["--part", "{part}", "--prjxray_db_path", "{xray_db}"],
+      "stdin": "{fasm}",
+      "stdout": "{bit}"
+    }
+  },
+  "xray_db": "{bundle}/data/prjxray-db/artix7",
+  "programmer": {
+    "tool": "openfpgaloader",
+    "modes": ["sram"],
+    "match": "prefix",
+    "idcodes": [
+      { "idcode": "0x3631093", "part": "xc7a100t" },
+      { "idcode": "Could not verify", "part": "xc7a50t" }
+    ]
+  },
+  "constraints": { "dialect": "xdc-one-property-per-line", "dict_form": "rejected" },
+  "requires": {
+    "tools": {
+      "yosys": "0.69+212",
+      "nextpnr-himbaechel": "not reported",
+      "fpga-as": "not reported",
+      "openfpgaloader": "Could not verify"
+    }
+  },
+  "needs_release": [],
+  "fixture": { "project": "tests/fixtures/mini-cpu", "bitstream_bytes": 3825892 },
+  "licences": [
+    { "component": "Project X-Ray database", "licence": "CC0-1.0", "source": "docs/research/measurements/gui-specs/r6-provenance.md" },
+    { "component": "nextpnr generator and tool", "licence": "ISC", "source": "docs/research/measurements/gui-specs/r6-provenance.md" },
+    { "component": "chip database output", "licence": "follows its inputs [I]", "source": "docs/research/measurements/gui-specs/chipdb-regeneration.md" }
+  ]
+}

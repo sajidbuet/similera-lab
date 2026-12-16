@@ -1,0 +1,5 @@
+format=1
+name=qspi-nostartup
+top=qspi_nostartup
+part=xc7a100tcsg324-1
+constraints=qspi_nostartup.xdc

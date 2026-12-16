@@ -1,0 +1,2 @@
+# real capture 2026-12-04 on this PC (openFPGALoader v1.1.1, -c digilent --detect, exit code 0): the cable opened, no IDCODE came back
+Jtag frequency : requested 6.00MHz    -> real 6.00MHz

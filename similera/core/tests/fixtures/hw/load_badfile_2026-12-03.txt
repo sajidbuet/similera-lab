@@ -1,0 +1,7 @@
+# real capture 2026-12-03 (openFPGALoader v1.1.1): a text file given as the bitstream; paths sanitised
+Jtag frequency : requested 6.00MHz    -> real 6.00MHz   
+Open file <project>\build\led4.bit DONE
+BitParser: Bound check failure. Can't read Field 2 length
+BitParser: parseHeader failed
+Error: Failed to program FPGA: Failed to parse bitstream '<project>\build\led4.bit'
+Parse file 

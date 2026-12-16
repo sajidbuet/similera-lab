@@ -1,0 +1,26 @@
+[package]
+name = "similera-core"
+version = "1.0.0-beta.1"   # DEC-118: SemVer; one version for every crate of the workspace
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+description = "SIMILERA core: flow runner, project model, messages, run folder (no GUI)"
+
+[features]
+# DEC-120: the lab edition (students' PCs): "edition: lab" and a lab submission code; similera-cli is not shipped with it
+lab = []
+
+[lib]
+name = "similera_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "similera-cli"
+path = "src/bin/similera-cli.rs"
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+flate2 = "1.1.11"
+pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }   # the lab notebook's HTML report (THIRD_PARTY.md, 2026-12-13)
+similera-loader = { path = "../loader" }

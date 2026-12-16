@@ -1,0 +1,23 @@
+date: 2026-12-14T03:37:11.8852836+06:00
+PC: home
+build: 9d39e1c (feature/v2-ui)
+bit: led4.bit 3825892 bytes, built here with the 1.0.0-alpha.1 full bundle
+--- run 1 : similera-cli load --bit <led4>\build\led4.bit --project <led4>
+guard: board is xc7a100t, matches the project
+loaded C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\build\led4.bit to SRAM (loader rc 0, done flag 1)
+command: openFPGALoader.exe -c digilent C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\build\led4.bit
+run folder: C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\runs\20261214-033711
+exit=0 wall=5.46 s
+--- run 2 : similera-cli load --bit <led4>\build\led4.bit --project <led4>
+guard: board is xc7a100t, matches the project
+loaded C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\build\led4.bit to SRAM (loader rc 0, done flag 1)
+command: openFPGALoader.exe -c digilent C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\build\led4.bit
+run folder: C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\runs\20261214-033717
+exit=0 wall=5.43 s
+--- run 3 : similera-cli load --bit <led4>\build\led4.bit --project <led4>
+guard: board is xc7a100t, matches the project
+loaded C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\build\led4.bit to SRAM (loader rc 0, done flag 1)
+command: openFPGALoader.exe -c digilent C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\build\led4.bit
+run folder: C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\runs\20261214-033722
+exit=0 wall=5.39 s
+

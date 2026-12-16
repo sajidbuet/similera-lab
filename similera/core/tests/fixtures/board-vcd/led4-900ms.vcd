@@ -1,0 +1,31 @@
+$date
+	Sun Dec 06 16:38:39 2026
+$end
+$version
+	Icarus Verilog
+$end
+$timescale
+	1ps
+$end
+$scope module similera_board_tb $end
+$var wire 4 ! led [3:0] $end
+$upscope $end
+$enddefinitions $end
+$comment Show the parameter values. $end
+$dumpall
+$end
+#0
+$dumpvars
+b0 !
+$end
+#167772155000
+b1 !
+#335544315000
+b10 !
+#503316475000
+b11 !
+#671088635000
+b100 !
+#838860795000
+b101 !
+#900000000000

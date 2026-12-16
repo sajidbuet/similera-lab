@@ -1,0 +1,5 @@
+hand-made: not a capture. Text of the FTDI-bound failure from gate:M3 (41-gate-proposal.md) and k1/findings.md; replace by a real capture when the driver is bound back.
+openFPGALoader -c digilent --detect
+usb_open() failed -4
+JTAG init failed with: Entity not found
+

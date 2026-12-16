@@ -1,0 +1,30 @@
+
+10. Printing statistics.
+
+=== mini_board_top ===
+
+        +----------Local Count, excluding submodules.
+        | 
+      216 wires
+      678 wire bits
+       75 public wires
+      235 public wire bits
+        5 ports
+       21 port bits
+      288 cells
+        1   BUFG
+       17   CARRY4
+       91   FDRE
+        5   IBUF
+       50   INV
+        9   LUT1
+       15   LUT2
+        4   LUT3
+       15   LUT4
+        1   LUT5
+       36   LUT6
+       18   MUXF7
+        9   MUXF8
+       16   OBUF
+        1   RAM32M
+

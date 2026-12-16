@@ -1,0 +1,5 @@
+format=1
+name=eth-oddr
+top=eth_demo
+part=xc7a100tcsg324-1
+constraints=eth_demo.xdc

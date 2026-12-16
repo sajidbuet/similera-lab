@@ -1,0 +1,69 @@
+{
+  "chipdbs": [
+    {
+      "bytes": 25,
+      "file": "chipdb/chipdb-mini-a.bin",
+      "id": "chipdb-mini-a",
+      "sha256": "bd53c434a71671db9b0a5decb70427cae3b6c354effc529d815ee9b5209e3c22"
+    }
+  ],
+  "constraints": {
+    "dialect": "xdc-one-property-per-line",
+    "dict_form": "rejected"
+  },
+  "family": "dummy",
+  "fixture": {
+    "project": "none"
+  },
+  "id": "dummy",
+  "kind": "device",
+  "licences": [
+    {
+      "component": "Project X-Ray database",
+      "licence": "CC0-1.0",
+      "source": "docs/research/measurements/gui-specs/r6-provenance.md"
+    },
+    {
+      "component": "nextpnr generator and tool",
+      "licence": "ISC",
+      "source": "docs/research/measurements/gui-specs/r6-provenance.md"
+    },
+    {
+      "component": "chip database output",
+      "licence": "follows its inputs [I]",
+      "source": "docs/research/measurements/gui-specs/chipdb-regeneration.md"
+    }
+  ],
+  "needs_release": [],
+  "pack_format": 1,
+  "parts": [
+    {
+      "build_only": true,
+      "chipdb": "chipdb-mini-a",
+      "name": "dummy-1",
+      "package": "pkg",
+      "speed": "-1"
+    }
+  ],
+  "programmer": {
+    "idcodes": [],
+    "match": "prefix",
+    "modes": [
+      "sram"
+    ],
+    "tool": "openfpgaloader"
+  },
+  "recipe": {
+    "doc": "none",
+    "inputs": "test fixture",
+    "script": "none"
+  },
+  "requires": {
+    "tools": {
+      "yosys": "0.69+212"
+    }
+  },
+  "revision": 1,
+  "title": "Dummy pack (one fictitious part, no flow)",
+  "xray_db": "{bundle}/data/prjxray-db/artix7"
+}

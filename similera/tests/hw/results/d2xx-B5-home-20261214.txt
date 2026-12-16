@@ -1,0 +1,15 @@
+date: 2026-12-14T03:23:39.3320474+06:00
+PC: home
+build: 9d39e1c
+interface 0: WinUSB (oem77.inf), interface 1: FTDIBUS
+--- command: similera-cli load --detect --backend d2xx
+NoBoard
+usb: 0x0403:0x6010 FTDI D2XX Digilent USB Device B
+OFL-001: No board found. Check the USB cable, the power switch and the port, then try again.
+exit=4
+--- command: similera-cli load --detect --backend ofl --bundle C:\Research\similera-release\1.0.0-alpha.1\lab
+NoFpgaOnChain
+usb: 0x0403:0x6010 FTDI2232 Digilent Digilent USB Device
+HW-006: The board's USB chip answers, but no FPGA answers on the JTAG chain. Check that the board's power switch is on and that its programming-mode jumper is set to JTAG, check the USB cable, then try again.
+exit=4
+

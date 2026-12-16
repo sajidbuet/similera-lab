@@ -1,0 +1,36 @@
+# SIMILERA Lab
+
+Copyright (c) 2026 Sajid Muhaimin Choudhury. Licensed under the Apache License, Version 2.0.
+
+SIMILERA (SIMulation and Implementation Lab for Education on Reconfigurable Arrays) is a native Windows application, written in Rust, for teaching FPGA design with Verilog and SystemVerilog on Digilent Nexys A7 boards (xc7a100t). It covers the whole lab: project, sources, simulation with waveforms, pin assignment, synthesis, implementation, bitstream, loading the board, and reports. Step names, panel roles and the `.xdc` workflow follow the conventions of the common vendor tools, so that the skills transfer; SIMILERA is not affiliated with any FPGA or EDA vendor. The back end runs open-source tools (Yosys, nextpnr, Icarus Verilog and others) as separate programs, natively on Windows.
+
+This repository holds the **source code** of SIMILERA and the **releases of the Lab edition**, the edition installed on students' PCs (no command-line program, no test hooks).
+
+## Status
+
+**1.0.0-beta.1 is a pre-release.** It has not yet been through the lab-PC trial. Read `CHANGELOG.md` for what is in it and what was checked.
+
+## Install (Lab edition)
+
+1. Download `SIMILERA-<version>+lab-setup.exe` and its `.sha256` file from [Releases](../../releases).
+2. Check the SHA-256: `Get-FileHash .\SIMILERA-<version>+lab-setup.exe -Algorithm SHA256` must print the value in the `.sha256` file.
+3. Run the setup program. It installs for the current user, without administrator rights, to `%LOCALAPPDATA%\Programs\similera-lab`. The setup program is not code-signed, so Windows SmartScreen may ask for confirmation.
+
+SIMILERA works without an internet connection: the setup program contains the program and every tool it runs (synthesis, place and route, bitstream, simulation, the board loader), and nothing is downloaded during setup or use. Links to web pages (project page, a lab's sign-off form) open only when you click them.
+
+To program the board, SIMILERA uses FTDI's driver library (`ftd2xx.dll`), which Windows normally installs, from Windows Update, with the board's USB driver. SIMILERA does not include or install drivers (FTDI's licence does not allow it). **On a PC that is never online, install FTDI's D2XX/CDM driver once beforehand** (FTDI's setup program can be copied to the PC and run offline); building and simulating need no driver. See Help > USB driver for the board.
+
+## Source
+
+- `similera/`: the Rust workspace (`core`: library and command line; `gui`: the application; `loader`: the board loader), device and board packs, templates, tests and build tools.
+- `docs/user/`: user guides (waveform figure export, lab session keys).
+- Build: Rust stable for `x86_64-pc-windows-gnu` with MinGW; `cargo build --release` in `similera/`; the Lab edition is `cargo build --release --features lab`. `cargo test --workspace --release` runs the tests; tests that need the bundled tools print `skipped` unless `SIMILERA_BUNDLE` points at an installed bundle.
+- The installer bundle is assembled by `similera/tools/make-bundle.ps1` from third-party tool builds that are not in this repository.
+
+## Licences
+
+SIMILERA's own code is licensed under the Apache License 2.0 (`LICENSE`, `NOTICE`). The release bundle also contains separate third-party programs, libraries and data under their own licences, some of them GPL or LGPL: see `NOTICES.md` (section 5 lists what could not be verified and what is supplied instead), `THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.txt`, `licenses/` (the manifest of the source archives is `licenses/SOURCE-ARCHIVES.txt`) and the source offer in `SOURCE-OFFER.md`. The complete source archives of the GPL and LGPL components are inside the installer (folder `SOURCES\`) and are also attached to each release as a separate zip. Some code comments refer to `docs/research/...` notes of the author's development records that are not part of this repository; only the licence evidence and build recipes below are published. The licence evidence (an audit of every shipped `.exe` and `.dll`, the source provenance reports) is in `docs/research/measurements/licence/`, and the build recipes of our own tool builds are in `docs/research/measurements/v2-toolchain/` and `docs/research/measurements/k2/`.
+
+## Contact
+
+Project page: https://sajidlab.org/similera/ (contact link on the page).

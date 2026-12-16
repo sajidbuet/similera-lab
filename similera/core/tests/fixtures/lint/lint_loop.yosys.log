@@ -1,0 +1,97 @@
+
+ /----------------------------------------------------------------------------\
+ |  yosys -- Yosys Open SYnthesis Suite                                       |
+ |  Copyright (C) 2012 - 2026  Claire Xenia Wolf <claire@yosyshq.com>         |
+ |  Distributed under an ISC-like license, type "license" to see terms        |
+ \----------------------------------------------------------------------------/
+ Yosys 0.69+212 (git sha1 6f53afa5d, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 15.2.1)
+
+-- Executing script file `C:\Users\Sajid\AppData\Local\Temp\lintprobe_lint_loop.ys' --
+
+1. Executing SLANG frontend.
+Top level design units:
+    lint_loop
+
+
+Build succeeded: 0 errors, 0 warnings
+
+1.1. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Found and cleaned up 1 empty switch in `\lint_loop.$0'.
+Cleaned up 1 empty switch.
+<suppressed ~3 debug messages>
+
+1.2. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+Removed a total of 0 dead cases.
+
+1.3. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+Removed 0 redundant assignments.
+Promoted 0 assignments to connections.
+
+1.4. Executing PROC_INIT pass (extract init attributes).
+
+1.5. Executing PROC_ROM pass (convert switches to ROMs).
+Converted 0 switches.
+<suppressed ~1 debug messages>
+
+1.6. Executing PROC_MUX pass (convert decision trees to multiplexers).
+Creating decoders for process `\lint_loop.$0'.
+     1/1: $q$1
+
+1.7. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Found and cleaned up 1 empty switch in `\lint_loop.$0'.
+Removing empty process `lint_loop.$0'.
+Cleaned up 1 empty switch.
+
+1.8. Executing OPT_EXPR pass (perform const folding).
+Optimizing module lint_loop.
+Couldn't topologically sort cells, optimizing module lint_loop may take a longer time.
+
+2. Executing PROC pass (convert processes to netlists).
+
+2.1. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Cleaned up 0 empty switches.
+
+2.2. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+Removed a total of 0 dead cases.
+
+2.3. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+Removed 0 redundant assignments.
+Promoted 0 assignments to connections.
+
+2.4. Executing PROC_INIT pass (extract init attributes).
+
+2.5. Executing PROC_ARST pass (detect async resets in processes).
+
+2.6. Executing PROC_ROM pass (convert switches to ROMs).
+Converted 0 switches.
+
+2.7. Executing PROC_MUX pass (convert decision trees to multiplexers).
+
+2.8. Executing PROC_DLATCH pass (convert process syncs to latches).
+
+2.9. Executing PROC_DFF pass (convert process syncs to FFs).
+
+2.10. Executing PROC_MEMWR pass (convert process memory writes to cells).
+
+2.11. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Cleaned up 0 empty switches.
+
+2.12. Executing OPT_EXPR pass (perform const folding).
+Optimizing module lint_loop.
+Couldn't topologically sort cells, optimizing module lint_loop may take a longer time.
+
+3. Executing CHECK pass (checking for obvious problems).
+Checking module lint_loop...
+Warning: found logic loop in module lint_loop:
+    cell $procmux$1 ($mux) source: ..\similera-p3\similera\core\tests\lint\lint_loop.sv:5.14-5.20|..\similera-p3\similera\core\tests\lint\lint_loop.sv:5.5-5.20
+      A[0] --> Y[0]
+    cell $2 ($buf)
+      A[0] --> Y[0]
+    wire \q
+Found and reported 1 problems.
+
+Warnings: 1 unique messages, 1 total
+End of script. Logfile hash: d33a6d3bfd
+Yosys 0.69+212 (git sha1 6f53afa5d, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 15.2.1)
+Time spent: 6% 4x proc_clean (0 sec), 6% 2x read_slang (0 sec), ...
+

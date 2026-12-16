@@ -1,0 +1,12 @@
+ERROR: t1.sv:5: $readmemh: Unable to open nofile.hex for reading.
+ERROR: t1.sv:6: $readmemb: Unable to open sub/also_missing.mem for reading.
+ERROR: t1.sv:7: value was 2, expected 3
+       Time: 5  Scope: t1
+ERROR: t1.sv:8: assert with message
+       Time: 5  Scope: t1
+ERROR: t1.sv:9: 
+       Time: 5  Scope: t1
+WARNING: t1.sv:10: just a warning
+         Time: 5  Scope: t1
+FAIL: something
+t1.sv:12: $finish called at 10 (1s)

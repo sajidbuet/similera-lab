@@ -1,0 +1,25 @@
+GUI rows B1-B3 of tests/hw/d2xx-loader.md, 2026-12-14, PC: home, SIMILERA 1.0.0-alpha.1 (full build of 0a45582), project C:\Lab\mini-cpu
+Both interfaces of the board on FTDIBUS (oem178.inf). The author clicked Detect Board / Program Device in the Hardware pane and watched the board.
+Read from runs\<id>\commands.jsonl (record "backend": setting, used; last loader record: tool, rc, secs):
+
+run             setting      used      tool act    rc secs
+20261214-035547 setting=auto used=d2xx d2xx detect  0 0.10
+20261214-035553 setting=auto used=d2xx d2xx load    0 5.30
+20261214-035620 setting=auto used=d2xx d2xx detect  0 0.00
+20261214-035643 setting=auto used=d2xx d2xx detect  0 0.00
+20261214-035757 setting=auto used=d2xx d2xx detect  0 0.00
+20261214-035759 setting=auto used=d2xx d2xx load    0 5.30
+20261214-035807 setting=auto used=d2xx d2xx detect  0 0.00
+20261214-035809 setting=auto used=d2xx d2xx load    0 5.30
+20261214-035816 setting=auto used=d2xx d2xx detect  0 0.00
+20261214-035817 setting=auto used=d2xx d2xx load    0 5.30
+20261214-035921 setting=ftdi used=d2xx d2xx detect  0 0.00
+20261214-035922 setting=ftdi used=d2xx d2xx load    0 5.30
+20261214-035929 setting=ftdi used=d2xx d2xx detect  0 0.00
+20261214-035930 setting=ftdi used=d2xx d2xx load    0 5.30
+20261214-035936 setting=ftdi used=d2xx d2xx detect  0 0.00
+20261214-035938 setting=ftdi used=d2xx d2xx load    0 5.30
+20261214-035948 setting=ofl  used=ofl  ofl  detect  1 0.10
+
+Author: B1 and B2 work (the design runs after every load); B3 shows "Wrong USB driver" (expected: the board is on FTDI's driver).
+Not run: B4-B10.

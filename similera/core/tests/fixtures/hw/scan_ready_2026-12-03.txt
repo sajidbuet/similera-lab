@@ -1,0 +1,3 @@
+# real capture 2026-12-03 on this PC (openFPGALoader v1.1.1 --scan-usb), board serial masked
+Bus device vid:pid       probe_type manufacturer serial       product
+002 004    0x0403:0x6010 FTDI2232   Digilent     XXXXXXXXXXXX Digilent USB Device

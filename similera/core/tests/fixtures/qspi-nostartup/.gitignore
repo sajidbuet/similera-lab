@@ -1,0 +1,4 @@
+build/
+runs/
+board-state/
+*.vcd

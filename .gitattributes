@@ -1,0 +1,12 @@
+*.sh text eol=lf
+similera/packs/** text eol=lf
+*.tpl text eol=lf
+# Nix recipes: CRLF changes the derivation hash (eigen-mpl2-proof-2026-12-16.md), so always LF (2026-12-16)
+*.nix text eol=lf
+similera/core/src/boardsim/models/*.v text eol=lf
+similera/core/tests/fixtures/parts-snapshot/*.txt text eol=lf
+similera/core/tests/fixtures/sd-demo/sdcard/** -text
+# licence texts: keep their bytes exactly as copied (SHA-256 in licenses/SOURCES.txt); no line-ending conversion (2026-12-06)
+licenses/** -text
+# waveform-figure fixtures and golden files: compared byte for byte (core/tests/wave_figure.rs), so no line-ending conversion (2026-12-16)
+similera/core/tests/fixtures/wave-figure/** -text

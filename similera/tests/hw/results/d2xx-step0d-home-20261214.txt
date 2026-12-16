@@ -1,0 +1,33 @@
+date: 2026-12-14T03:35:44.0405047+06:00
+PC: home
+after the author's elevated: pnputil /delete-driver oem77.inf /uninstall /force; pnputil /scan-devices (author reports 'deleted successfully')
+USB\VID_0403&PID_6010&MI_01\7&366F5BE&0&0001
+OK
+
+KeyName                      Data
+-------                      ----
+DEVPKEY_Device_Service       FTDIBUS
+DEVPKEY_Device_DriverInfPath oem178.inf
+
+
+USB\VID_0403&PID_6010&MI_00\7&366F5BE&0&0000
+OK
+
+KeyName                      Data
+-------                      ----
+DEVPKEY_Device_Service       FTDIBUS
+DEVPKEY_Device_DriverInfPath oem178.inf
+
+
+USB\VID_0403&PID_6010\210292B40646
+OK
+
+KeyName                      Data
+-------                      ----
+DEVPKEY_Device_Service       usbccgp
+DEVPKEY_Device_DriverInfPath usb.inf
+
+
+
+oem77 in store: False
+

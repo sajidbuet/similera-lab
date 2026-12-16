@@ -1,0 +1,178 @@
+
+ /----------------------------------------------------------------------------\
+ |  yosys -- Yosys Open SYnthesis Suite                                       |
+ |  Copyright (C) 2012 - 2026  Claire Xenia Wolf <claire@yosyshq.com>         |
+ |  Distributed under an ISC-like license, type "license" to see terms        |
+ \----------------------------------------------------------------------------/
+ Yosys 0.69+212 (git sha1 6f53afa5d, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 15.2.1)
+
+-- Executing script file `C:\Research\similera-p3\docs\research\measurements\gui-specs\gs4-lint\probe_minicpu.ys' --
+
+1. Executing SLANG frontend.
+Top level design units:
+    mini_board_top
+
+..\similera-p3\similera\core\tests\fixtures\mini-cpu\mini_debounce.sv:18: Warning: comparison of differently signed types ('logic[19:0]' and 'bit signed[19:0]') [-Wsign-compare]
+            if (cnt == W'(CYCLES - 1)) begin
+                ~~~ ^~ ~~~~~~~~~~~~~~
+
+Build succeeded: 0 errors, 1 warning
+
+1.1. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Found and cleaned up 1 empty switch in `\mini_board_top.$148'.
+Found and cleaned up 1 empty switch in `\mini_board_top.$101'.
+Found and cleaned up 1 empty switch in `\mini_board_top.$93'.
+Found and cleaned up 1 empty switch in `\mini_board_top.$90'.
+Found and cleaned up 1 empty switch in `\mini_board_top.$77'.
+Found and cleaned up 1 empty switch in `\mini_board_top.$43'.
+Removing empty process `mini_board_top.$31'.
+Found and cleaned up 1 empty switch in `\mini_board_top.$16'.
+Removing empty process `mini_board_top.$12'.
+Removing empty process `mini_board_top.$8'.
+Removing empty process `mini_board_top.$4'.
+Removing empty process `mini_board_top.$0'.
+Cleaned up 7 empty switches.
+<suppressed ~109 debug messages>
+
+1.2. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+Marked 1 switch rules as full_case in process $43 in module mini_board_top.
+Marked 9 switch rules as full_case in process $148 in module mini_board_top.
+Marked 3 switch rules as full_case in process $16 in module mini_board_top.
+Marked 1 switch rules as full_case in process $101 in module mini_board_top.
+Marked 3 switch rules as full_case in process $93 in module mini_board_top.
+Marked 2 switch rules as full_case in process $90 in module mini_board_top.
+Marked 1 switch rules as full_case in process $77 in module mini_board_top.
+Removed a total of 0 dead cases.
+
+1.3. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+Removed 12 redundant assignments.
+Promoted 0 assignments to connections.
+
+1.4. Executing PROC_INIT pass (extract init attributes).
+
+1.5. Executing PROC_ROM pass (convert switches to ROMs).
+Converted 1 switch.
+<suppressed ~33 debug messages>
+
+1.6. Executing PROC_MUX pass (convert decision trees to multiplexers).
+Creating decoders for process `\mini_board_top.$64'.
+     1/1: $66
+Creating decoders for process `\mini_board_top.$43'.
+     1/1: $u_cpu.u_rom.data$44
+Creating decoders for process `\mini_board_top.$148'.
+     1/19: $u_cpu.pc$156
+     2/19: $u_cpu.out_reg$155
+     3/19: $u_cpu.zero_flag$154
+     4/19: $u_cpu.acc$153
+     5/19: $u_cpu.mdr$152
+     6/19: $u_cpu.pc$151
+     7/19: $u_cpu.ir$149
+     8/19: $u_cpu.mdr$162
+     9/19: $u_cpu.ir$161
+    10/19: $u_cpu.zero_flag$160
+    11/19: $u_cpu.acc$159
+    12/19: $u_cpu.pc$158
+    13/19: $u_cpu.out_reg$157
+    14/19: $u_cpu.mdr$168
+    15/19: $u_cpu.ir$167
+    16/19: $u_cpu.zero_flag$166
+    17/19: $u_cpu.acc$165
+    18/19: $u_cpu.pc$164
+    19/19: $u_cpu.out_reg$163
+Creating decoders for process `\mini_board_top.$16'.
+     1/7: $u_deb.press$20
+     2/7: $u_deb.cnt$23
+     3/7: $u_deb.press$22
+     4/7: $u_deb.clean$21
+     5/7: $u_deb.cnt$26
+     6/7: $u_deb.press$25
+     7/7: $u_deb.clean$24
+Creating decoders for process `\mini_board_top.$101'.
+     1/14: $u_cpu.u_ctrl.b_sel$113
+     2/14: $u_cpu.u_ctrl.alu_op$112
+     3/14: $u_cpu.u_ctrl.pc_ld$111
+     4/14: $u_cpu.u_ctrl.out_ld$110
+     5/14: $u_cpu.u_ctrl.ram_we$109
+     6/14: $u_cpu.u_ctrl.z_ld$108
+     7/14: $u_cpu.u_ctrl.acc_ld$107
+     8/14: $u_cpu.u_ctrl.b_sel$120
+     9/14: $u_cpu.u_ctrl.alu_op$119
+    10/14: $u_cpu.u_ctrl.pc_ld$118
+    11/14: $u_cpu.u_ctrl.out_ld$117
+    12/14: $u_cpu.u_ctrl.ram_we$116
+    13/14: $u_cpu.u_ctrl.z_ld$115
+    14/14: $u_cpu.u_ctrl.acc_ld$114
+Creating decoders for process `\mini_board_top.$93'.
+     1/2: $u_cpu.u_ctrl.next$95
+     2/2: $u_cpu.u_ctrl.next$96
+Creating decoders for process `\mini_board_top.$90'.
+     1/2: $u_cpu.u_ctrl.state$91
+     2/2: $u_cpu.u_ctrl.state$92
+Creating decoders for process `\mini_board_top.$77'.
+     1/1: $u_cpu.u_alu.y$81
+
+1.7. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Found and cleaned up 1 empty switch in `\mini_board_top.$64'.
+Removing empty process `mini_board_top.$64'.
+Found and cleaned up 1 empty switch in `\mini_board_top.$43'.
+Removing empty process `mini_board_top.$43'.
+Found and cleaned up 17 empty switches in `\mini_board_top.$148'.
+Removing empty process `mini_board_top.$148'.
+Found and cleaned up 5 empty switches in `\mini_board_top.$16'.
+Removing empty process `mini_board_top.$16'.
+Found and cleaned up 3 empty switches in `\mini_board_top.$101'.
+Removing empty process `mini_board_top.$101'.
+Found and cleaned up 3 empty switches in `\mini_board_top.$93'.
+Removing empty process `mini_board_top.$93'.
+Found and cleaned up 3 empty switches in `\mini_board_top.$90'.
+Removing empty process `mini_board_top.$90'.
+Found and cleaned up 1 empty switch in `\mini_board_top.$77'.
+Removing empty process `mini_board_top.$77'.
+Cleaned up 34 empty switches.
+
+1.8. Executing OPT_EXPR pass (perform const folding).
+Optimizing module mini_board_top.
+<suppressed ~6 debug messages>
+
+2. Executing PROC pass (convert processes to netlists).
+
+2.1. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Cleaned up 0 empty switches.
+
+2.2. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+Removed a total of 0 dead cases.
+
+2.3. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+Removed 0 redundant assignments.
+Promoted 0 assignments to connections.
+
+2.4. Executing PROC_INIT pass (extract init attributes).
+
+2.5. Executing PROC_ARST pass (detect async resets in processes).
+
+2.6. Executing PROC_ROM pass (convert switches to ROMs).
+Converted 0 switches.
+
+2.7. Executing PROC_MUX pass (convert decision trees to multiplexers).
+
+2.8. Executing PROC_DLATCH pass (convert process syncs to latches).
+
+2.9. Executing PROC_DFF pass (convert process syncs to FFs).
+
+2.10. Executing PROC_MEMWR pass (convert process memory writes to cells).
+
+2.11. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Cleaned up 0 empty switches.
+
+2.12. Executing OPT_EXPR pass (perform const folding).
+Optimizing module mini_board_top.
+
+3. Executing CHECK pass (checking for obvious problems).
+Checking module mini_board_top...
+Found and reported 0 problems.
+
+Warnings: 1 unique messages, 1 total
+End of script. Logfile hash: 5f9312dae4
+Yosys 0.69+212 (git sha1 6f53afa5d, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 15.2.1)
+Time spent: 6% 4x proc_clean (0 sec), 6% 2x read_slang (0 sec), ...
+

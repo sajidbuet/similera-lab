@@ -1,0 +1,3 @@
+{"tool":"yosys","args":["-l","<PROJECT>\\build\\yosys.log","<PROJECT>\\build\\synth.ys"]}
+{"tool":"nextpnr","args":["--device","xc7a100tcsg324-1","--chipdb","<BUNDLE>\\data\\chipdb\\chipdb-xc7a100t.bin","--json","<PROJECT>\\build\\mini_board_top.json","--vopt","xdc=<PROJECT>\\mini_cpu.xdc","--vopt","fasm=<PROJECT>\\build\\mini_board_top.fasm","--freq","100","--timing-allow-fail","--report","<PROJECT>\\build\\mini_board_top_report.json","-l","<PROJECT>\\build\\pnr.log"]}
+{"tool":"fpga-as","args":["--part","xc7a100tcsg324-1","--prjxray_db_path","<BUNDLE>\\data\\prjxray-db\\artix7"]}

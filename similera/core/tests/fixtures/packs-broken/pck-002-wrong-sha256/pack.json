@@ -1,0 +1,149 @@
+{
+  "chipdbs": [
+    {
+      "bytes": 25,
+      "file": "chipdb/chipdb-mini-a.bin",
+      "id": "chipdb-mini-a",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "bytes": 26,
+      "file": "chipdb/chipdb-mini-b.bin",
+      "id": "chipdb-mini-b",
+      "sha256": "812c593f7fc7e79d754a385d5a8cc5864022c9e1e70d38acb428c3adc6244e03"
+    }
+  ],
+  "constraints": {
+    "dialect": "xdc-one-property-per-line",
+    "dict_form": "rejected"
+  },
+  "family": "mini",
+  "fixture": {
+    "project": "none"
+  },
+  "flow": {
+    "bitstream": {
+      "args": [
+        "--part",
+        "{part}",
+        "--prjxray_db_path",
+        "{xray_db}"
+      ],
+      "stdin": "{fasm}",
+      "stdout": "{bit}",
+      "tool": "fpga-as"
+    },
+    "netlist": {
+      "args": [
+        "{verbosity_args}",
+        "{build}/netlist.ys"
+      ],
+      "note": "Not run by the flow yet (GS-14); the template is synth.ys.tpl with the last two lines replaced by write_verilog -noattr {mapped} as in probe TS [M probes/ts/ts.ys].",
+      "output": "{mapped}",
+      "script": "netlist.ys.tpl",
+      "sim_models": "{bundle}/oss/share/yosys/xilinx/cells_sim.v",
+      "tool": "yosys"
+    },
+    "place_route": {
+      "args": [
+        "{verbosity_args}",
+        "--device",
+        "{part}",
+        "--chipdb",
+        "{chipdb}",
+        "--json",
+        "{json}",
+        "--vopt",
+        "xdc={xdc}",
+        "--vopt",
+        "fasm={fasm}",
+        "--freq",
+        "{freq_mhz}",
+        "--timing-allow-fail",
+        "--report",
+        "{report}",
+        "-l",
+        "{build}/pnr.log"
+      ],
+      "tool": "nextpnr-himbaechel"
+    },
+    "synth": {
+      "args": [
+        "{verbosity_args}",
+        "-l",
+        "{build}/yosys.log",
+        "{build}/synth.ys"
+      ],
+      "note": "abc -luts workaround: synth_xilinx always uses abc9 and it fails natively (return code 3) [M k2]. Arguments are the ones flow.rs passes today (-l yosys.log, script in the build folder); the spec 9.12 text with {verbosity_args} and {run}/synth.ys is for GS-13.",
+      "script": "synth.ys.tpl",
+      "tool": "yosys"
+    }
+  },
+  "id": "mini",
+  "kind": "device",
+  "licences": [
+    {
+      "component": "Project X-Ray database",
+      "licence": "CC0-1.0",
+      "source": "docs/research/measurements/gui-specs/r6-provenance.md"
+    },
+    {
+      "component": "nextpnr generator and tool",
+      "licence": "ISC",
+      "source": "docs/research/measurements/gui-specs/r6-provenance.md"
+    },
+    {
+      "component": "chip database output",
+      "licence": "follows its inputs [I]",
+      "source": "docs/research/measurements/gui-specs/chipdb-regeneration.md"
+    }
+  ],
+  "needs_release": [],
+  "pack_format": 1,
+  "parts": [
+    {
+      "build_only": false,
+      "chipdb": "chipdb-mini-a",
+      "name": "mini-a-1",
+      "package": "pkg",
+      "speed": "-1"
+    },
+    {
+      "build_only": true,
+      "chipdb": "chipdb-mini-b",
+      "name": "mini-b-1",
+      "package": "pkg",
+      "speed": "-1"
+    }
+  ],
+  "programmer": {
+    "idcodes": [
+      {
+        "idcode": "0x03620093",
+        "part": "mini-a"
+      },
+      {
+        "idcode": "0x03631093",
+        "part": "mini-b"
+      }
+    ],
+    "match": "prefix",
+    "modes": [
+      "sram"
+    ],
+    "tool": "openfpgaloader"
+  },
+  "recipe": {
+    "doc": "none",
+    "inputs": "test fixture",
+    "script": "none"
+  },
+  "requires": {
+    "tools": {
+      "yosys": "0.69+212"
+    }
+  },
+  "revision": 1,
+  "title": "Test pack (two fictitious parts, tiny chip databases)",
+  "xray_db": "{bundle}/data/prjxray-db/artix7"
+}

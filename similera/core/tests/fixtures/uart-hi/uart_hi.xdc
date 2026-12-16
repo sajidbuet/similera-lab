@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Sajid Muhaimin Choudhury.
+# Pins of the Nexys A7-100T as in the board pack's default.xdc (clock E3, USB-UART C4 and D4, LD0..LD7).
+set_property PACKAGE_PIN E3 [get_ports clk]
+set_property IOSTANDARD LVCMOS33 [get_ports clk]
+create_clock -period 10.000 [get_ports clk]
+set_property PACKAGE_PIN C4 [get_ports uart_txd_in]
+set_property IOSTANDARD LVCMOS33 [get_ports uart_txd_in]
+set_property PACKAGE_PIN D4 [get_ports uart_rxd_out]
+set_property IOSTANDARD LVCMOS33 [get_ports uart_rxd_out]
+set_property PACKAGE_PIN H17 [get_ports {led[0]}]
+set_property PACKAGE_PIN K15 [get_ports {led[1]}]
+set_property PACKAGE_PIN J13 [get_ports {led[2]}]
+set_property PACKAGE_PIN N14 [get_ports {led[3]}]
+set_property PACKAGE_PIN R18 [get_ports {led[4]}]
+set_property PACKAGE_PIN V17 [get_ports {led[5]}]
+set_property PACKAGE_PIN U17 [get_ports {led[6]}]
+set_property PACKAGE_PIN U16 [get_ports {led[7]}]

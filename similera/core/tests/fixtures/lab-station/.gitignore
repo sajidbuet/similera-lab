@@ -1,0 +1,5 @@
+build/
+runs/
+board-state/
+*.vcd
+prebuilt/

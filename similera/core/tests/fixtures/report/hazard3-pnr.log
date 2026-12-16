@@ -1,0 +1,2023 @@
+Info: Using uarch 'xilinx' for device 'xc7a100tcsg324-1'
+
+Info: Parsing XDC file...
+Info: Packing constants..
+Info: Inserting IO buffers..
+Info:     IO port 'AN[0]' driven by OBUF '$iopadmap$h3_nexys_a7.AN'
+Info:     IO port 'UART_RXD_OUT' driven by OBUF '$iopadmap$h3_nexys_a7.UART_RXD_OUT'
+Info:     IO port 'SW15' driven by IBUF '$iopadmap$h3_nexys_a7.SW15'
+Info:     IO port 'SW[2]' driven by IBUF '$iopadmap$h3_nexys_a7.SW_2'
+Info:     IO port 'SW[1]' driven by IBUF '$iopadmap$h3_nexys_a7.SW_1'
+Info:     IO port 'SW[0]' driven by IBUF '$iopadmap$h3_nexys_a7.SW'
+Info:     IO port 'LED[15]' driven by OBUF '$iopadmap$h3_nexys_a7.LED_15'
+Info:     IO port 'LED[14]' driven by OBUF '$iopadmap$h3_nexys_a7.LED_14'
+Info:     IO port 'LED[13]' driven by OBUF '$iopadmap$h3_nexys_a7.LED_13'
+Info:     IO port 'LED[12]' driven by OBUF '$iopadmap$h3_nexys_a7.LED_12'
+Info:     IO port 'LED[11]' driven by OBUF '$iopadmap$h3_nexys_a7.LED_11'
+Info:     IO port 'LED[10]' driven by OBUF '$iopadmap$h3_nexys_a7.LED_10'
+Info:     IO port 'LED[9]' driven by OBUF '$iopadmap$h3_nexys_a7.LED_9'
+Info:     IO port 'LED[8]' driven by OBUF '$iopadmap$h3_nexys_a7.LED_8'
+Info:     IO port 'LED[7]' driven by OBUF '$iopadmap$h3_nexys_a7.LED_7'
+Info:     IO port 'LED[6]' driven by OBUF '$iopadmap$h3_nexys_a7.LED_6'
+Info:     IO port 'LED[5]' driven by OBUF '$iopadmap$h3_nexys_a7.LED_5'
+Info:     IO port 'LED[4]' driven by OBUF '$iopadmap$h3_nexys_a7.LED_4'
+Info:     IO port 'LED[3]' driven by OBUF '$iopadmap$h3_nexys_a7.LED_3'
+Info:     IO port 'LED[2]' driven by OBUF '$iopadmap$h3_nexys_a7.LED_2'
+Info:     IO port 'LED[1]' driven by OBUF '$iopadmap$h3_nexys_a7.LED_1'
+Info:     IO port 'LED[0]' driven by OBUF '$iopadmap$h3_nexys_a7.LED'
+Info:     IO port 'DP' driven by OBUF '$iopadmap$h3_nexys_a7.DP'
+Info:     IO port 'CPU_RESETN' driven by IBUF '$iopadmap$h3_nexys_a7.CPU_RESETN'
+Info:     IO port 'CLK100MHZ' driven by IBUF '$iopadmap$h3_nexys_a7.CLK100MHZ'
+Info:     IO port 'CG' driven by OBUF '$iopadmap$h3_nexys_a7.CG'
+Info:     IO port 'CF' driven by OBUF '$iopadmap$h3_nexys_a7.CF'
+Info:     IO port 'CE' driven by OBUF '$iopadmap$h3_nexys_a7.CE'
+Info:     IO port 'CD' driven by OBUF '$iopadmap$h3_nexys_a7.CD'
+Info:     IO port 'CC' driven by OBUF '$iopadmap$h3_nexys_a7.CC'
+Info:     IO port 'CB' driven by OBUF '$iopadmap$h3_nexys_a7.CB'
+Info:     IO port 'CA' driven by OBUF '$iopadmap$h3_nexys_a7.CA'
+Info:     IO port 'BTNU' driven by IBUF '$iopadmap$h3_nexys_a7.BTNU'
+Info:     IO port 'BTNC' driven by IBUF '$iopadmap$h3_nexys_a7.BTNC'
+Info:     IO port 'AN[7]' driven by OBUF '$iopadmap$h3_nexys_a7.AN_7'
+Info:     IO port 'AN[6]' driven by OBUF '$iopadmap$h3_nexys_a7.AN_6'
+Info:     IO port 'AN[5]' driven by OBUF '$iopadmap$h3_nexys_a7.AN_5'
+Info:     IO port 'AN[4]' driven by OBUF '$iopadmap$h3_nexys_a7.AN_4'
+Info:     IO port 'AN[3]' driven by OBUF '$iopadmap$h3_nexys_a7.AN_3'
+Info:     IO port 'AN[2]' driven by OBUF '$iopadmap$h3_nexys_a7.AN_2'
+Info:     IO port 'AN[1]' driven by OBUF '$iopadmap$h3_nexys_a7.AN_1'
+Info:     Constraining 'AN[0]' to pad 'X0Y100/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'UART_RXD_OUT' to pad 'X147Y75/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'SW15' to pad 'X0Y148/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'SW[2]' to pad 'X0Y117/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'SW[1]' to pad 'X0Y111/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'SW[0]' to pad 'X0Y102/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'LED[15]' to pad 'X0Y148/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'LED[14]' to pad 'X0Y146/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'LED[13]' to pad 'X0Y150/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'LED[12]' to pad 'X0Y138/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'LED[11]' to pad 'X0Y136/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'LED[10]' to pad 'X0Y150/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'LED[9]' to pad 'X0Y134/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'LED[8]' to pad 'X0Y138/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'LED[7]' to pad 'X0Y142/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'LED[6]' to pad 'X0Y140/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'LED[5]' to pad 'X0Y142/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'LED[4]' to pad 'X0Y119/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'LED[3]' to pad 'X0Y121/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'LED[2]' to pad 'X0Y88/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'LED[1]' to pad 'X0Y102/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'LED[0]' to pad 'X0Y90/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'DP' to pad 'X0Y92/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'CPU_RESETN' to pad 'X0Y59/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'CLK100MHZ' to pad 'X147Y77/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'CG' to pad 'X0Y113/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'CF' to pad 'X0Y144/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'CE' to pad 'X0Y132/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'CD' to pad 'X0Y88/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'CC' to pad 'X0Y103/IOB_X0Y0.IOB33.PAD'
+Info:     Constraining 'CB' to pad 'X0Y155/IOB_X0Y0.IOB33.PAD'
+Info:     Constraining 'CA' to pad 'X0Y154/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'BTNU' to pad 'X0Y113/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'BTNC' to pad 'X0Y123/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'AN[7]' to pad 'X0Y152/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'AN[6]' to pad 'X147Y100/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'AN[5]' to pad 'X0Y134/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'AN[4]' to pad 'X0Y121/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'AN[3]' to pad 'X0Y92/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'AN[2]' to pad 'X0Y154/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'AN[1]' to pad 'X0Y100/IOB_X0Y0.IOB33S.PAD'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.AN'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.UART_RXD_OUT'
+Info: Generating input buffer for '$iopadmap$h3_nexys_a7.SW15'
+Info: Generating input buffer for '$iopadmap$h3_nexys_a7.SW_2'
+Info: Generating input buffer for '$iopadmap$h3_nexys_a7.SW_1'
+Info: Generating input buffer for '$iopadmap$h3_nexys_a7.SW'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED_15'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED_14'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED_13'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED_12'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED_11'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED_10'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED_9'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED_8'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED_7'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED_6'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED_5'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED_4'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED_3'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED_2'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED_1'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.LED'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.DP'
+Info: Generating input buffer for '$iopadmap$h3_nexys_a7.CPU_RESETN'
+Info: Generating input buffer for '$iopadmap$h3_nexys_a7.CLK100MHZ'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.CG'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.CF'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.CE'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.CD'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.CC'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.CB'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.CA'
+Info: Generating input buffer for '$iopadmap$h3_nexys_a7.BTNU'
+Info: Generating input buffer for '$iopadmap$h3_nexys_a7.BTNC'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.AN_7'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.AN_6'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.AN_5'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.AN_4'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.AN_3'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.AN_2'
+Info: Generating output buffer for '$iopadmap$h3_nexys_a7.AN_1'
+Info:     Created 41 PAD cells from:
+Info:             41x PAD
+Info: Preparing clocking...
+Info: Packing constants..
+Info: Packing IOLOGIC...
+Info: Packing cfg...
+Info: Packing PLLs...
+Info: Packing global buffers...
+Info:     Constrained BUFGCTRL '$auto$clkbufmap.cc:261:execute$59053' to bel 'X78Y103/BUFGCTRL_X0Y0.BUFGCTRL' based on dedicated routing
+Info: Packing Gigabit Transceivers..
+Info: Generating derived timing constraints...
+Warning: Clock net 'core_clk' has no timing constraint and will be timed at the default 50.00 MHz.
+Warning: Clock net 'clk' has no timing constraint and will be timed at the default 50.00 MHz.
+Warning: Clock net '$iopadmap$CLK100MHZ' has no timing constraint and will be timed at the default 50.00 MHz.
+Info: Packing MUX[789]s..
+Info: Packing carries..
+Info:    Grouped 632 MUXCYs and 632 XORCYs into 28 chains.
+Info:    Moved 52 shared LUTs driving carry S inputs into the carry site.
+Info:    Blasted 0 non-chain MUXCYs and 0 non-chain XORCYs to soft logic
+Info: Packing LUTs..
+Info:     Created 3487 SLICE_LUTX cells from:
+Info:           1205x LUT1
+Info:            461x LUT2
+Info:            507x LUT3
+Info:            231x LUT4
+Info:            430x LUT5
+Info:            653x LUT6
+Info: Packing DRAM..
+Info:    Transformed 0 tied-low DRAM address inputs to be tied-high
+Info: Packing BRAM..
+Info: BRAM cascade scan: 9 BRAM(s), 0 tie(s) seen, 0 dropped
+Info: Packing DSPs..
+Info: Packing flipflops..
+Info:     Created 1211 SLICE_FFX cells from:
+Info:            595x FDCE
+Info:             26x FDPE
+Info:            580x FDRE
+Info:             10x FDSE
+Info:     Created 194 SELMUX2_1 cells from:
+Info:            151x MUXF7
+Info:             43x MUXF8
+Info: Constrained 841 LUTFF pairs.
+Info: Checksum: 0xbe753953
+
+Info: Device utilisation:
+Info: 	          SLICE_LUTX:    3583/ 126800     2%
+Info: 	           SLICE_FFX:    1211/ 126800     0%
+Info: 	              CARRY4:     159/  15850     1%
+Info: 	          PSEUDO_GND:       1/      1   100%
+Info: 	          PSEUDO_VCC:       1/      1   100%
+Info: 	               HARD0:       0/   2376     0%
+Info: 	             DSP48E1:       0/    240     0%
+Info: 	                 PAD:      41/    630     6%
+Info: 	       IOB33M_OUTBUF:       0/    144     0%
+Info: 	       IOB33S_OUTBUF:       0/    144     0%
+Info: 	        IOB33_OUTBUF:      33/    300    11%
+Info: 	     IOB33M_INBUF_EN:       0/    144     0%
+Info: 	     IOB33S_INBUF_EN:       0/    144     0%
+Info: 	      IOB33_INBUF_EN:       8/    300     2%
+Info: 	IOB33M_TERM_OVERRIDE:       0/    144     0%
+Info: 	IOB33S_TERM_OVERRIDE:       0/    144     0%
+Info: 	 IOB33_TERM_OVERRIDE:       0/    300     0%
+Info: 	       PULL_OR_KEEP1:       0/    588     0%
+Info: 	            IDELAYE2:       0/    300     0%
+Info: 	        OLOGICE3_TFF:       0/    300     0%
+Info: 	      OLOGICE3_OUTFF:       0/    300     0%
+Info: 	       OLOGICE3_MISR:       0/    300     0%
+Info: 	           OSERDESE2:       0/    300     0%
+Info: 	        ILOGICE3_IFF:       0/    300     0%
+Info: 	ILOGICE3_ZHOLD_DELAY:       0/    300     0%
+Info: 	           ISERDESE2:       0/    300     0%
+Info: 	                BUFR:       0/     24     0%
+Info: 	               BUFIO:       0/     24     0%
+Info: 	            BUFGCTRL:       3/     32     9%
+Info: 	            PCIE_2_1:       0/      1     0%
+Info: 	               BSCAN:       0/      4     0%
+Info: 	            DCIRESET:       0/      1     0%
+Info: 	            DNA_PORT:       0/      1     0%
+Info: 	           EFUSE_USR:       0/      1     0%
+Info: 	                BUFG:       0/     32     0%
+Info: 	              BUFHCE:       0/     96     0%
+Info: 	            FIFO18E1:       0/    135     0%
+Info: 	       GTPE2_CHANNEL:       0/      8     0%
+Info: 	        GTPE2_COMMON:       0/      2     0%
+Info: 	         IBUFDS_GTE2:       0/      4     0%
+Info: 	          IDELAYCTRL:       0/      6     0%
+Info: 	            INVERTER:       0/    144     0%
+Info: 	          MMCME2_ADV:       0/      6     0%
+Info: 	        OLOGICE2_TFF:       0/    300     0%
+Info: 	      OLOGICE2_OUTFF:       0/    300     0%
+Info: 	           PLLE2_ADV:       0/      6     0%
+Info: 	            RAMB18E1:       1/    270     0%
+Info: 	            RAMB36E1:       8/    135     5%
+Info: 	           SELMUX2_1:     194/  48750     0%
+Info: 	        RAMBFIFO36E1:       0/    135     0%
+Info: 	           FRAME_ECC:       0/      1     0%
+Info: 	                ICAP:       0/      2     0%
+Info: 	             STARTUP:       0/      1     0%
+Info: 	          USR_ACCESS:       0/      1     0%
+Info: 	              BUFFER:       0/     42     0%
+Info: 	        ILOGICE2_IFF:       0/    300     0%
+Info: 	       OLOGICE2_MISR:       0/    300     0%
+
+Info:     source at X72Y103 reached 816 of 2401 offsets
+Info:     source at X59Y110 reached 658 of 2401 offsets
+Info:     source at X84Y94 reached 799 of 2401 offsets
+Info: Delay matrix: 1675 of 2401 offsets measured from 3 sources in 3.20s (window 24).
+Info: Delay matrix: interpolated 726 structural holes.
+Info: Delay matrix: out-of-window rates 13.1 ps/tile (x), 20.6 ps/tile (y).
+Info: Indexed 93 control sets.
+Info: Placed 41 cells based on constraints.
+Info: Creating initial analytic placement for 2449 cells, random placement wirelen = 688849.
+Info:     at initial placer iter 0, wirelen = 4408
+Info:     at initial placer iter 1, wirelen = 3602
+Info:     at initial placer iter 2, wirelen = 3568
+Info:     at initial placer iter 3, wirelen = 3468
+Info: Running main analytical placer, max placement attempts per cell = 3436131.
+Info:     at iteration #1, type ALL: wirelen solved = 3447, spread = 83881, legal = 100533; time = 0.70s
+Info:     at iteration #2, type ALL: wirelen solved = 5614, spread = 67466, legal = 86972; time = 0.58s
+Info:     at iteration #3, type ALL: wirelen solved = 6188, spread = 63470, legal = 89209; time = 0.71s
+Info:     at iteration #4, type ALL: wirelen solved = 7412, spread = 58775, legal = 83723; time = 0.72s
+Info:     at iteration #5, type ALL: wirelen solved = 9050, spread = 58333, legal = 80634; time = 0.56s
+Info:     at iteration #6, type ALL: wirelen solved = 9588, spread = 54914, legal = 77196; time = 0.58s
+Info:     at iteration #7, type ALL: wirelen solved = 10813, spread = 54667, legal = 75740; time = 0.61s
+Info:     at iteration #8, type ALL: wirelen solved = 12479, spread = 53779, legal = 73004; time = 0.55s
+Info:     at iteration #9, type ALL: wirelen solved = 15516, spread = 54211, legal = 68837; time = 0.50s
+Info:     at iteration #10, type ALL: wirelen solved = 16958, spread = 56659, legal = 68572; time = 0.28s
+Info:     at iteration #11, type ALL: wirelen solved = 18693, spread = 51300, legal = 69590; time = 0.55s
+Info:     at iteration #12, type ALL: wirelen solved = 20438, spread = 47467, legal = 67747; time = 0.62s
+Info:     at iteration #13, type ALL: wirelen solved = 19737, spread = 56432, legal = 66047; time = 0.30s
+Info:     at iteration #14, type ALL: wirelen solved = 21726, spread = 52579, legal = 67908; time = 0.62s
+Info:     at iteration #15, type ALL: wirelen solved = 23092, spread = 48711, legal = 63705; time = 0.58s
+Info:     at iteration #16, type ALL: wirelen solved = 23027, spread = 51460, legal = 66405; time = 0.47s
+Info:     at iteration #17, type ALL: wirelen solved = 24573, spread = 45020, legal = 60282; time = 0.53s
+Info:     at iteration #18, type ALL: wirelen solved = 23848, spread = 53053, legal = 63564; time = 0.35s
+Info:     at iteration #19, type ALL: wirelen solved = 25553, spread = 57706, legal = 69335; time = 0.50s
+Info:     at iteration #20, type ALL: wirelen solved = 27151, spread = 48802, legal = 63546; time = 0.55s
+Info:     at iteration #21, type ALL: wirelen solved = 26522, spread = 54241, legal = 62070; time = 0.32s
+Info:     at iteration #22, type ALL: wirelen solved = 27349, spread = 51150, legal = 65255; time = 0.45s
+Info: HeAP Placer Time: 13.24s
+Info:   of which solving equations: 2.05s
+Info:   of which spreading cells: 0.81s
+Info:   of which strict legalisation: 8.77s
+
+Info: Running simulated annealing placer for refinement.
+Info:   at iteration #1: temp = 0.000000, timing cost = 693, wirelen = 60282
+Info:   at iteration #5: temp = 0.000000, timing cost = 688, wirelen = 55353
+Info:   at iteration #10: temp = 0.000000, timing cost = 673, wirelen = 54567
+Info:   at iteration #15: temp = 0.000000, timing cost = 662, wirelen = 54289
+Info:   at iteration #19: temp = 0.000000, timing cost = 656, wirelen = 54208 
+Info: SA placement time 7.44s
+
+Info: Max frequency for clock '$iopadmap$CLK100MHZ': 1739.13 MHz (PASS at 50.00 MHz)
+Info: Max frequency for clock            'core_clk': 67.82 MHz (PASS at 50.00 MHz)
+Info: Max frequency for clock                 'clk': 181.72 MHz (PASS at 50.00 MHz)
+
+Info: Max delay posedge clk      -> posedge core_clk: 4.03 ns
+Info: Max delay posedge core_clk -> posedge clk     : 11.76 ns
+
+Info: Slack histogram:
+Info:  legend: * represents 12 endpoint(s)
+Info:          + represents [1,12) endpoint(s)
+Info: [  5256,   5971) |+
+Info: [  5971,   6686) |+
+Info: [  6686,   7401) |*+
+Info: [  7401,   8116) |**+
+Info: [  8116,   8831) |**+
+Info: [  8831,   9546) |***********+
+Info: [  9546,  10261) |******************+
+Info: [ 10261,  10976) |********+
+Info: [ 10976,  11691) |**+
+Info: [ 11691,  12406) |*********+
+Info: [ 12406,  13121) |**+
+Info: [ 13121,  13836) |+
+Info: [ 13836,  14551) |+
+Info: [ 14551,  15266) |***********+
+Info: [ 15266,  15981) |**********+
+Info: [ 15981,  16696) |******************+
+Info: [ 16696,  17411) |*********************+
+Info: [ 17411,  18126) |******************************+
+Info: [ 18126,  18841) |************************************************************ 
+Info: [ 18841,  19556) |************+
+Info: Checksum: 0x2c80bc78
+Info: Running post-placement legalisation...
+Info: Routing global clocks...
+Info:     routing clock 'core_clk'
+Info:     routing clock 'clk'
+Info:     routing clock '$iopadmap$CLK100MHZ'
+Info: Running router2...
+Info: Setting up routing resources...
+Info: Running main router loop...
+Info:     iter=1 wires=87316 overused=5722 overuse=6318 archfail=NA
+Info:     iter=2 wires=89824 overused=2066 overuse=2118 archfail=NA
+Info:     iter=3 wires=90632 overused=759 overuse=761 archfail=NA
+Info:     iter=4 wires=91012 overused=343 overuse=345 archfail=NA
+Info:     iter=5 wires=91111 overused=170 overuse=170 archfail=NA
+Info:     iter=6 wires=91175 overused=106 overuse=106 archfail=NA
+Info:     iter=7 wires=91186 overused=73 overuse=73 archfail=NA
+Info:     iter=8 wires=91220 overused=46 overuse=46 archfail=NA
+Info:     iter=9 wires=91229 overused=36 overuse=36 archfail=NA
+Info:     iter=10 wires=91248 overused=33 overuse=33 archfail=NA
+Info:     iter=11 wires=91259 overused=24 overuse=24 archfail=NA
+Info:     iter=12 wires=91267 overused=16 overuse=16 archfail=NA
+Info:     iter=13 wires=91267 overused=11 overuse=11 archfail=NA
+Info:     iter=14 wires=91281 overused=5 overuse=5 archfail=NA
+Info:     iter=15 wires=91278 overused=4 overuse=4 archfail=NA
+Info:     iter=16 wires=91282 overused=2 overuse=2 archfail=NA
+Info:     iter=17 wires=91285 overused=0 overuse=0 archfail=0
+Info: 1000 slowest nets by runtime:
+                                                                         $PACKER_GND_NET   1317 632.7ms
+                                             $techmap56917$abc$56132$blif$56132$849.A[0]    638 157.3ms
+                                                                         $PACKER_VCC_NET   1691 129.3ms
+                                               $techmap56144$abc$56132$blif$56132$1.A[0]    302 103.4ms
+                                                            soc.cpu.core.d_funct3_32b[0]     67 89.5ms
+                                                          $abc$56132$blif$56132$128.A[6]     90 71.5ms
+                                             $techmap56343$abc$56132$blif$56132$234.A[4]     65 70.7ms
+                                                 soc.cpu.core.x_rs2_select_regs_xm_mw[2]     32 70.7ms
+                                             $techmap56468$abc$56132$blif$56132$317.A[0]     62 65.1ms
+                                                 soc.cpu.core.x_rs1_select_regs_xm_mw[0]     32 61.3ms
+                                             $techmap56559$abc$56132$blif$56132$452.A[2]     52 60.5ms
+                                                         $abc$56132$blif$56132$1008.A[6]     54 58.9ms
+                                                   soc.cpu.core.has_muldiv.muldiv.is_div    117 58.6ms
+                                                                             trace_fetch     47 57.5ms
+                                             $techmap56463$abc$56132$blif$56132$344.A[0]     38 57.4ms
+                                             $techmap56634$abc$56132$blif$56132$528.A[1]     60 55.4ms
+                                                          $abc$56132$blif$56132$709.A[2]     54 52.9ms
+                                             $techmap56504$abc$56132$blif$56132$401.A[0]    108 52.1ms
+                                                            soc.cpu.core.d_funct3_32b[2]     39 50.6ms
+                                                 soc.cpu.core.x_rs2_select_regs_xm_mw[1]     32 49.7ms
+                                                         $abc$56132$blif$56132$1004.A[7]     68 48.9ms
+                                                  soc.cpu.core.frontend.fifo_almost_full     59 48.9ms
+                                             $techmap56443$abc$56132$blif$56132$322.A[1]     88 48.9ms
+                                             $techmap56578$abc$56132$blif$56132$463.A[1]     50 47.7ms
+                                                         $abc$56132$blif$56132$1012.A[4]     35 46.4ms
+                                             $techmap56670$abc$56132$blif$56132$562.A[0]     43 45.7ms
+                                             $techmap56443$abc$56132$blif$56132$322.A[0]     75 45.5ms
+                                            $techmap57901$abc$56132$blif$56132$1867.A[5]     64 45.5ms
+                                                                              trace_data     42 44.5ms
+                                                            soc.cpu.core.d_funct3_32b[1]     37 44.2ms
+                                                     soc.cpu.core.frontend.mem_addr_hold     36 44.2ms
+                                                         $abc$56132$blif$56132$1008.A[4]     64 43.3ms
+                                                                                overflow      1 42.8ms
+                                         soc.cpu.core.has_muldiv.muldiv.sign_preadj_done     77 42.5ms
+                                                      soc.cpu.core.rvfm_m_take_exception     39 42.4ms
+                                                 soc.cpu.core.x_rs2_select_regs_xm_mw[0]     32 41.2ms
+                                             $techmap56575$abc$56132$blif$56132$472.A[1]     37 40.9ms
+                                                         $abc$56132$blif$56132$1004.A[2]     45 40.5ms
+                                                                  soc.cpu.core.fd_cir[3]     29 40.4ms
+                                                                  soc.cpu.core.fd_cir[6]     39 39.9ms
+                                                         $abc$56132$blif$56132$1012.A[5]     36 39.2ms
+                                                                  soc.cpu.core.fd_cir[4]     29 38.9ms
+                                                          $abc$56132$blif$56132$709.A[3]     34 38.7ms
+                                                 soc.cpu.core.x_rs1_select_regs_xm_mw[2]     32 38.5ms
+                                                 soc.cpu.core.x_rs1_select_regs_xm_mw[1]     32 38.5ms
+                                                          $abc$56132$blif$56132$709.A[1]     36 38.2ms
+                                                              soc.cpu.core.df_cir_use[1]     60 38.0ms
+                                                                          soc.aph_idx[1]     20 37.8ms
+                                             $techmap56806$abc$56132$blif$56132$670.A[4]     49 37.7ms
+                                             $techmap56536$abc$56132$blif$56132$434.A[1]     46 37.7ms
+                                            $techmap57901$abc$56132$blif$56132$1867.A[4]     64 36.7ms
+                                                                          soc.aph_idx[3]     20 36.7ms
+                                                                  soc.cpu.core.fd_cir[5]     28 35.6ms
+                                                                                 retired     99 35.2ms
+                                                              soc.cpu.core.fd_cir_vld[1]     65 35.2ms
+                                                                          soc.aph_idx[7]     19 34.0ms
+                                             $techmap56441$abc$56132$blif$56132$337.A[3]     36 33.9ms
+                                             $techmap56573$abc$56132$blif$56132$464.A[3]     21 33.7ms
+                                             $techmap56762$abc$56132$blif$56132$672.A[2]     32 33.7ms
+                                                                         soc.aph_idx[10]     17 32.6ms
+                                                               soc.cpu.core.xm_except[2]     36 32.5ms
+                                             $techmap56718$abc$56132$blif$56132$614.A[2]     32 32.3ms
+                                                            soc.cpu.core.d_addr_offs[20]     26 31.5ms
+                                             $techmap56571$abc$56132$blif$56132$465.A[0]     33 31.1ms
+                                                         $abc$56132$blif$56132$1004.A[6]     36 30.9ms
+                                             $techmap56803$abc$56132$blif$56132$734.A[2]     32 30.1ms
+                                                                                 uart.tx      1 30.1ms
+                                                          $abc$56132$blif$56132$709.A[4]     34 30.0ms
+                                                                 soc.cpu.core.fd_cir[21]     15 29.8ms
+                                              $techmap56150$abc$56132$blif$56132$10.A[2]     37 29.4ms
+                                             $techmap56341$abc$56132$blif$56132$237.A[5]     34 29.2ms
+                                 $abc$56132$auto$simple.cc:210:make_patterns_logic$28207     32 28.8ms
+                                           $abc$56132$logic_and$h3_nexys_a7.v:136$3198_Y     33 28.3ms
+                                 $abc$56132$auto$simple.cc:193:make_patterns_logic$28278     32 28.2ms
+            $abc$56132$flatten\soc.\cpu.\core.\csr_u.$logic_and$hazard3_csr.v:294$8114_Y     31 27.5ms
+                                                                   soc.cpu.core.xm_rd[0]    125 26.8ms
+                                                          $abc$56132$blif$56132$618.A[3]     26 26.0ms
+                                                                          soc.dph_idx[7]     18 26.0ms
+                                             $techmap56434$abc$56132$blif$56132$333.A[1]     44 25.9ms
+                                                             soc.cpu.core.d_addr_offs[8]     15 25.9ms
+                                             $techmap56636$abc$56132$blif$56132$520.A[0]     32 25.7ms
+                                             $techmap56626$abc$56132$blif$56132$521.A[0]     36 25.6ms
+                                                                          soc.aph_idx[0]     18 25.2ms
+                                                          $abc$56132$blif$56132$709.A[5]     34 24.9ms
+                                                                  soc.cpu.core.fd_cir[2]     29 24.7ms
+                                             $techmap56840$abc$56132$blif$56132$770.A[1]     34 24.6ms
+                                                                          soc.dph_idx[2]     19 24.5ms
+                                                         $abc$56132$blif$56132$1008.A[5]     53 24.4ms
+                                                                         soc.dph_idx[12]     18 24.2ms
+                                             $techmap56638$abc$56132$blif$56132$519.A[3]     33 23.9ms
+                                                                           disp.seg_n[0]      1 23.6ms
+                                                                          soc.aph_idx[8]     17 23.5ms
+                                                             soc.cpu.core.d_addr_offs[7]     16 23.1ms
+                                                                          soc.aph_idx[4]     21 22.9ms
+                                                     soc.cpu.core.frontend.reset_holdoff     29 22.9ms
+                                                       soc.cpu.core.m_reg_wen_if_nonzero     38 22.8ms
+                                                                          soc.aph_idx[6]     20 22.6ms
+                                             $techmap56497$abc$56132$blif$56132$393.A[0]     31 22.6ms
+                                                                   soc.cpu.core.xm_rd[4]    125 22.5ms
+                                             $techmap56762$abc$56132$blif$56132$672.A[1]     32 22.3ms
+                                                                soc.cpu.core.xm_memop[0]     10 22.2ms
+                                                                          soc.aph_idx[2]     19 22.0ms
+                                                             soc.cpu.core.d_addr_offs[9]     13 21.8ms
+                                                                          soc.dph_sram_r     32 21.5ms
+                                             $techmap56586$abc$56132$blif$56132$481.A[2]     34 21.4ms
+                                                             soc.cpu.core.regs.raddr2[4]     36 21.2ms
+                                             $techmap56441$abc$56132$blif$56132$337.A[0]     34 21.1ms
+                                             $techmap56577$abc$56132$blif$56132$474.A[2]     32 20.5ms
+                                                                   soc.cpu.core.xm_rd[3]    126 20.4ms
+                                                             soc.cpu.core.d_addr_offs[6]     15 20.0ms
+                                                                 soc.cpu.core.fd_cir[24]     14 19.8ms
+                                                            soc.cpu.core.d_addr_offs[10]     13 19.7ms
+            $abc$56132$flatten\soc.\cpu.\core.\csr_u.$logic_and$hazard3_csr.v:276$8103_Y     32 19.6ms
+                                                          $abc$56132$blif$56132$618.A[4]     26 19.5ms
+                                              $techmap56184$abc$56132$blif$56132$21.A[2]     18 19.4ms
+                                                                         soc.dph_idx[11]     17 19.4ms
+                                                                          soc.dph_idx[8]     19 19.4ms
+                                 $abc$56132$auto$simple.cc:193:make_patterns_logic$28385     30 19.1ms
+                                                                   soc.cpu.core.xm_rd[2]    126 19.1ms
+                                                                 soc.cpu.core_haddr_d[0]      5 19.0ms
+                                                                 soc.cpu.core.fd_cir[20]     17 18.9ms
+                                                             soc.cpu.core.regs.raddr2[0]     36 18.6ms
+                                                             soc.cpu.core.regs.raddr1[4]     36 18.6ms
+                                             $techmap56541$abc$56132$blif$56132$433.A[4]     26 18.6ms
+                                                          $abc$56132$blif$56132$618.A[6]     26 18.5ms
+        $abc$56132$flatten\soc.\cpu.\core.\frontend.$logic_or$hazard3_frontend.v:204$8806_Y     33 18.4ms
+                                                                          soc.hrdata[22]      8 18.3ms
+                                                                 soc.cpu.core.fd_cir[15]     11 18.2ms
+                                                                         soc.dph_idx[10]     20 17.8ms
+                                                                           n_retired[25]      3 17.6ms
+                                                         soc.cpu.core.frontend.fifo_full     38 17.5ms
+                                                              soc.cpu.core.mw_result[18]      3 17.4ms
+                                                             soc.cpu.core.regs.raddr2[2]     36 16.9ms
+                                                                          soc.aph_idx[5]     20 16.9ms
+                                              $techmap56184$abc$56132$blif$56132$21.A[0]     12 16.8ms
+                                                                 soc.cpu.core.fd_cir[22]     11 16.7ms
+                                                                   soc.cpu.core.xm_rd[1]    127 16.6ms
+                                                             soc.cpu.core.regs.raddr1[2]     36 16.6ms
+                                                             soc.cpu.core.d_addr_offs[5]     17 16.5ms
+                                                                 soc.cpu.core.fd_cir[23]     11 16.4ms
+                                             $techmap56638$abc$56132$blif$56132$519.A[2]     34 16.2ms
+                                             $techmap56242$abc$56132$blif$56132$131.A[4]     13 16.2ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[31]      7 16.1ms
+                                             $techmap56636$abc$56132$blif$56132$520.A[1]     22 15.9ms
+                                                         soc.cpu.core.debug_dpc_wdata[5]      1 15.7ms
+                                                                    soc.cpu.core.d_pc[3]      8 15.7ms
+                                                            soc.cpu.core.x_rs1_bypass[8]      8 15.6ms
+                                                         $abc$56132$blif$56132$1633.A[3]     25 15.4ms
+                                                                          soc.dph_idx[6]     17 15.3ms
+                                                             soc.cpu.core.regs.raddr1[3]     36 15.2ms
+                                                                          soc.aph_sram_r     16 15.2ms
+                                             $techmap56443$abc$56132$blif$56132$322.A[2]     35 15.1ms
+                                                             soc.cpu.core.regs.raddr2[1]     36 14.8ms
+                                                            soc.cpu.core.x_rs1_bypass[0]     11 14.8ms
+                                                             soc.cpu.core.regs.raddr2[3]     36 14.8ms
+                                             $techmap56539$abc$56132$blif$56132$437.A[2]     32 14.8ms
+                                                             soc.cpu.core.regs.raddr1[1]     36 14.6ms
+                                             $techmap56570$abc$56132$blif$56132$469.A[0]     11 14.6ms
+                                                                  soc.cpu.core.m_reg_wen     96 14.3ms
+                                                           soc.cpu.core.xm_addr_align[1]     24 14.1ms
+                                                            soc.cpu.core.x_rs1_bypass[6]      7 14.1ms
+                                                             soc.cpu.core.regs.raddr1[0]     36 14.0ms
+                                                                            exit_code[5]      7 13.9ms
+                                                                          soc.hrdata[21]      8 13.9ms
+                                                                   soc.cpu.core.d_pc[27]      8 13.7ms
+                                                                            last_insn[9]      1 13.6ms
+                                                                          soc.aph_idx[9]     18 13.4ms
+                                                                 soc.cpu.core.x_op_a[23]      6 13.4ms
+                                                                           last_insn[15]      1 13.3ms
+                                                                            disp.cnt[17]     13 12.9ms
+                                                          $abc$56132$blif$56132$105.A[0]      5 12.8ms
+                                                         soc.cpu.core.debug_dpc_wdata[4]      1 12.7ms
+                                                          $abc$56132$blif$56132$105.A[1]      9 12.7ms
+                                                                          soc.dph_idx[9]     18 12.7ms
+                                                           soc.cpu.core.x_rs1_bypass[26]      6 12.6ms
+                                                           soc.cpu.core.x_rs1_bypass[25]      6 12.6ms
+                                             $auto$alumacc.cc:576:replace_alu$29025.Y[8]      2 12.6ms
+                                             $techmap56481$abc$56132$blif$56132$377.A[4]     22 12.6ms
+                                                         $abc$56132$blif$56132$1069.A[7]     10 12.6ms
+                                                                soc.cpu.core.alu.sum[12]      1 12.6ms
+                                                             soc.cpu.core.csr_u.mtvec[9]      2 12.4ms
+        $abc$56132$flatten\soc.\cpu.\core.\frontend.$logic_or$hazard3_frontend.v:204$8825_Y     33 12.4ms
+                                                          soc.cpu.core.f_jump_target[19]      3 12.3ms
+                                            $techmap57903$abc$56132$blif$56132$1866.A[2]     32 12.3ms
+                                                                    soc.cpu.core.d_pc[5]      8 12.3ms
+                                             $techmap56843$abc$56132$blif$56132$762.A[3]     16 12.2ms
+                                                                          soc.dph_idx[5]     19 12.1ms
+                                                                   soc.cpu.core.d_pc[11]      8 12.1ms
+                                             $techmap56586$abc$56132$blif$56132$481.A[4]     32 12.1ms
+                                             $techmap56239$abc$56132$blif$56132$132.A[0]      8 12.0ms
+                                             $techmap56573$abc$56132$blif$56132$464.A[4]     19 12.0ms
+                                                        soc.cpu.core.debug_dpc_wdata[11]      1 11.8ms
+                                                                 soc.cpu.core.fd_cir[19]      8 11.8ms
+                                                              soc.cpu.core.xm_result[12]      5 11.7ms
+                                                                    soc.cpu.core.d_pc[7]      8 11.7ms
+                                                           soc.cpu.core.x_rs1_bypass[11]      7 11.4ms
+                                                              soc.cpu.core.csr_u.mepc[7]      3 11.4ms
+                                                                    soc.cpu.core.d_pc[6]      8 11.4ms
+                                                                 soc.cpu.core_haddr_d[1]      8 11.4ms
+                                                              soc.cpu.core.xm_result[14]      4 11.3ms
+                                                  $techmap29690\soc.mem.0.7.PORT_A_WR_EN     16 11.2ms
+                                              $techmap56184$abc$56132$blif$56132$21.A[1]      9 11.1ms
+                                            $techmap57281$abc$56132$blif$56132$1229.A[1]      2 11.1ms
+                                                                            disp.cnt[16]     13 10.9ms
+                                                                soc.cpu.core_haddr_d[27]      3 10.8ms
+                                                                   soc.cpu.core.d_rs2[4]      2 10.4ms
+                                                            soc.cpu.core.x_rs1_bypass[9]      7 10.4ms
+                                                               soc.cpu.core.xm_result[5]      4 10.3ms
+                                                                          soc.hrdata[24]      9 10.2ms
+                                                                             last_pc[13]      1 10.2ms
+                                                                   soc.cpu.core.d_pc[19]      8 10.2ms
+                                                                              uart.st[0]     32 10.2ms
+                                                                            n_retired[1]      3 10.1ms
+                                                            soc.cpu.core.x_rs1_bypass[5]      6 10.1ms
+                                                         $abc$56132$blif$56132$1029.A[4]     13 10.1ms
+                                 $abc$56132$auto$simple.cc:210:make_patterns_logic$28280     32 10.1ms
+                                              $techmap56161$abc$56132$blif$56132$41.A[4]      2 10.1ms
+                                                                            exit_code[3]      6 10.0ms
+                                                                         soc.aph_idx[11]     18 9.9ms
+                                            $auto$alumacc.cc:576:replace_alu$29025.Y[32]      2 9.9ms
+                                                                          soc.hrdata[29]      6 9.9ms
+                                            $auto$alumacc.cc:576:replace_alu$28980.Y[31]      1 9.8ms
+                                                                           n_retired[14]      3 9.8ms
+                                                              soc.cpu.core.csr_u.mepc[6]      3 9.7ms
+                                                                          soc.hrdata[28]      6 9.5ms
+                                                                  soc.cpu.core.fd_cir[7]      7 9.5ms
+                                                              soc.cpu.core.mw_result[14]      3 9.5ms
+                                                              soc.cpu.core.xm_result[26]      4 9.5ms
+                                                                          soc.dph_idx[3]     17 9.4ms
+                                             $techmap56999$abc$56132$blif$56132$936.A[2]      1 9.4ms
+                                                                         soc.fwd_mask[3]      8 9.3ms
+                                              $techmap56153$abc$56132$blif$56132$42.A[3]      5 9.3ms
+                                                                  soc.cpu.core.x_op_a[5]      5 9.2ms
+                                             $techmap56422$abc$56132$blif$56132$308.A[0]     20 9.2ms
+                                             $techmap56864$abc$56132$blif$56132$791.A[0]     32 9.2ms
+                                                                 soc.cpu.core.fd_cir[17]      9 9.2ms
+                                                          $abc$56132$blif$56132$909.A[2]      5 9.1ms
+                                             $techmap57045$abc$56132$blif$56132$982.A[2]      1 9.1ms
+                                                           soc.cpu.core.x_rs1_bypass[13]      7 9.0ms
+                                                                   soc.cpu.core.d_pc[20]      8 9.0ms
+                                                           soc.cpu.core.x_rs1_bypass[31]      7 9.0ms
+                                                                          soc.dph_sram_w      6 9.0ms
+                                                                            exit_code[7]      6 9.0ms
+                                                                 soc.cpu.core.fd_cir[10]      6 8.9ms
+                                             $techmap56314$abc$56132$blif$56132$208.A[1]      3 8.9ms
+                                                              soc.cpu.core.csr_u.mepc[9]      3 8.8ms
+                                                                            trace_pc[19]      2 8.8ms
+                                                                    soc.cpu.core.d_pc[2]      8 8.7ms
+            $abc$56132$flatten\soc.\cpu.\core.\csr_u.$logic_and$hazard3_csr.v:333$8135_Y     30 8.7ms
+                                                           soc.cpu.core.x_rs1_bypass[14]      6 8.7ms
+                                                                          soc.dph_idx[4]     18 8.7ms
+                                                                soc.cpu.core_haddr_d[30]      3 8.7ms
+                                                                          soc.hrdata[20]      8 8.7ms
+                                             $techmap56985$abc$56132$blif$56132$922.A[1]      2 8.6ms
+                                                                soc.cpu.core_haddr_d[28]      3 8.6ms
+                                                                   soc.cpu.core.d_pc[17]      8 8.6ms
+                                                                          soc.hrdata[23]      8 8.6ms
+                                                                          soc.dph_idx[0]     21 8.6ms
+                                             $techmap56511$abc$56132$blif$56132$406.A[4]      6 8.5ms
+                                                                 soc.cpu.core.fd_cir[18]      8 8.5ms
+                                                                                 code[2]      2 8.5ms
+                                             $techmap56791$abc$56132$blif$56132$713.A[3]      4 8.5ms
+                                                          $abc$56132$blif$56132$909.A[0]      4 8.4ms
+                                                                         soc.aph_idx[12]     19 8.4ms
+                                                                          soc.hrdata[15]      9 8.4ms
+                                                                            n_retired[9]      3 8.4ms
+                                                                          soc.hrdata[18]      8 8.3ms
+                                                          $abc$56132$blif$56132$809.A[0]      6 8.3ms
+                                                                            exit_code[6]      6 8.3ms
+                                                                            trace_pc[23]      2 8.3ms
+                                                                            n_retired[8]      3 8.1ms
+                                                                 soc.cpu.core.fd_cir[16]      9 8.1ms
+                                                                            trace_pc[17]      2 8.1ms
+                                                            soc.cpu.core.x_rs1_bypass[7]      6 8.1ms
+                                                          soc.cpu.core.f_jump_target[25]      3 8.0ms
+                                                                        soc.fwd_data[30]      1 8.0ms
+                                            $techmap58106$abc$56132$blif$56132$2070.A[0]      1 8.0ms
+                                                         soc.cpu.core.debug_dpc_wdata[9]      1 8.0ms
+                                                                           n_retired[17]      3 8.0ms
+                                                            soc.cpu.core.x_rs1_bypass[1]      6 7.9ms
+                                    soc.cpu.core.frontend.jump_target_post_increment[22]      1 7.9ms
+                                                                         soc.rdata_q[12]      1 7.9ms
+                                                                   soc.cpu.core.d_pc[13]      8 7.9ms
+                                                                           soc.hrdata[0]      4 7.8ms
+                                                     soc.cpu.core.frontend.fetch_addr[6]      2 7.8ms
+                                                                         soc.dph_mask[1]      2 7.8ms
+                                                                          soc.hrdata[26]      6 7.8ms
+                                                              soc.cpu.core.xm_result[11]      4 7.8ms
+                                                                          soc.hrdata[12]      5 7.7ms
+                                             $abc$56132$auto$rtlil.cc:3482:NotGate$53424      1 7.7ms
+                                                                            n_retired[2]      3 7.7ms
+                                                                   soc.cpu.core.d_pc[29]      8 7.7ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_l[7]      7 7.7ms
+                                                                soc.cpu.core_haddr_d[31]      4 7.6ms
+                                             $techmap56408$abc$56132$blif$56132$300.A[0]     33 7.5ms
+                                                                 soc.cpu.core.x_op_a[11]      5 7.5ms
+                                                          $abc$56132$blif$56132$636.A[4]      5 7.5ms
+                                                                   soc.cpu.core.d_pc[28]      8 7.5ms
+                                                           soc.cpu.core.x_rs1_bypass[18]      6 7.5ms
+                                                              soc.cpu.core.xm_result[31]      4 7.5ms
+                                                                           n_retired[13]      3 7.4ms
+                                            $auto$alumacc.cc:576:replace_alu$28980.Y[22]      1 7.4ms
+                                                            soc.cpu.core.csr_u.mtvec[16]      2 7.4ms
+                                                                    soc.cpu.core.d_pc[9]      8 7.3ms
+                                                                            exit_code[4]      7 7.3ms
+                                                                   soc.cpu.core.d_pc[21]      8 7.3ms
+                                             $techmap56210$abc$56132$blif$56132$101.A[3]      4 7.3ms
+                                                                            n_retired[4]      3 7.3ms
+                                                                            trace_pc[21]      2 7.2ms
+                                             $abc$56132$auto$rtlil.cc:3482:NotGate$53468      1 7.2ms
+                                                                soc.cpu.core_haddr_d[29]      3 7.2ms
+                                                                            n_retired[0]      3 7.2ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[55]      5 7.2ms
+                                                                             last_pc[15]      1 7.1ms
+                                            $techmap57204$abc$56132$blif$56132$1149.A[1]      2 7.1ms
+                                                                 soc.cpu.core.x_op_a[31]      8 7.1ms
+                                                   soc.cpu.core.frontend.fifo_mem[1][14]      1 7.1ms
+                                              $techmap56180$abc$56132$blif$56132$85.A[2]      3 7.1ms
+                                                                              cycles[20]      4 7.1ms
+                                             $auto$alumacc.cc:576:replace_alu$29025.Y[2]      2 7.1ms
+                                                                   soc.cpu.core.mw_rd[4]      3 7.0ms
+                                                               soc.cpu.core.xm_result[8]      5 7.0ms
+                                                                   soc.cpu.core.d_pc[26]      8 7.0ms
+                                             $techmap56741$abc$56132$blif$56132$616.A[3]      3 7.0ms
+                                                                              uart.st[2]     26 7.0ms
+                                                         $abc$56132$blif$56132$1928.A[4]      3 7.0ms
+                                                          $abc$56132$blif$56132$819.A[3]      3 7.0ms
+                                                            soc.cpu.core.x_rs1_bypass[3]      6 7.0ms
+                                            $auto$alumacc.cc:576:replace_alu$29025.Y[10]      2 7.0ms
+                                                           $abc$56132$blif$56132$18.A[1]      5 7.0ms
+                                                                             trap_pc[30]      1 6.9ms
+                                            $techmap57169$abc$56132$blif$56132$1114.A[1]      2 6.9ms
+                                                                  soc.cpu.core.fd_cir[9]      5 6.9ms
+                                                                         soc.rdata_q[24]      1 6.9ms
+                                                               soc.cpu.core.xm_result[0]      4 6.9ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[41]      5 6.9ms
+                                                         $abc$56132$blif$56132$1655.A[0]      4 6.9ms
+                                                                soc.cpu.core.alu.sum[27]      1 6.9ms
+                                             $auto$alumacc.cc:576:replace_alu$28974.A[0]      2 6.8ms
+                                                                  soc.cpu.core.x_op_a[8]      5 6.8ms
+                                                                          soc.dph_idx[1]     17 6.8ms
+                                                                            exit_code[1]      7 6.8ms
+                                                           soc.cpu.core.x_rs1_bypass[15]      7 6.8ms
+                                                         $abc$56132$blif$56132$1636.A[2]      2 6.7ms
+                                                                   soc.cpu.core.d_pc[12]      8 6.7ms
+                                             $techmap56680$abc$56132$blif$56132$576.A[1]     11 6.7ms
+                                             $techmap56277$abc$56132$blif$56132$169.A[1]      3 6.7ms
+                                                    soc.cpu.core.frontend.fetch_addr[19]      2 6.7ms
+                                                                   soc.cpu.core.d_pc[22]      8 6.7ms
+                                                                  soc.cpu.core.x_op_a[1]      5 6.6ms
+                                                                                 code[1]      2 6.6ms
+                                                                              cycles[18]      4 6.6ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[46]      5 6.6ms
+                                             $techmap56311$abc$56132$blif$56132$202.A[2]      4 6.6ms
+                                                              soc.cpu.core.xm_result[27]      4 6.5ms
+                                                                   soc.cpu.core.d_pc[25]      8 6.5ms
+                                             $techmap56274$abc$56132$blif$56132$166.A[1]      3 6.5ms
+                                                                           soc.hrdata[2]      4 6.4ms
+                                                              soc.cpu.core.xm_result[20]      4 6.4ms
+                                                                soc.cpu.core_haddr_d[10]      2 6.4ms
+                                                                    soc.cpu.core.d_pc[8]      8 6.4ms
+                                                                    soc.cpu.core.d_pc[4]      8 6.4ms
+                                                                 soc.cpu.core.x_op_a[18]      6 6.4ms
+                                             $techmap56333$abc$56132$blif$56132$225.A[3]      4 6.3ms
+                                                          $abc$56132$blif$56132$909.A[1]      3 6.3ms
+                                                                   soc.cpu.core.d_pc[18]      8 6.3ms
+                                                          $abc$56132$blif$56132$128.A[2]      6 6.3ms
+                                                              soc.cpu.core.mw_result[13]      4 6.3ms
+                                                                soc.cpu.core_haddr_d[22]      3 6.3ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[10]      7 6.3ms
+                                                                           n_retired[12]      3 6.2ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_l[2]      7 6.2ms
+                                                                                 uart.wr     34 6.2ms
+                                             $techmap56209$abc$56132$blif$56132$102.A[1]      1 6.2ms
+                                                          soc.cpu.core.f_jump_target[14]      3 6.1ms
+                                                   soc.cpu.core.decode_u.pc_seq_next[18]      1 6.1ms
+                                             $techmap56842$abc$56132$blif$56132$763.A[2]      9 6.1ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_l[4]      6 6.1ms
+                                                           soc.cpu.core.x_rs1_bypass[22]      6 6.1ms
+                                                                            exit_code[2]      7 6.1ms
+                                                          $abc$56132$blif$56132$909.A[3]      4 6.1ms
+                                                     soc.cpu.core.frontend.fetch_addr[8]      2 6.1ms
+                                                                           n_retired[11]      3 6.1ms
+                                                                   soc.cpu.core.d_pc[14]      8 6.1ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[59]      5 6.1ms
+                                                                            exit_code[0]      7 6.1ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[13]      7 6.0ms
+                                                                           n_retired[29]      3 6.0ms
+                                             $auto$alumacc.cc:576:replace_alu$29025.Y[4]      2 6.0ms
+                                                                soc.cpu.core.xm_memop[3]      4 6.0ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_h[7]      4 6.0ms
+                                             $techmap56841$abc$56132$blif$56132$769.A[3]      9 5.9ms
+                                             $techmap56288$abc$56132$blif$56132$178.A[2]      4 5.9ms
+                                                           soc.cpu.core.x_rs1_bypass[10]      7 5.9ms
+                                                                              trap_pc[9]      1 5.9ms
+                                             $techmap56257$abc$56132$blif$56132$148.A[1]      3 5.9ms
+                                             $techmap56634$abc$56132$blif$56132$528.A[2]     11 5.9ms
+                                            $techmap58037$abc$56132$blif$56132$2002.A[2]      8 5.9ms
+                                                                              cycles[21]      4 5.9ms
+                                                           soc.cpu.core.x_rs1_bypass[21]      6 5.9ms
+                                                                   soc.cpu.core.d_pc[16]      8 5.9ms
+                                                   soc.cpu.core.frontend.fifo_mem[0][15]      4 5.8ms
+                                                                                 code[4]      2 5.8ms
+                                                                   soc.cpu.core.mw_rd[3]      2 5.8ms
+                                                          soc.cpu.core.f_jump_target[27]      3 5.8ms
+                                             $techmap56265$abc$56132$blif$56132$154.A[3]      4 5.8ms
+                                                                          soc.hrdata[30]      6 5.8ms
+                                                           soc.cpu.core.x_rs1_bypass[28]      6 5.8ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_l[5]      7 5.8ms
+                                                                            soc.dph_stop      7 5.7ms
+                                              $techmap56164$abc$56132$blif$56132$59.A[3]      3 5.7ms
+                                             $techmap56806$abc$56132$blif$56132$670.A[3]      1 5.7ms
+                                                                            soc.sel_sram      5 5.7ms
+                                                          soc.cpu.core.f_jump_target[24]      3 5.7ms
+                                                            soc.cpu.core.x_rs1_bypass[2]      6 5.7ms
+                                                          $abc$56132$blif$56132$130.A[2]      2 5.7ms
+                                                                               shown[16]      1 5.6ms
+                                                                          soc.hrdata[19]      8 5.6ms
+                                                               soc.cpu.core.xm_rd_nxt[3]      3 5.6ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_h[13]      4 5.6ms
+                                                                   soc.cpu.core.d_pc[10]      8 5.6ms
+                                             $techmap56297$abc$56132$blif$56132$190.A[1]      3 5.6ms
+                                                         $abc$56132$blif$56132$2846.A[1]      4 5.6ms
+                                                                soc.cpu.core.alu.sum[15]      1 5.6ms
+                                             $techmap56208$abc$56132$blif$56132$103.A[1]      2 5.6ms
+                                                                             last_pc[19]      1 5.6ms
+                                             $techmap57004$abc$56132$blif$56132$941.A[1]      2 5.6ms
+                                                                          soc.hrdata[31]      6 5.6ms
+                                                                           n_retired[21]      3 5.5ms
+                                                                            n_retired[5]      3 5.5ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[12]      6 5.5ms
+                                                         $abc$56132$blif$56132$1928.A[1]      4 5.5ms
+                                                              soc.cpu.core.xm_result[29]      4 5.5ms
+                                                            soc.cpu.core.x_rs1_bypass[4]      6 5.5ms
+                                             $techmap56667$abc$56132$blif$56132$566.A[3]      2 5.5ms
+                                                              soc.cpu.core.xm_result[13]      5 5.5ms
+                                                                           n_retired[19]      3 5.5ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[11]      6 5.5ms
+                                                                soc.cpu.core_haddr_d[21]      3 5.5ms
+                                                                             trace_pc[3]      2 5.5ms
+                                             $techmap56242$abc$56132$blif$56132$131.A[5]      6 5.4ms
+                                                                              last_pc[9]      1 5.4ms
+                                                                           n_retired[15]      3 5.4ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[25]      6 5.4ms
+                                            $techmap56832$abc$56132$blif$56132$1084.A[4]      8 5.4ms
+                                             $abc$56132$auto$rtlil.cc:3482:NotGate$53716      1 5.4ms
+                                                             soc.cpu.core.csr_u.mtvec[7]      2 5.4ms
+                                                                           n_retired[22]      3 5.4ms
+                                            $techmap57090$abc$56132$blif$56132$1031.A[2]      2 5.4ms
+                                                           soc.cpu.core.x_rs1_bypass[29]      6 5.4ms
+                                            $auto$alumacc.cc:576:replace_alu$29025.Y[11]      2 5.4ms
+                                                                 soc.cpu.core.fd_cir[11]      7 5.4ms
+                                                                 soc.cpu.core.x_op_a[14]      7 5.4ms
+                                                                          soc.hrdata[14]      5 5.4ms
+                                                                           last_insn[25]      1 5.3ms
+                                                                            trace_pc[26]      2 5.3ms
+                                                          soc.cpu.core.f_jump_target[10]      3 5.3ms
+                                                                 soc.cpu.core.x_op_a[20]      6 5.3ms
+                                             $abc$56132$auto$rtlil.cc:3482:NotGate$53444      1 5.3ms
+                                             $techmap56333$abc$56132$blif$56132$225.A[2]      4 5.3ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_l[3]      6 5.3ms
+                                                                          soc.hrdata[25]      6 5.3ms
+                                                                             trap_pc[26]      1 5.3ms
+                                            $techmap57076$abc$56132$blif$56132$1014.A[3]      6 5.3ms
+                                             $techmap56463$abc$56132$blif$56132$344.A[3]      5 5.3ms
+                                                                   soc.cpu.core.d_pc[31]      8 5.3ms
+                                                         $abc$56132$blif$56132$1928.A[0]      3 5.2ms
+                                                                         soc.fwd_mask[2]      8 5.2ms
+                                                          $abc$56132$blif$56132$319.A[3]      1 5.2ms
+                                                                soc.cpu.core.alu.sum[10]      1 5.2ms
+                                                   soc.cpu.core.decode_u.pc_seq_next[12]      1 5.2ms
+                                                           soc.cpu.core.x_rs1_bypass[27]      7 5.2ms
+                                                           soc.cpu.core.x_rs1_bypass[16]      6 5.2ms
+                                                                                      ce      5 5.2ms
+                                             $techmap56218$abc$56132$blif$56132$109.A[2]      7 5.2ms
+                                                                 soc.cpu.core.x_op_a[12]      5 5.1ms
+                                                                            n_retired[3]      3 5.1ms
+                                                                         soc.fwd_mask[0]      8 5.1ms
+                                             $auto$alumacc.cc:576:replace_alu$29031.Y[4]      1 5.1ms
+                                                                 soc.cpu.core.x_op_a[24]      6 5.1ms
+                                                               soc.cpu.core.mw_result[9]      4 5.1ms
+                                                                           last_insn[23]      1 5.1ms
+                                                                                 code[3]      2 5.1ms
+                                                           soc.cpu.core.x_rs1_bypass[12]      6 5.1ms
+                                                                                rst_q[1]     20 5.1ms
+                                                                           n_retired[23]      3 5.1ms
+                                             $auto$alumacc.cc:576:replace_alu$28980.Y[4]      1 5.1ms
+                                             $techmap56322$abc$56132$blif$56132$214.A[3]      4 5.1ms
+                                                                           exit_code[15]      4 5.1ms
+                                             $techmap56928$abc$56132$blif$56132$858.A[1]     10 5.0ms
+                                                              soc.cpu.core.mw_result[22]      3 5.0ms
+                                                               soc.cpu.core.xm_result[7]      4 5.0ms
+                                                          $abc$56132$blif$56132$910.A[3]      4 5.0ms
+                                                          soc.cpu.core.f_jump_target[12]      3 5.0ms
+                                              $techmap56206$abc$56132$blif$56132$36.A[4]      3 5.0ms
+                                                                   soc.cpu.core.d_pc[30]      8 5.0ms
+                                                          soc.cpu.core.f_jump_target[18]      3 5.0ms
+                                            $techmap58026$abc$56132$blif$56132$1990.A[1]      1 5.0ms
+                                                     soc.cpu.core.frontend.fetch_addr[9]      2 5.0ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[21]      6 4.9ms
+                                                         $abc$56132$blif$56132$2846.A[2]      4 4.9ms
+                                                                 soc.cpu.core.x_op_a[30]      6 4.9ms
+                                                   soc.cpu.core.frontend.fifo_mem[0][18]      4 4.9ms
+                                                               soc.cpu.core.xm_result[4]      4 4.9ms
+                                             $techmap56382$abc$56132$blif$56132$281.A[2]      1 4.9ms
+                                                               soc.cpu.core.m_result[23]      3 4.9ms
+                                                                          soc.hrdata[27]      6 4.9ms
+                                                                           exit_code[14]      4 4.9ms
+                                                    soc.cpu.core.decode_u.pc_seq_next[6]      1 4.9ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_h[22]      4 4.9ms
+                                             $techmap56856$abc$56132$blif$56132$783.A[1]      2 4.9ms
+                                              $techmap56181$abc$56132$blif$56132$84.A[0]      7 4.9ms
+                                                                 soc.cpu.core_haddr_d[3]      2 4.9ms
+                                                                soc.cpu.core_haddr_d[17]      3 4.9ms
+                                                    soc.cpu.core.d_rs2_predecoded_nxt[3]      4 4.9ms
+                                                                             trap_pc[15]      1 4.9ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_l[8]      7 4.9ms
+                                                          $abc$56132$blif$56132$671.A[2]      2 4.9ms
+                                            $techmap58054$abc$56132$blif$56132$2018.A[1]      1 4.9ms
+                                                               soc.cpu.core.mw_result[0]      3 4.8ms
+                                                                             last_pc[18]      1 4.8ms
+                                                         $abc$56132$blif$56132$1633.A[2]      5 4.8ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[54]      5 4.8ms
+                                            $techmap57460$abc$56132$blif$56132$1409.A[0]      2 4.8ms
+                                            $techmap57086$abc$56132$blif$56132$1003.A[0]      5 4.8ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_h[29]      4 4.8ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[49]      5 4.8ms
+                                                                          soc.hrdata[16]      8 4.8ms
+                                                                           last_insn[29]      1 4.8ms
+                                                               soc.cpu.core.xm_except[0]      4 4.8ms
+                                                                soc.cpu.core.alu.sum[11]      1 4.8ms
+                                                          soc.cpu.core.f_jump_target[26]      3 4.7ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[36]      5 4.7ms
+                                             $auto$alumacc.cc:576:replace_alu$28980.Y[7]      1 4.7ms
+                                                                         soc.rdata_q[30]      1 4.7ms
+                                                                   soc.cpu.core.mw_rd[2]      2 4.7ms
+                                                                 soc.cpu.core.x_op_a[16]      7 4.7ms
+                                             $techmap56288$abc$56132$blif$56132$178.A[3]      4 4.7ms
+                                                                         soc.rdata_q[14]      1 4.7ms
+                                                               soc.cpu.core.xm_result[9]      5 4.7ms
+                                             $auto$alumacc.cc:576:replace_alu$29025.Y[6]      1 4.7ms
+                                                                    soc.cpu.core.d_pc[1]      5 4.7ms
+                                            $techmap57249$abc$56132$blif$56132$1194.A[1]      2 4.7ms
+                                                                  soc.cpu.core.x_op_a[3]      5 4.7ms
+                                                  $techmap30661\soc.mem.0.1.PORT_A_WR_EN     16 4.6ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_h[1]      4 4.6ms
+                                            $auto$alumacc.cc:576:replace_alu$29002.Y[10]      1 4.6ms
+                                             $techmap56911$abc$56132$blif$56132$841.A[2]      1 4.6ms
+                                                           soc.cpu.core.x_rs1_bypass[19]      6 4.6ms
+                                            $techmap58005$abc$56132$blif$56132$1969.A[0]      1 4.6ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[61]      5 4.6ms
+                                             $techmap56248$abc$56132$blif$56132$139.A[1]      3 4.6ms
+                                                              soc.cpu.core.mw_result[27]      3 4.6ms
+                                    soc.cpu.core.frontend.jump_target_post_increment[23]      1 4.6ms
+                                             $techmap56280$abc$56132$blif$56132$172.A[1]      3 4.6ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_h[14]      4 4.6ms
+                                                                            disp.cnt[18]     13 4.5ms
+                                                                         soc.fwd_mask[1]      8 4.5ms
+                                                                soc.cpu.core_haddr_d[25]      3 4.5ms
+                                                                 soc.cpu.core.x_op_a[26]      6 4.5ms
+                                    soc.cpu.core.frontend.jump_target_post_increment[25]      1 4.5ms
+                                                              soc.cpu.core.xm_result[30]      4 4.5ms
+                                             $techmap56780$abc$56132$blif$56132$693.A[1]      4 4.5ms
+                                             $techmap56291$abc$56132$blif$56132$184.A[1]      3 4.5ms
+                                                              soc.cpu.core.mw_result[12]      4 4.5ms
+                                                               soc.cpu.core.m_result[15]      3 4.5ms
+                                                                 soc.cpu.core.x_op_a[13]      5 4.5ms
+                                                                            trace_pc[25]      2 4.5ms
+                                                                             trap_pc[13]      1 4.5ms
+                                            $techmap57099$abc$56132$blif$56132$1039.A[0]      4 4.5ms
+                                             $techmap56640$abc$56132$blif$56132$539.A[3]      7 4.5ms
+                                             $auto$alumacc.cc:576:replace_alu$29025.Y[5]      2 4.5ms
+                                                              soc.cpu.core.xm_result[10]      5 4.5ms
+                                                         $abc$56132$blif$56132$1069.A[2]      5 4.5ms
+                                                                             trap_pc[25]      1 4.4ms
+                                                       soc.cpu.core.fd_cir_predbranch[0]      3 4.4ms
+                                                              soc.cpu.core.xm_result[23]      4 4.4ms
+                                                          $abc$56132$blif$56132$105.A[6]      9 4.4ms
+                                                          $abc$56132$blif$56132$128.A[3]      4 4.4ms
+                                            $auto$alumacc.cc:576:replace_alu$29002.Y[13]      1 4.4ms
+                                                              soc.cpu.core.mw_result[10]      4 4.4ms
+                                                           soc.cpu.core.x_rs1_bypass[30]      7 4.4ms
+                                                           soc.cpu.core.x_rs1_bypass[17]      7 4.4ms
+                                            $auto$alumacc.cc:576:replace_alu$28992.X[29]      2 4.4ms
+                                                                              cycles[27]      4 4.4ms
+                                                                                 n_tx[4]      2 4.4ms
+                                            $techmap57134$abc$56132$blif$56132$1077.A[4]      4 4.4ms
+                                                          $abc$56132$blif$56132$809.A[1]      3 4.4ms
+                                                                 soc.cpu.core.alu.sum[3]      1 4.4ms
+                                            $techmap58115$abc$56132$blif$56132$2079.A[0]      1 4.4ms
+                                                                           n_retired[16]      3 4.4ms
+                                                                            n_retired[7]      3 4.4ms
+                                                                 soc.cpu.core.x_op_a[27]      6 4.4ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_l[9]      6 4.4ms
+                                                                               cycles[6]      4 4.4ms
+                                                                           exit_code[19]      3 4.4ms
+                                             $techmap56887$abc$56132$blif$56132$816.A[0]      3 4.3ms
+                                                                         soc.rdata_q[28]      1 4.3ms
+                                                           soc.cpu.core.x_rs1_bypass[24]      6 4.3ms
+                                            $techmap58132$abc$56132$blif$56132$2096.A[0]      1 4.3ms
+                                             $techmap56228$abc$56132$blif$56132$124.A[1]      3 4.3ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_h[25]      4 4.3ms
+                                            $auto$alumacc.cc:576:replace_alu$28980.Y[15]      1 4.3ms
+                                                               soc.cpu.core.xm_result[2]      4 4.3ms
+                                             $techmap56850$abc$56132$blif$56132$779.A[2]      1 4.3ms
+                                                                           last_insn[22]      1 4.3ms
+                                                    soc.cpu.core.frontend.fetch_addr[12]      2 4.3ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_l[0]      8 4.3ms
+                                                               soc.cpu.core.mw_result[7]      3 4.3ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[18]      7 4.3ms
+                                              $techmap56159$abc$56132$blif$56132$54.A[4]      6 4.3ms
+                                                          $abc$56132$blif$56132$106.A[0]      4 4.3ms
+                                             $techmap56915$abc$56132$blif$56132$834.A[2]      7 4.3ms
+                                                                    soc.cpu.bus_hold_aph      5 4.3ms
+                                             $techmap56236$abc$56132$blif$56132$342.A[5]      8 4.3ms
+                                                    soc.cpu.core.d_rs1_predecoded_nxt[4]      4 4.2ms
+                                                    soc.cpu.core.d_rs1_predecoded_nxt[0]      5 4.2ms
+                                                                                 n_tx[2]      2 4.2ms
+                                                             soc.cpu.core.csr_u.mtvec[6]      2 4.2ms
+                                             $auto$alumacc.cc:576:replace_alu$29002.Y[6]      1 4.2ms
+                                                               soc.cpu.core.xm_result[1]      4 4.2ms
+                                                                             trap_pc[20]      1 4.2ms
+                                                                          soc.hrdata[17]      8 4.2ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[42]      5 4.2ms
+                                                                                n_tx[30]      2 4.2ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_l[1]      6 4.2ms
+                                            $auto$alumacc.cc:576:replace_alu$29002.Y[12]      1 4.2ms
+                                             $techmap56871$abc$56132$blif$56132$794.A[0]      4 4.2ms
+                                             $techmap56885$abc$56132$blif$56132$808.A[2]      2 4.2ms
+                                            $auto$alumacc.cc:576:replace_alu$28974.A[18]      2 4.2ms
+                                                          $abc$56132$blif$56132$809.A[2]      2 4.1ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[27]      6 4.1ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_h[8]      4 4.1ms
+                                                   soc.cpu.core.decode_u.pc_seq_next[24]      1 4.1ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[29]      6 4.1ms
+                                                                           soc.hrdata[8]      5 4.1ms
+                                                                              cycles[17]      4 4.1ms
+                                                    soc.cpu.core.decode_u.pc_seq_next[3]      1 4.1ms
+                                                                           n_retired[28]      3 4.1ms
+                                                         $abc$56132$blif$56132$2846.A[6]      4 4.1ms
+                                                                 soc.cpu.core.x_op_a[17]      8 4.1ms
+                                                                soc.cpu.core_haddr_d[26]      3 4.1ms
+                                                                               cycles[0]      4 4.1ms
+                                             $techmap56453$abc$56132$blif$56132$354.A[1]      1 4.0ms
+                                                                   soc.cpu.core.d_pc[24]      8 4.0ms
+                                                         $abc$56132$blif$56132$1091.A[0]      5 4.0ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[26]      8 4.0ms
+                                                                soc.cpu.core_haddr_d[16]      3 4.0ms
+                                                         soc.cpu.core.debug_dpc_wdata[8]      1 4.0ms
+                                            $auto$alumacc.cc:576:replace_alu$29028.Y[12]      1 4.0ms
+                                            $techmap57176$abc$56132$blif$56132$1121.A[1]      2 4.0ms
+                                                                           exit_code[28]      3 4.0ms
+                                             $techmap56300$abc$56132$blif$56132$193.A[1]      3 4.0ms
+                                                               soc.cpu.core.x_rdata2[28]      1 4.0ms
+                                                                           n_retired[10]      3 4.0ms
+                                            $auto$alumacc.cc:576:replace_alu$28992.X[14]      2 4.0ms
+                                                         $abc$56132$blif$56132$1647.A[0]      2 4.0ms
+                                            $techmap57880$abc$56132$blif$56132$1843.A[1]      1 3.9ms
+                                             $auto$alumacc.cc:576:replace_alu$29025.Y[7]      2 3.9ms
+                                                                           disp.seg_n[1]      1 3.9ms
+                                             $techmap56512$abc$56132$blif$56132$403.A[1]      2 3.9ms
+                                             $techmap56819$abc$56132$blif$56132$744.A[0]      2 3.9ms
+                                    soc.cpu.core.frontend.jump_target_post_increment[13]      1 3.9ms
+                                                            soc.cpu.core.csr_u.mtvec[10]      2 3.9ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_h[3]      4 3.9ms
+                                             $techmap56741$abc$56132$blif$56132$616.A[4]      3 3.9ms
+                                                  $techmap30286\soc.mem.0.3.PORT_A_WR_EN     16 3.9ms
+                                             $techmap56294$abc$56132$blif$56132$187.A[1]      3 3.9ms
+                                                         $abc$56132$blif$56132$1622.A[4]      2 3.9ms
+                                                                   soc.cpu.core.mw_rd[0]      3 3.9ms
+                                                                              cycles[28]      4 3.9ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[62]      6 3.9ms
+                                                                  soc.cpu.core.x_op_a[0]      5 3.9ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[22]      6 3.9ms
+                                            $auto$alumacc.cc:576:replace_alu$29025.Y[12]      2 3.9ms
+                                                                              cycles[25]      4 3.9ms
+                                                                              last_pc[2]      1 3.8ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_h[18]      4 3.8ms
+                                              $techmap56180$abc$56132$blif$56132$85.A[0]      4 3.8ms
+                                    soc.cpu.core.frontend.jump_target_post_increment[29]      1 3.8ms
+                                                                           exit_code[26]      3 3.8ms
+                                                                               cycles[8]      4 3.8ms
+                                             $techmap56237$abc$56132$blif$56132$122.A[0]      2 3.8ms
+                                                           $abc$56132$blif$56132$16.A[3]      1 3.8ms
+                                                          soc.cpu.core.f_jump_target[15]      3 3.8ms
+                                             $techmap56510$abc$56132$blif$56132$408.A[2]      1 3.8ms
+                                                                soc.cpu.core.alu.sum[31]      2 3.8ms
+                                                                              cycles[16]      4 3.8ms
+                                            $techmap58097$abc$56132$blif$56132$2061.A[1]      1 3.8ms
+                                                                  soc.cpu.core.x_op_a[9]      5 3.8ms
+                                                         soc.cpu.core.csr_u.mscratch[16]      1 3.8ms
+                                              $techmap56174$abc$56132$blif$56132$70.A[0]      3 3.8ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_h[21]      4 3.8ms
+                                             $techmap56265$abc$56132$blif$56132$154.A[2]      4 3.8ms
+                                             $techmap56234$abc$56132$blif$56132$246.A[0]      3 3.8ms
+                                           soc.cpu.core.has_muldiv.muldiv.addsub_tmp[63]      3 3.8ms
+                                    soc.cpu.core.frontend.jump_target_post_increment[30]      1 3.8ms
+                                                              soc.cpu.core.xm_result[19]      4 3.8ms
+                                                          $abc$56132$blif$56132$130.A[0]      2 3.8ms
+                                                                           soc.hrdata[6]      4 3.7ms
+                                                         $abc$56132$blif$56132$1928.A[2]      3 3.7ms
+                                             $techmap56842$abc$56132$blif$56132$763.A[1]      2 3.7ms
+                                             $techmap56345$abc$56132$blif$56132$240.A[2]      1 3.7ms
+                                                    soc.cpu.core.frontend.fetch_addr[11]      2 3.7ms
+                                                                  soc.cpu.core.x_op_a[2]      5 3.7ms
+                                                                 soc.cpu.core.x_op_a[15]      7 3.7ms
+                                                          $abc$56132$blif$56132$910.A[1]      4 3.7ms
+                                                            soc.cpu.core.csr_u.mtvec[23]      2 3.7ms
+                                                   soc.cpu.core.decode_u.pc_seq_next[21]      1 3.7ms
+                                                          $abc$56132$blif$56132$809.A[4]      6 3.7ms
+                                                                           exit_code[12]      3 3.7ms
+                                             $techmap56794$abc$56132$blif$56132$723.A[3]      4 3.7ms
+                                                               soc.cpu.core.mw_result[8]      4 3.7ms
+                                            $auto$alumacc.cc:576:replace_alu$28992.X[20]      2 3.7ms
+                                                                           last_insn[20]      1 3.7ms
+                                                                            last_insn[2]      1 3.7ms
+                                            $techmap57654$abc$56132$blif$56132$1601.A[1]      2 3.7ms
+                                             $techmap56871$abc$56132$blif$56132$794.A[1]      5 3.7ms
+                                             $techmap56201$abc$56132$blif$56132$100.A[0]      3 3.7ms
+                                                                              cycles[12]      4 3.7ms
+                                              $techmap56167$abc$56132$blif$56132$63.A[1]      7 3.7ms
+                                                              soc.cpu.core.csr_u.mie[27]      2 3.7ms
+                                                                  soc.cpu.core.x_op_a[4]      5 3.6ms
+                                                                              trap_pc[4]      1 3.6ms
+                                             $techmap56317$abc$56132$blif$56132$211.A[1]      4 3.6ms
+                                                   soc.cpu.core.frontend.fifo_mem[0][23]      4 3.6ms
+                                             $auto$alumacc.cc:576:replace_alu$29031.Y[6]      1 3.6ms
+                                                   soc.cpu.core.frontend.fifo_mem[0][24]      4 3.6ms
+                                             $techmap56907$abc$56132$blif$56132$838.A[2]      1 3.6ms
+                                                           soc.cpu.core.x_rs1_bypass[20]      6 3.6ms
+                                                         $abc$56132$blif$56132$1069.A[1]      5 3.6ms
+                                                    soc.cpu.core.decode_u.pc_seq_next[2]      1 3.6ms
+                                                    soc.cpu.core.frontend.fetch_addr[24]      2 3.6ms
+                                            $techmap57152$abc$56132$blif$56132$1087.A[0]      1 3.6ms
+                                                              soc.cpu.core.mw_result[23]      3 3.6ms
+                                              $techmap56159$abc$56132$blif$56132$54.A[1]      2 3.6ms
+                                                                 soc.cpu.core_haddr_d[9]      2 3.6ms
+                                                         $abc$56132$blif$56132$1850.A[2]      2 3.6ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_l[6]      6 3.6ms
+                                                          $abc$56132$blif$56132$319.A[4]      1 3.6ms
+                                                                             last_pc[22]      1 3.6ms
+                                            $techmap58008$abc$56132$blif$56132$1972.A[0]      1 3.6ms
+                                             $techmap56618$abc$56132$blif$56132$517.A[2]      1 3.6ms
+                                                                   soc.cpu.core.d_rs2[3]      4 3.6ms
+                                                   soc.cpu.core.decode_u.pc_seq_next[22]      1 3.6ms
+                                                    soc.cpu.core.d_rs2_predecoded_nxt[2]      4 3.6ms
+                                                                         soc.rdata_q[31]      1 3.5ms
+                                                                        soc.fwd_data[29]      1 3.5ms
+                                                                                code[30]      1 3.5ms
+                                                                  soc.cpu.core.x_op_a[6]      5 3.5ms
+                                                                               cycles[3]      4 3.5ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[33]      5 3.5ms
+                                                                   soc.cpu.core.d_pc[23]      8 3.5ms
+                                                                 soc.cpu.core.x_op_a[10]      5 3.5ms
+                                                              soc.cpu.core.xm_result[22]      4 3.5ms
+                                                          soc.cpu.core.f_jump_target[29]      3 3.5ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_h[4]      4 3.5ms
+                                                                          soc.hrdata[10]      5 3.5ms
+                                            $auto$alumacc.cc:576:replace_alu$28980.Y[18]      1 3.5ms
+                                                                           n_retired[27]      3 3.5ms
+                                            $techmap57076$abc$56132$blif$56132$1014.A[2]      5 3.5ms
+                                                                           n_retired[30]      3 3.5ms
+                                            $auto$alumacc.cc:576:replace_alu$28980.Y[30]      1 3.5ms
+                                             $techmap56741$abc$56132$blif$56132$616.A[2]      2 3.5ms
+                                                          $abc$56132$blif$56132$128.A[5]      5 3.5ms
+                                                       soc.cpu.core.frontend.fifo_err[0]      1 3.4ms
+                                            $auto$alumacc.cc:576:replace_alu$28980.Y[17]      1 3.4ms
+                                              $techmap56153$abc$56132$blif$56132$42.A[4]      3 3.4ms
+                                                                 soc.cpu.core.x_op_a[28]      6 3.4ms
+                                             $techmap56675$abc$56132$blif$56132$570.A[0]      2 3.4ms
+                                                               soc.cpu.core.xm_result[6]      4 3.4ms
+                                              $techmap56161$abc$56132$blif$56132$41.A[5]      2 3.4ms
+                                              $techmap56159$abc$56132$blif$56132$54.A[2]      5 3.4ms
+                                                           soc.cpu.core.f_jump_target[7]      3 3.4ms
+                                                               soc.cpu.core.x_rdata2[16]      1 3.4ms
+                                                                              cycles[13]      4 3.4ms
+                                                                          soc.rdata_q[8]      1 3.4ms
+                                            $techmap57086$abc$56132$blif$56132$1003.A[1]      2 3.4ms
+                                                        soc.cpu.core.x_pmp_cfg_wdata[15]      3 3.4ms
+                                                                              cycles[10]      4 3.4ms
+                                                                                 code[7]      2 3.4ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[30]      6 3.4ms
+                                                                          trace_insn[12]      1 3.4ms
+                                             $techmap56871$abc$56132$blif$56132$794.A[4]      5 3.4ms
+                                                    soc.cpu.core.d_rs1_predecoded_nxt[3]      5 3.4ms
+                                                soc.cpu.core.frontend.pending_fetches[0]      5 3.3ms
+                                             $techmap56900$abc$56132$blif$56132$832.A[1]      3 3.3ms
+                                             $techmap57056$abc$56132$blif$56132$992.A[1]      2 3.3ms
+                                             $techmap56512$abc$56132$blif$56132$403.A[0]      2 3.3ms
+                                                                             last_pc[20]      1 3.3ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[57]      5 3.3ms
+                                                            soc.cpu.core.csr_u.mtvec[12]      2 3.3ms
+                                             $techmap56793$abc$56132$blif$56132$712.A[1]      3 3.3ms
+                                    soc.cpu.core.frontend.jump_target_post_increment[21]      1 3.3ms
+                                                   soc.cpu.core.frontend.fifo_mem[1][22]      1 3.3ms
+                                                                                code[15]      1 3.3ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[28]      7 3.3ms
+                                                                soc.cpu.core_haddr_d[20]      3 3.3ms
+                                                                           exit_code[11]      4 3.3ms
+                                            $techmap57696$abc$56132$blif$56132$1646.A[2]      1 3.3ms
+                                             $techmap56915$abc$56132$blif$56132$834.A[0]      7 3.3ms
+                                                                   soc.cpu.core.d_pc[15]      8 3.2ms
+                                             $techmap56486$abc$56132$blif$56132$384.A[0]      1 3.2ms
+                                                               soc.cpu.core.x_rdata1[11]      1 3.2ms
+                                                             soc.cpu.core.csr_u.mepc[13]      3 3.2ms
+                                            $techmap57664$abc$56132$blif$56132$1610.A[1]      2 3.2ms
+                                                                           n_retired[24]      3 3.2ms
+                                             $techmap56775$abc$56132$blif$56132$688.A[3]      4 3.2ms
+                                                             soc.cpu.core.csr_u.mtvec[4]      2 3.2ms
+                                                          $abc$56132$blif$56132$130.A[3]      2 3.2ms
+                                    soc.cpu.core.frontend.jump_target_post_increment[20]      1 3.2ms
+                                                   soc.cpu.core.frontend.fifo_mem[1][29]      1 3.2ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[56]      5 3.2ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_h[15]      4 3.2ms
+                                                        soc.cpu.core.x_pmp_cfg_wdata[12]      3 3.2ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_h[17]      4 3.2ms
+                                             $techmap56759$abc$56132$blif$56132$675.A[0]      2 3.2ms
+                                                                                 code[6]      2 3.2ms
+                                             $techmap56911$abc$56132$blif$56132$841.A[0]      4 3.2ms
+                                                                soc.cpu.core_haddr_d[18]      3 3.2ms
+                                                         $abc$56132$blif$56132$2846.A[3]      4 3.2ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_h[24]      4 3.2ms
+                                                          $abc$56132$blif$56132$636.A[2]      4 3.1ms
+                                                                              cycles[15]      4 3.1ms
+                                              $techmap56156$abc$56132$blif$56132$50.A[1]      2 3.1ms
+                                                                            n_retired[6]      3 3.1ms
+                                                         $abc$56132$blif$56132$1928.A[5]      3 3.1ms
+                                                   soc.cpu.core.frontend.fifo_mem[0][28]      1 3.1ms
+                                            $techmap58138$abc$56132$blif$56132$2102.A[1]      1 3.1ms
+                                                                           exit_code[29]      3 3.1ms
+                                            $auto$alumacc.cc:576:replace_alu$28974.A[23]      2 3.1ms
+                                                                             trap_pc[23]      1 3.1ms
+                                                                   soc.cpu.core.d_rs2[2]      2 3.1ms
+                                             $techmap56503$abc$56132$blif$56132$397.A[0]      8 3.1ms
+                                                    soc.cpu.core.frontend.fetch_addr[25]      2 3.1ms
+                                                                              trap_pc[2]      1 3.1ms
+                                            $techmap57846$abc$56132$blif$56132$1808.A[4]      7 3.1ms
+                                                                               cycles[5]      4 3.1ms
+                                             $techmap56228$abc$56132$blif$56132$124.A[0]      4 3.1ms
+                                                               soc.cpu.core.mw_rd_nxt[1]      3 3.1ms
+                                            $techmap58005$abc$56132$blif$56132$1969.A[1]      1 3.1ms
+                                                                               cycles[2]      4 3.1ms
+                                                                  soc.cpu.core.fd_cir[8]      5 3.1ms
+                                                         $abc$56132$blif$56132$1628.A[1]      2 3.1ms
+                                                            soc.cpu.core.csr_u.mtvec[17]      2 3.1ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_h[30]      5 3.1ms
+                                                              soc.cpu.core.csr_u.mie[12]      2 3.1ms
+                                                               soc.cpu.core.x_rdata1[27]      1 3.1ms
+                                                              soc.cpu.core.mw_result[26]      3 3.1ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_h[0]      4 3.1ms
+                                            $techmap58002$abc$56132$blif$56132$1964.A[1]      1 3.1ms
+                                                                soc.cpu.core.xm_memop[1]      6 3.1ms
+                                                              soc.cpu.core.mw_result[31]      3 3.0ms
+                                                               soc.cpu.core.mw_result[3]      3 3.0ms
+                                                                   soc.cpu.core.d_rs2[0]      4 3.0ms
+                                                    soc.cpu.core.frontend.fetch_addr[16]      2 3.0ms
+                                             $techmap56245$abc$56132$blif$56132$136.A[1]      3 3.0ms
+                                            $techmap57360$abc$56132$blif$56132$1308.A[0]      2 3.0ms
+                                                                               shown[17]      1 3.0ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[23]      6 3.0ms
+                                                                         soc.rdata_q[27]      1 3.0ms
+                                            $techmap57267$abc$56132$blif$56132$1215.A[1]      2 3.0ms
+                                                                soc.cpu.core.alu.sum[26]      1 3.0ms
+                                            $techmap57847$abc$56132$blif$56132$1807.A[1]      1 3.0ms
+                                                               soc.cpu.core.x_rdata1[20]      1 3.0ms
+                                                               soc.cpu.core.m_result[11]      3 3.0ms
+                                             $auto$alumacc.cc:576:replace_alu$28980.Y[3]      1 3.0ms
+                                              $techmap56177$abc$56132$blif$56132$58.A[3]      5 3.0ms
+                                                                           trace_insn[0]      1 3.0ms
+                                                                              cycles[22]      4 3.0ms
+                                                                               cycles[9]      4 3.0ms
+                                                   soc.cpu.core.frontend.fifo_mem[0][22]      4 3.0ms
+                                                               soc.cpu.core.mw_rd_nxt[2]      3 3.0ms
+                                             $techmap56715$abc$56132$blif$56132$609.A[1]      3 3.0ms
+                                                              soc.cpu.core.mw_result[17]      3 3.0ms
+                                                                              disp.dp[0]      2 3.0ms
+                                            $techmap57247$abc$56132$blif$56132$1196.A[4]      3 3.0ms
+                                                          $abc$56132$blif$56132$319.A[1]      2 3.0ms
+                                                    soc.cpu.core.d_rs1_predecoded_nxt[1]      4 3.0ms
+                                 $abc$56132$auto$simple.cc:210:make_patterns_logic$30832      2 3.0ms
+                                                                              cycles[26]      4 3.0ms
+                                                                  soc.cpu.core.x_op_a[7]      5 2.9ms
+                                                         $abc$56132$blif$56132$1206.A[7]      1 2.9ms
+                                            $techmap57210$abc$56132$blif$56132$1152.A[0]      3 2.9ms
+                                                            soc.cpu.core.csr_u.mtvec[27]      2 2.9ms
+                                                               soc.cpu.core.xm_rd_nxt[0]      3 2.9ms
+                                             $techmap56325$abc$56132$blif$56132$219.A[1]      3 2.9ms
+                                                                                code[24]      1 2.9ms
+                                              $techmap56352$abc$56132$blif$56132$17.A[2]      2 2.9ms
+                                                          soc.cpu.core.f_jump_target[16]      3 2.9ms
+                                             $techmap57022$abc$56132$blif$56132$961.A[2]      2 2.9ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[35]      5 2.9ms
+                                             $techmap56394$abc$56132$blif$56132$286.A[2]      2 2.9ms
+                                                         $abc$56132$blif$56132$2209.A[4]      2 2.9ms
+                                            $auto$alumacc.cc:576:replace_alu$29031.Y[26]      1 2.9ms
+                                                              soc.cpu.core.xm_result[25]      4 2.9ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[51]      5 2.9ms
+                                                         $abc$56132$blif$56132$1655.A[1]      2 2.9ms
+                                                         $abc$56132$blif$56132$1008.A[1]      3 2.9ms
+                                                                          soc.hrdata[13]      5 2.9ms
+                                             $techmap56387$abc$56132$blif$56132$279.A[2]      2 2.9ms
+                                                               soc.cpu.core.xm_result[3]      4 2.9ms
+                                              $techmap56171$abc$56132$blif$56132$66.A[0]      4 2.9ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[47]      5 2.9ms
+                                                                 soc.cpu.core.alu.sum[6]      1 2.9ms
+                                                                             trace_pc[6]      2 2.9ms
+                                                          $abc$56132$blif$56132$819.A[4]      6 2.9ms
+                                                                 soc.cpu.core_haddr_d[2]      2 2.9ms
+                                                                             trap_pc[19]      1 2.9ms
+                                                                            trace_pc[27]      2 2.9ms
+                                             $techmap56760$abc$56132$blif$56132$674.A[4]      3 2.9ms
+                                             $techmap56385$abc$56132$blif$56132$284.A[2]      1 2.8ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_h[28]      4 2.8ms
+                                                                           last_insn[13]      1 2.8ms
+                                                                 soc.cpu.core.x_op_a[19]      6 2.8ms
+                                                         $abc$56132$blif$56132$1631.A[1]      4 2.8ms
+                                    soc.cpu.core.frontend.jump_target_post_increment[27]      1 2.8ms
+                                                                 soc.cpu.core.x_op_a[22]      6 2.8ms
+                                                              soc.cpu.core.csr_u.mepc[5]      3 2.8ms
+                                             $techmap56251$abc$56132$blif$56132$142.A[1]      3 2.8ms
+                                                                               cycles[1]      4 2.8ms
+                                                                              cycles[14]      4 2.8ms
+                                                             soc.cpu.core.csr_u.mtvec[2]      2 2.8ms
+                                                         $abc$56132$blif$56132$1249.A[3]      2 2.8ms
+                                             $techmap56306$abc$56132$blif$56132$199.A[1]      3 2.8ms
+                                                                           n_retired[20]      3 2.8ms
+                                            $auto$alumacc.cc:576:replace_alu$28980.Y[11]      1 2.8ms
+                                                                            trace_pc[13]      2 2.8ms
+                                                         $abc$56132$blif$56132$1178.A[3]      2 2.8ms
+                                                     soc.cpu.core.frontend.fetch_addr[2]      2 2.8ms
+                                                                         soc.dph_mask[2]      2 2.8ms
+                                              $techmap56183$abc$56132$blif$56132$88.A[0]      2 2.8ms
+                                            $techmap57210$abc$56132$blif$56132$1152.A[2]      2 2.8ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[31]      5 2.8ms
+                                             $techmap56915$abc$56132$blif$56132$834.A[3]      7 2.8ms
+                                            $techmap57131$abc$56132$blif$56132$1073.A[1]      6 2.8ms
+                                                                                shown[1]      1 2.8ms
+                                                          soc.cpu.core.f_jump_target[28]      3 2.8ms
+                                                                               cycles[7]      4 2.8ms
+                                                               soc.cpu.core.m_result[26]      3 2.8ms
+                                              $techmap56171$abc$56132$blif$56132$66.A[3]      7 2.8ms
+                                             $techmap56794$abc$56132$blif$56132$723.A[0]      4 2.7ms
+                                                                          soc.hrdata[11]      5 2.7ms
+                                                   soc.cpu.core.frontend.fifo_mem[0][26]      1 2.7ms
+                                                                        soc.fwd_data[28]      1 2.7ms
+                                              $techmap56164$abc$56132$blif$56132$59.A[2]      2 2.7ms
+                                    soc.cpu.core.frontend.jump_target_post_increment[19]      1 2.7ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_l[20]      6 2.7ms
+                                             $techmap56512$abc$56132$blif$56132$403.A[2]      2 2.7ms
+                                            $auto$alumacc.cc:576:replace_alu$28980.Y[27]      1 2.7ms
+                                                                           exit_code[17]      3 2.7ms
+                                                                             last_pc[23]      1 2.7ms
+                                                                              cycles[30]      4 2.7ms
+                                                         soc.cpu.core.csr_u.mscratch[29]      1 2.7ms
+                                            $techmap57650$abc$56132$blif$56132$1597.A[1]      2 2.7ms
+                                             $techmap56354$abc$56132$blif$56132$253.A[2]      1 2.7ms
+                                                          $abc$56132$blif$56132$915.A[0]      3 2.7ms
+                                                                 soc.cpu.core.x_op_a[21]      6 2.7ms
+                                            $auto$alumacc.cc:576:replace_alu$29025.Y[31]      2 2.7ms
+                                             $auto$alumacc.cc:576:replace_alu$28980.Y[9]      1 2.7ms
+                                                  $flatten\soc.$lt$h3_soc.v:83$7038.P[1]      1 2.7ms
+                                                                 soc.cpu.core.alu.sum[0]      1 2.7ms
+                                                         $abc$56132$blif$56132$2846.A[0]      4 2.7ms
+                                                          $abc$56132$blif$56132$916.A[2]      3 2.7ms
+                                                          soc.cpu.core.f_jump_target[13]      3 2.7ms
+                                            $auto$alumacc.cc:576:replace_alu$28980.Y[10]      1 2.7ms
+                                           soc.cpu.core.has_muldiv.x_muldiv_result_h[16]      4 2.7ms
+                                                                soc.cpu.core_haddr_d[12]      2 2.7ms
+                                                                                  u_q[1]      3 2.7ms
+                                                              soc.cpu.core.mw_result[21]      3 2.7ms
+                                            $techmap57300$abc$56132$blif$56132$1251.A[4]      2 2.6ms
+                             $\soc.cpu.core.regs.real_dualport_noreset.mem$rdreg[0]$d[2]      1 2.6ms
+                                             $techmap56368$abc$56132$blif$56132$267.A[2]      1 2.6ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[34]      5 2.6ms
+                                             $techmap56659$abc$56132$blif$56132$545.A[1]      2 2.6ms
+                                                              soc.cpu.core.xm_result[16]      4 2.6ms
+                                                              soc.cpu.core.fd_cir_raw[1]      2 2.6ms
+                                                                soc.cpu.core_haddr_d[19]      3 2.6ms
+                                                                            trace_pc[30]      2 2.6ms
+                                                                           soc.hrdata[4]      4 2.6ms
+                                             $techmap56619$abc$56132$blif$56132$516.A[1]      3 2.6ms
+                                            $techmap57067$abc$56132$blif$56132$1006.A[4]      2 2.6ms
+                                                                               step_mode      4 2.6ms
+                                                    soc.cpu.core.d_rs1_predecoded_nxt[2]      4 2.6ms
+                                                    soc.cpu.core.frontend.fetch_addr[28]      2 2.6ms
+                                            soc.cpu.core.has_muldiv.x_muldiv_result_h[9]      4 2.6ms
+                                                              soc.cpu.core.mw_result[11]      3 2.6ms
+                                             $techmap56359$abc$56132$blif$56132$251.A[0]      2 2.6ms
+                                             $techmap56821$abc$56132$blif$56132$742.A[4]      4 2.6ms
+                                               soc.cpu.core.has_muldiv.muldiv.addend[44]      5 2.6ms
+                                                         $abc$56132$blif$56132$1702.A[1]      2 2.6ms
+                                                                           soc.hrdata[5]      4 2.6ms
+                                             $techmap56780$abc$56132$blif$56132$693.A[3]      4 2.6ms
+                                                          $abc$56132$blif$56132$822.A[6]      3 2.6ms
+                                             $techmap56361$abc$56132$blif$56132$260.A[0]      1 2.6ms
+                                                               soc.cpu.core.x_rdata1[23]      1 2.6ms
+                                            $auto$alumacc.cc:576:replace_alu$29025.Y[16]      2 2.6ms
+                                                                       soc.cpu.bus_gnt_i      5 2.6ms
+                                                         $abc$56132$blif$56132$2177.A[1]      2 2.6ms
+                                             $techmap56770$abc$56132$blif$56132$680.A[1]      3 2.6ms
+Info: Router2 time 15.67s
+Info: Running router1 to check that route is legal...
+
+Info: Routing..
+Info: Setting up routing queue.
+Info: Routing 0 arcs.
+Info:            |   (re-)routed arcs  |   delta    | remaining|       time spent     |
+Info:    IterCnt |  w/ripup   wo/ripup |  w/r  wo/r |      arcs| batch(sec) total(sec)|
+Info:          0 |        0          0 |    0     0 |         0|       0.39       0.39|
+Info: Routing complete.
+Info: Router1 time 0.39s
+Info: Checksum: 0xdfcdfa98
+
+Info: Critical path report for clock '$iopadmap$CLK100MHZ' (posedge -> posedge):
+Info:       type curr  total name
+Info:   clk-to-q  0.35  0.35 Source $auto$ff.cc:337:slice$33867.Q
+Info:    routing  0.36  0.71 Net src (33,103) -> (33,103)
+Info:                          Sink $abc$56132$blif$56132$2245.A1
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:48.8-48.11
+Info:      logic  0.15  0.86 Source $abc$56132$blif$56132$2245.O5
+Info:    routing  0.02  0.88 Net $auto$alumacc.cc:576:replace_alu$28959.P (33,103) -> (33,103)
+Info:                          Sink $auto$ff.cc:337:slice$33867.D
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:53.40-53.50
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/techmap.v:287.21-287.22
+Info:      setup  0.10  0.98 Source $auto$ff.cc:337:slice$33867.D
+Info: 0.60 ns logic, 0.38 ns routing
+
+Info: Critical path report for clock 'core_clk' (posedge -> posedge):
+Info:       type curr  total name
+Info:   clk-to-q  0.35  0.35 Source $auto$ff.cc:337:slice$31092.Q
+Info:    routing  1.08  1.43 Net soc.cpu.core.d_funct3_32b[0] (13,92) -> (14,93)
+Info:                          Sink $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.A1
+Info:                          Defined in:
+Info:                               hazard3_frontend.v:51.27-51.34
+Info:      logic  0.12  1.56 Source $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.O6
+Info:    routing  0.00  1.56 Net $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0 (14,93) -> (14,93)
+Info:                          Sink $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:85.46-85.71
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:78.12-78.14
+Info:      logic  0.22  1.77 Source $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.OUT
+Info:    routing  0.00  1.77 Net $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0 (14,93) -> (14,93)
+Info:                          Sink $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:84.12-84.14
+Info:      logic  0.22  1.99 Source $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.OUT
+Info:    routing  0.60  2.59 Net $techmap56161$abc$56132$blif$56132$41.A[4] (14,93) -> (17,98)
+Info:                          Sink $abc$56132$blif$56132$133.A3
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  2.74 Source $abc$56132$blif$56132$133.O5
+Info:    routing  0.70  3.44 Net $techmap56242$abc$56132$blif$56132$131.A[5] (17,98) -> (14,87)
+Info:                          Sink $abc$56132$blif$56132$615.A3
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  3.59 Source $abc$56132$blif$56132$615.O5
+Info:    routing  0.32  3.91 Net $techmap56718$abc$56132$blif$56132$614.A[2] (14,87) -> (17,88)
+Info:                          Sink $abc$56132$blif$56132$889.A1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  4.07 Source $abc$56132$blif$56132$889.O5
+Info:    routing  0.64  4.70 Net $auto$alumacc.cc:576:replace_alu$28974.A[0] (17,88) -> (13,95)
+Info:                          Sink $abc$56132$blif$56132$1988.A5
+Info:                          Defined in:
+Info:                               hazard3_core.v:759.2-761.13
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/arith_map.v:108.22-108.23
+Info:      logic  0.12  4.83 Source $abc$56132$blif$56132$1988.O6
+Info:    routing  1.36  6.19 Net $auto$alumacc.cc:576:replace_alu$28974.X[0] (13,95) -> (13,77)
+Info:                          Sink $auto$alumacc.cc:576:replace_alu$28974.X[0]$LUT$$auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0].A2
+Info:                          Defined in:
+Info:                               hazard3_core.v:759.2-761.13
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/arith_map.v:112.23-112.24
+Info:      logic  0.12  6.31 Source $auto$alumacc.cc:576:replace_alu$28974.X[0]$LUT$$auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0].O6
+Info:    routing  0.00  6.31 Net $auto$alumacc.cc:576:replace_alu$28974.X[0]$legal$$auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0] (13,77) -> (13,77)
+Info:                          Sink $auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.S0
+Info:      logic  0.40  6.72 Source $auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.O1
+Info:    routing  0.89  7.61 Net soc.cpu.core_haddr_d[1] (13,77) -> (10,96)
+Info:                          Sink $abc$56132$blif$56132$232.A2
+Info:                          Defined in:
+Info:                               hazard3_cpu_1port.v:117.19-117.31
+Info:      logic  0.15  7.76 Source $abc$56132$blif$56132$232.O5
+Info:    routing  0.76  8.52 Net $abc$56132$blif$56132$128.A[3] (10,96) -> (10,90)
+Info:                          Sink $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.S0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.31  8.84 Source $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.OUT
+Info:    routing  0.00  8.84 Net $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1 (10,90) -> (10,90)
+Info:                          Sink $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:84.16-84.18
+Info:      logic  0.22  9.06 Source $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.OUT
+Info:    routing  1.10  10.16 Net $techmap56343$abc$56132$blif$56132$234.A[4] (10,90) -> (10,81)
+Info:                          Sink $abc$56132$blif$56132$516.A5
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  10.28 Source $abc$56132$blif$56132$516.O6
+Info:    routing  0.51  10.79 Net $abc$56132$blif$56132$909.A[1] (10,81) -> (10,75)
+Info:                          Sink $abc$56132$blif$56132$514.A4
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  10.92 Source $abc$56132$blif$56132$514.O6
+Info:    routing  0.60  11.52 Net soc.aph_idx[0] (10,75) -> (13,80)
+Info:                          Sink $abc$56132$blif$56132$504.A6
+Info:                          Defined in:
+Info:                               h3_soc.v:44.15-44.20
+Info:      logic  0.12  11.65 Source $abc$56132$blif$56132$504.O6
+Info:    routing  0.73  12.37 Net $flatten\soc.$lt$h3_soc.v:83$7038.P[1] (13,80) -> (10,68)
+Info:                          Sink $flatten\soc.$lt$h3_soc.v:83$7038.P[1]$LUT$$flatten\soc.$lt$h3_soc.v:83$7038.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1].A1
+Info:                          Defined in:
+Info:                               h3_soc.v:83.26-83.47
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:29.114-29.153
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:46.13-46.74
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:90.17-90.86
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:125.21-125.104
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:122.21-122.74
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:77.35-77.85
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/arith_map.v:61.23-61.24
+Info:      logic  0.12  12.50 Source $flatten\soc.$lt$h3_soc.v:83$7038.P[1]$LUT$$flatten\soc.$lt$h3_soc.v:83$7038.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1].O6
+Info:    routing  0.00  12.50 Net $flatten\soc.$lt$h3_soc.v:83$7038.P[1]$legal$$flatten\soc.$lt$h3_soc.v:83$7038.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1] (10,68) -> (10,68)
+Info:                          Sink $flatten\soc.$lt$h3_soc.v:83$7038.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.S1
+Info:      logic  0.51  13.01 Source $flatten\soc.$lt$h3_soc.v:83$7038.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CO3
+Info:    routing  0.06  13.07 Net $flatten\soc.$lt$h3_soc.v:83$7038.CO[3] (10,68) -> (10,67)
+Info:                          Sink $flatten\soc.$lt$h3_soc.v:83$7038.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CIN
+Info:                          Defined in:
+Info:                               h3_soc.v:83.26-83.47
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:29.114-29.153
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:46.13-46.74
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:90.17-90.86
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:125.21-125.104
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:122.21-122.74
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:77.35-77.85
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/arith_map.v:65.23-65.24
+Info:      logic  0.24  13.31 Source $flatten\soc.$lt$h3_soc.v:83$7038.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.O2
+Info:    routing  0.60  13.91 Net soc.sel_sram (10,67) -> (10,72)
+Info:                          Sink $abc$56132$blif$56132$816.A5
+Info:                          Defined in:
+Info:                               h3_soc.v:83.15-83.23
+Info:      logic  0.12  14.03 Source $abc$56132$blif$56132$816.O6
+Info:    routing  0.20  14.23 Net $techmap56888$abc$56132$blif$56132$815.A[1] (10,72) -> (10,72)
+Info:                          Sink $abc$56132$blif$56132$815.A2
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  14.38 Source $abc$56132$blif$56132$815.O5
+Info:    routing  2.10  16.49 Net soc.aph_sram_r (10,72) -> (19,124)
+Info:                          Sink soc.mem.0.1.ENBWRENU
+Info:                          Defined in:
+Info:                               h3_soc.v:136.14-136.24
+Info:      setup  0.44  16.93 Source soc.mem.0.1.ENBWRENU
+Info: 4.68 ns logic, 12.25 ns routing
+
+Info: Critical path report for clock 'clk' (posedge -> posedge):
+Info:       type curr  total name
+Info:   clk-to-q  0.35  0.35 Source $auto$ff.cc:337:slice$33807.Q
+Info:    routing  0.74  1.09 Net ce_q (10,103) -> (10,103)
+Info:                          Sink $abc$56132$blif$56132$0.A1
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:109.7-109.11
+Info:      logic  0.12  1.22 Source $abc$56132$blif$56132$0.O6
+Info:    routing  0.65  1.87 Net retired (10,103) -> (10,103)
+Info:                          Sink $abc$56132$blif$56132$9.A2
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:113.8-113.15
+Info:      logic  0.12  1.99 Source $abc$56132$blif$56132$9.O6
+Info:    routing  1.60  3.59 Net ce (10,103) -> (13,71)
+Info:                          Sink $abc$56132$blif$56132$301.A3
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:56.23-56.25
+Info:      logic  0.12  3.71 Source $abc$56132$blif$56132$301.O6
+Info:    routing  0.80  4.52 Net $techmap56408$abc$56132$blif$56132$300.A[0] (13,71) -> (10,70)
+Info:                          Sink $abc$56132$blif$56132$300.A2
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  4.64 Source $abc$56132$blif$56132$300.O6
+Info:    routing  1.97  6.61 Net $abc$56132$logic_and$h3_nexys_a7.v:136$3198_Y (10,70) -> (14,93)
+Info:                          Sink $auto$ff.cc:337:slice$32549.CE
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:136.11-136.55
+Info:      setup  0.10  6.71 Source $auto$ff.cc:337:slice$32549.CE
+Info: 0.95 ns logic, 5.76 ns routing
+
+Info: Critical path report for cross-domain path 'posedge clk' -> 'posedge core_clk':
+Info:       type curr  total name
+Info:   clk-to-q  0.35  0.35 Source $auto$ff.cc:337:slice$32937.Q
+Info:    routing  0.47  0.82 Net por[9] (13,56) -> (10,56)
+Info:                          Sink $abc$56132$blif$56132$7.A3
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:61.22-61.25
+Info:      logic  0.12  0.94 Source $abc$56132$blif$56132$7.O6
+Info:    routing  0.34  1.28 Net $techmap56142$abc$56132$blif$56132$6.A[0] (10,56) -> (10,56)
+Info:                          Sink $abc$56132$blif$56132$6.A1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  1.40 Source $abc$56132$blif$56132$6.O6
+Info:    routing  0.33  1.73 Net $techmap56143$abc$56132$blif$56132$2.A[1] (10,56) -> (10,58)
+Info:                          Sink $abc$56132$blif$56132$2.A2
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  1.86 Source $abc$56132$blif$56132$2.O6
+Info:    routing  0.97  2.83 Net $techmap56144$abc$56132$blif$56132$1.A[0] (10,58) -> (10,75)
+Info:                          Sink $abc$56132$blif$56132$448.A1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  2.98 Source $abc$56132$blif$56132$448.O5
+Info:    routing  1.46  4.44 Net $techmap56917$abc$56132$blif$56132$849.A[0] (10,75) -> (13,98)
+Info:                          Sink $abc$56132$blif$56132$849.A5
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  4.59 Source $abc$56132$blif$56132$849.O5
+Info:    routing  0.62  5.20 Net $abc$56132$auto$simple.cc:210:make_patterns_logic$28350 (13,98) -> (13,98)
+Info:                          Sink $auto$ff.cc:337:slice$32172.CE
+Info:      setup  0.10  5.30 Source $auto$ff.cc:337:slice$32172.CE
+Info: 1.12 ns logic, 4.18 ns routing
+
+Info: Critical path report for cross-domain path 'posedge core_clk' -> 'posedge clk':
+Info:       type curr  total name
+Info:   clk-to-q  0.35  0.35 Source $auto$ff.cc:337:slice$31092.Q
+Info:    routing  1.08  1.43 Net soc.cpu.core.d_funct3_32b[0] (13,92) -> (14,93)
+Info:                          Sink $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.A1
+Info:                          Defined in:
+Info:                               hazard3_frontend.v:51.27-51.34
+Info:      logic  0.12  1.56 Source $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.O6
+Info:    routing  0.00  1.56 Net $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0 (14,93) -> (14,93)
+Info:                          Sink $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:85.46-85.71
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:78.12-78.14
+Info:      logic  0.22  1.77 Source $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.OUT
+Info:    routing  0.00  1.77 Net $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0 (14,93) -> (14,93)
+Info:                          Sink $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:84.12-84.14
+Info:      logic  0.22  1.99 Source $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.OUT
+Info:    routing  0.60  2.59 Net $techmap56161$abc$56132$blif$56132$41.A[4] (14,93) -> (17,98)
+Info:                          Sink $abc$56132$blif$56132$133.A3
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  2.74 Source $abc$56132$blif$56132$133.O5
+Info:    routing  0.70  3.44 Net $techmap56242$abc$56132$blif$56132$131.A[5] (17,98) -> (14,87)
+Info:                          Sink $abc$56132$blif$56132$615.A3
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  3.59 Source $abc$56132$blif$56132$615.O5
+Info:    routing  0.32  3.91 Net $techmap56718$abc$56132$blif$56132$614.A[2] (14,87) -> (17,88)
+Info:                          Sink $abc$56132$blif$56132$889.A1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  4.07 Source $abc$56132$blif$56132$889.O5
+Info:    routing  0.64  4.70 Net $auto$alumacc.cc:576:replace_alu$28974.A[0] (17,88) -> (13,95)
+Info:                          Sink $abc$56132$blif$56132$1988.A5
+Info:                          Defined in:
+Info:                               hazard3_core.v:759.2-761.13
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/arith_map.v:108.22-108.23
+Info:      logic  0.12  4.83 Source $abc$56132$blif$56132$1988.O6
+Info:    routing  1.36  6.19 Net $auto$alumacc.cc:576:replace_alu$28974.X[0] (13,95) -> (13,77)
+Info:                          Sink $auto$alumacc.cc:576:replace_alu$28974.X[0]$LUT$$auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0].A2
+Info:                          Defined in:
+Info:                               hazard3_core.v:759.2-761.13
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/arith_map.v:112.23-112.24
+Info:      logic  0.12  6.31 Source $auto$alumacc.cc:576:replace_alu$28974.X[0]$LUT$$auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0].O6
+Info:    routing  0.00  6.31 Net $auto$alumacc.cc:576:replace_alu$28974.X[0]$legal$$auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0] (13,77) -> (13,77)
+Info:                          Sink $auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.S0
+Info:      logic  0.40  6.72 Source $auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.O1
+Info:    routing  0.89  7.61 Net soc.cpu.core_haddr_d[1] (13,77) -> (10,96)
+Info:                          Sink $abc$56132$blif$56132$232.A2
+Info:                          Defined in:
+Info:                               hazard3_cpu_1port.v:117.19-117.31
+Info:      logic  0.15  7.76 Source $abc$56132$blif$56132$232.O5
+Info:    routing  0.76  8.52 Net $abc$56132$blif$56132$128.A[3] (10,96) -> (10,90)
+Info:                          Sink $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.S0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.31  8.84 Source $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.OUT
+Info:    routing  0.00  8.84 Net $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1 (10,90) -> (10,90)
+Info:                          Sink $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:84.16-84.18
+Info:      logic  0.22  9.06 Source $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.OUT
+Info:    routing  1.66  10.73 Net $techmap56343$abc$56132$blif$56132$234.A[4] (10,90) -> (14,79)
+Info:                          Sink $abc$56132$blif$56132$252.A5
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  10.85 Source $abc$56132$blif$56132$252.O6
+Info:    routing  0.69  11.54 Net $techmap56359$abc$56132$blif$56132$251.A[0] (14,79) -> (23,68)
+Info:                          Sink $abc$56132$blif$56132$251.A1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  11.67 Source $abc$56132$blif$56132$251.O6
+Info:    routing  0.63  12.30 Net $abc$56132$blif$56132$16.A[1] (23,68) -> (13,70)
+Info:                          Sink $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.A2
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  12.42 Source $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.O6
+Info:    routing  0.00  12.42 Net $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1 (13,70) -> (13,70)
+Info:                          Sink $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:86.46-86.71
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:78.16-78.18
+Info:      logic  0.22  12.65 Source $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.OUT
+Info:    routing  0.00  12.65 Net $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1 (13,70) -> (13,70)
+Info:                          Sink $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:84.16-84.18
+Info:      logic  0.22  12.87 Source $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.OUT
+Info:    routing  0.47  13.34 Net $abc$56132$blif$56132$819.A[5] (13,70) -> (10,72)
+Info:                          Sink $abc$56132$blif$56132$15.A4
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  13.46 Source $abc$56132$blif$56132$15.O6
+Info:    routing  0.51  13.97 Net $abc$56132$logic_and$h3_nexys_a7.v:137$3201_Y (10,72) -> (13,73)
+Info:                          Sink $auto$ff.cc:337:slice$32736.CE
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:137.11-137.41
+Info:      setup  0.10  14.07 Source $auto$ff.cc:337:slice$32736.CE
+Info: 3.76 ns logic, 10.32 ns routing
+
+Info: Max frequency for clock '$iopadmap$CLK100MHZ': 1024.59 MHz (PASS at 50.00 MHz)
+Info: Max frequency for clock            'core_clk': 59.07 MHz (PASS at 50.00 MHz)
+Info: Max frequency for clock                 'clk': 149.10 MHz (PASS at 50.00 MHz)
+
+Info: Max delay posedge clk      -> posedge core_clk: 5.30 ns
+Info: Max delay posedge core_clk -> posedge clk     : 14.07 ns
+
+Info: Slack histogram:
+Info:  legend: * represents 8 endpoint(s)
+Info:          + represents [1,8) endpoint(s)
+Info: [  3072,   3884) |+
+Info: [  3884,   4696) |*+
+Info: [  4696,   5508) |***+
+Info: [  5508,   6320) |******+
+Info: [  6320,   7132) |********************+
+Info: [  7132,   7944) |*******************+
+Info: [  7944,   8756) |**********+
+Info: [  8756,   9568) |******+
+Info: [  9568,  10380) |********+
+Info: [ 10380,  11192) |*******+
+Info: [ 11192,  12004) |*+
+Info: [ 12004,  12816) |***+
+Info: [ 12816,  13628) |******+
+Info: [ 13628,  14440) |*************+
+Info: [ 14440,  15252) |**************************+
+Info: [ 15252,  16064) |**************+
+Info: [ 16064,  16876) |*********************************+
+Info: [ 16876,  17688) |*******************************************************+
+Info: [ 17688,  18500) |************************************************************ 
+Info: [ 18500,  19312) |***********************+
+
+Info: Critical path report for clock '$iopadmap$CLK100MHZ' (posedge -> posedge):
+Info:       type curr  total name
+Info:   clk-to-q  0.35  0.35 Source $auto$ff.cc:337:slice$33867.Q
+Info:    routing  0.36  0.71 Net src (33,103) -> (33,103)
+Info:                          Sink $abc$56132$blif$56132$2245.A1
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:48.8-48.11
+Info:      logic  0.15  0.86 Source $abc$56132$blif$56132$2245.O5
+Info:    routing  0.02  0.88 Net $auto$alumacc.cc:576:replace_alu$28959.P (33,103) -> (33,103)
+Info:                          Sink $auto$ff.cc:337:slice$33867.D
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:53.40-53.50
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/techmap.v:287.21-287.22
+Info:      setup  0.10  0.98 Source $auto$ff.cc:337:slice$33867.D
+Info: 0.60 ns logic, 0.38 ns routing
+
+Info: Critical path report for clock 'core_clk' (posedge -> posedge):
+Info:       type curr  total name
+Info:   clk-to-q  0.35  0.35 Source $auto$ff.cc:337:slice$31092.Q
+Info:    routing  1.08  1.43 Net soc.cpu.core.d_funct3_32b[0] (13,92) -> (14,93)
+Info:                          Sink $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.A1
+Info:                          Defined in:
+Info:                               hazard3_frontend.v:51.27-51.34
+Info:      logic  0.12  1.56 Source $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.O6
+Info:    routing  0.00  1.56 Net $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0 (14,93) -> (14,93)
+Info:                          Sink $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:85.46-85.71
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:78.12-78.14
+Info:      logic  0.22  1.77 Source $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.OUT
+Info:    routing  0.00  1.77 Net $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0 (14,93) -> (14,93)
+Info:                          Sink $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:84.12-84.14
+Info:      logic  0.22  1.99 Source $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.OUT
+Info:    routing  0.60  2.59 Net $techmap56161$abc$56132$blif$56132$41.A[4] (14,93) -> (17,98)
+Info:                          Sink $abc$56132$blif$56132$133.A3
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  2.74 Source $abc$56132$blif$56132$133.O5
+Info:    routing  0.70  3.44 Net $techmap56242$abc$56132$blif$56132$131.A[5] (17,98) -> (14,87)
+Info:                          Sink $abc$56132$blif$56132$615.A3
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  3.59 Source $abc$56132$blif$56132$615.O5
+Info:    routing  0.32  3.91 Net $techmap56718$abc$56132$blif$56132$614.A[2] (14,87) -> (17,88)
+Info:                          Sink $abc$56132$blif$56132$889.A1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  4.07 Source $abc$56132$blif$56132$889.O5
+Info:    routing  0.64  4.70 Net $auto$alumacc.cc:576:replace_alu$28974.A[0] (17,88) -> (13,95)
+Info:                          Sink $abc$56132$blif$56132$1988.A5
+Info:                          Defined in:
+Info:                               hazard3_core.v:759.2-761.13
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/arith_map.v:108.22-108.23
+Info:      logic  0.12  4.83 Source $abc$56132$blif$56132$1988.O6
+Info:    routing  1.36  6.19 Net $auto$alumacc.cc:576:replace_alu$28974.X[0] (13,95) -> (13,77)
+Info:                          Sink $auto$alumacc.cc:576:replace_alu$28974.X[0]$LUT$$auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0].A2
+Info:                          Defined in:
+Info:                               hazard3_core.v:759.2-761.13
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/arith_map.v:112.23-112.24
+Info:      logic  0.12  6.31 Source $auto$alumacc.cc:576:replace_alu$28974.X[0]$LUT$$auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0].O6
+Info:    routing  0.00  6.31 Net $auto$alumacc.cc:576:replace_alu$28974.X[0]$legal$$auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0] (13,77) -> (13,77)
+Info:                          Sink $auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.S0
+Info:      logic  0.40  6.72 Source $auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.O1
+Info:    routing  0.89  7.61 Net soc.cpu.core_haddr_d[1] (13,77) -> (10,96)
+Info:                          Sink $abc$56132$blif$56132$232.A2
+Info:                          Defined in:
+Info:                               hazard3_cpu_1port.v:117.19-117.31
+Info:      logic  0.15  7.76 Source $abc$56132$blif$56132$232.O5
+Info:    routing  0.76  8.52 Net $abc$56132$blif$56132$128.A[3] (10,96) -> (10,90)
+Info:                          Sink $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.S0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.31  8.84 Source $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.OUT
+Info:    routing  0.00  8.84 Net $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1 (10,90) -> (10,90)
+Info:                          Sink $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:84.16-84.18
+Info:      logic  0.22  9.06 Source $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.OUT
+Info:    routing  1.10  10.16 Net $techmap56343$abc$56132$blif$56132$234.A[4] (10,90) -> (10,81)
+Info:                          Sink $abc$56132$blif$56132$516.A5
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  10.28 Source $abc$56132$blif$56132$516.O6
+Info:    routing  0.51  10.79 Net $abc$56132$blif$56132$909.A[1] (10,81) -> (10,75)
+Info:                          Sink $abc$56132$blif$56132$514.A4
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  10.92 Source $abc$56132$blif$56132$514.O6
+Info:    routing  0.60  11.52 Net soc.aph_idx[0] (10,75) -> (13,80)
+Info:                          Sink $abc$56132$blif$56132$504.A6
+Info:                          Defined in:
+Info:                               h3_soc.v:44.15-44.20
+Info:      logic  0.12  11.65 Source $abc$56132$blif$56132$504.O6
+Info:    routing  0.73  12.37 Net $flatten\soc.$lt$h3_soc.v:83$7038.P[1] (13,80) -> (10,68)
+Info:                          Sink $flatten\soc.$lt$h3_soc.v:83$7038.P[1]$LUT$$flatten\soc.$lt$h3_soc.v:83$7038.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1].A1
+Info:                          Defined in:
+Info:                               h3_soc.v:83.26-83.47
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:29.114-29.153
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:46.13-46.74
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:90.17-90.86
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:125.21-125.104
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:122.21-122.74
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:77.35-77.85
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/arith_map.v:61.23-61.24
+Info:      logic  0.12  12.50 Source $flatten\soc.$lt$h3_soc.v:83$7038.P[1]$LUT$$flatten\soc.$lt$h3_soc.v:83$7038.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1].O6
+Info:    routing  0.00  12.50 Net $flatten\soc.$lt$h3_soc.v:83$7038.P[1]$legal$$flatten\soc.$lt$h3_soc.v:83$7038.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1] (10,68) -> (10,68)
+Info:                          Sink $flatten\soc.$lt$h3_soc.v:83$7038.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.S1
+Info:      logic  0.51  13.01 Source $flatten\soc.$lt$h3_soc.v:83$7038.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CO3
+Info:    routing  0.06  13.07 Net $flatten\soc.$lt$h3_soc.v:83$7038.CO[3] (10,68) -> (10,67)
+Info:                          Sink $flatten\soc.$lt$h3_soc.v:83$7038.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CIN
+Info:                          Defined in:
+Info:                               h3_soc.v:83.26-83.47
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:29.114-29.153
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:46.13-46.74
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:90.17-90.86
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:125.21-125.104
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:122.21-122.74
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/cmp2lcu.v:77.35-77.85
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/arith_map.v:65.23-65.24
+Info:      logic  0.24  13.31 Source $flatten\soc.$lt$h3_soc.v:83$7038.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.O2
+Info:    routing  0.60  13.91 Net soc.sel_sram (10,67) -> (10,72)
+Info:                          Sink $abc$56132$blif$56132$816.A5
+Info:                          Defined in:
+Info:                               h3_soc.v:83.15-83.23
+Info:      logic  0.12  14.03 Source $abc$56132$blif$56132$816.O6
+Info:    routing  0.20  14.23 Net $techmap56888$abc$56132$blif$56132$815.A[1] (10,72) -> (10,72)
+Info:                          Sink $abc$56132$blif$56132$815.A2
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  14.38 Source $abc$56132$blif$56132$815.O5
+Info:    routing  2.10  16.49 Net soc.aph_sram_r (10,72) -> (19,124)
+Info:                          Sink soc.mem.0.1.ENBWRENU
+Info:                          Defined in:
+Info:                               h3_soc.v:136.14-136.24
+Info:      setup  0.44  16.93 Source soc.mem.0.1.ENBWRENU
+Info: 4.68 ns logic, 12.25 ns routing
+
+Info: Critical path report for clock 'clk' (posedge -> posedge):
+Info:       type curr  total name
+Info:   clk-to-q  0.35  0.35 Source $auto$ff.cc:337:slice$33807.Q
+Info:    routing  0.74  1.09 Net ce_q (10,103) -> (10,103)
+Info:                          Sink $abc$56132$blif$56132$0.A1
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:109.7-109.11
+Info:      logic  0.12  1.22 Source $abc$56132$blif$56132$0.O6
+Info:    routing  0.65  1.87 Net retired (10,103) -> (10,103)
+Info:                          Sink $abc$56132$blif$56132$9.A2
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:113.8-113.15
+Info:      logic  0.12  1.99 Source $abc$56132$blif$56132$9.O6
+Info:    routing  1.60  3.59 Net ce (10,103) -> (13,71)
+Info:                          Sink $abc$56132$blif$56132$301.A3
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:56.23-56.25
+Info:      logic  0.12  3.71 Source $abc$56132$blif$56132$301.O6
+Info:    routing  0.80  4.52 Net $techmap56408$abc$56132$blif$56132$300.A[0] (13,71) -> (10,70)
+Info:                          Sink $abc$56132$blif$56132$300.A2
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  4.64 Source $abc$56132$blif$56132$300.O6
+Info:    routing  1.97  6.61 Net $abc$56132$logic_and$h3_nexys_a7.v:136$3198_Y (10,70) -> (14,93)
+Info:                          Sink $auto$ff.cc:337:slice$32549.CE
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:136.11-136.55
+Info:      setup  0.10  6.71 Source $auto$ff.cc:337:slice$32549.CE
+Info: 0.95 ns logic, 5.76 ns routing
+
+Info: Critical path report for cross-domain path 'posedge clk' -> 'posedge core_clk':
+Info:       type curr  total name
+Info:   clk-to-q  0.35  0.35 Source $auto$ff.cc:337:slice$32937.Q
+Info:    routing  0.47  0.82 Net por[9] (13,56) -> (10,56)
+Info:                          Sink $abc$56132$blif$56132$7.A3
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:61.22-61.25
+Info:      logic  0.12  0.94 Source $abc$56132$blif$56132$7.O6
+Info:    routing  0.34  1.28 Net $techmap56142$abc$56132$blif$56132$6.A[0] (10,56) -> (10,56)
+Info:                          Sink $abc$56132$blif$56132$6.A1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  1.40 Source $abc$56132$blif$56132$6.O6
+Info:    routing  0.33  1.73 Net $techmap56143$abc$56132$blif$56132$2.A[1] (10,56) -> (10,58)
+Info:                          Sink $abc$56132$blif$56132$2.A2
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  1.86 Source $abc$56132$blif$56132$2.O6
+Info:    routing  0.97  2.83 Net $techmap56144$abc$56132$blif$56132$1.A[0] (10,58) -> (10,75)
+Info:                          Sink $abc$56132$blif$56132$448.A1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  2.98 Source $abc$56132$blif$56132$448.O5
+Info:    routing  1.46  4.44 Net $techmap56917$abc$56132$blif$56132$849.A[0] (10,75) -> (13,98)
+Info:                          Sink $abc$56132$blif$56132$849.A5
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  4.59 Source $abc$56132$blif$56132$849.O5
+Info:    routing  0.62  5.20 Net $abc$56132$auto$simple.cc:210:make_patterns_logic$28350 (13,98) -> (13,98)
+Info:                          Sink $auto$ff.cc:337:slice$32172.CE
+Info:      setup  0.10  5.30 Source $auto$ff.cc:337:slice$32172.CE
+Info: 1.12 ns logic, 4.18 ns routing
+
+Info: Critical path report for cross-domain path 'posedge core_clk' -> 'posedge clk':
+Info:       type curr  total name
+Info:   clk-to-q  0.35  0.35 Source $auto$ff.cc:337:slice$31092.Q
+Info:    routing  1.08  1.43 Net soc.cpu.core.d_funct3_32b[0] (13,92) -> (14,93)
+Info:                          Sink $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.A1
+Info:                          Defined in:
+Info:                               hazard3_frontend.v:51.27-51.34
+Info:      logic  0.12  1.56 Source $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.O6
+Info:    routing  0.00  1.56 Net $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0 (14,93) -> (14,93)
+Info:                          Sink $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:85.46-85.71
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:78.12-78.14
+Info:      logic  0.22  1.77 Source $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut0.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.OUT
+Info:    routing  0.00  1.77 Net $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f0 (14,93) -> (14,93)
+Info:                          Sink $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:84.12-84.14
+Info:      logic  0.22  1.99 Source $abc$56132$blif$56132$57.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.OUT
+Info:    routing  0.60  2.59 Net $techmap56161$abc$56132$blif$56132$41.A[4] (14,93) -> (17,98)
+Info:                          Sink $abc$56132$blif$56132$133.A3
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  2.74 Source $abc$56132$blif$56132$133.O5
+Info:    routing  0.70  3.44 Net $techmap56242$abc$56132$blif$56132$131.A[5] (17,98) -> (14,87)
+Info:                          Sink $abc$56132$blif$56132$615.A3
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  3.59 Source $abc$56132$blif$56132$615.O5
+Info:    routing  0.32  3.91 Net $techmap56718$abc$56132$blif$56132$614.A[2] (14,87) -> (17,88)
+Info:                          Sink $abc$56132$blif$56132$889.A1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.15  4.07 Source $abc$56132$blif$56132$889.O5
+Info:    routing  0.64  4.70 Net $auto$alumacc.cc:576:replace_alu$28974.A[0] (17,88) -> (13,95)
+Info:                          Sink $abc$56132$blif$56132$1988.A5
+Info:                          Defined in:
+Info:                               hazard3_core.v:759.2-761.13
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/arith_map.v:108.22-108.23
+Info:      logic  0.12  4.83 Source $abc$56132$blif$56132$1988.O6
+Info:    routing  1.36  6.19 Net $auto$alumacc.cc:576:replace_alu$28974.X[0] (13,95) -> (13,77)
+Info:                          Sink $auto$alumacc.cc:576:replace_alu$28974.X[0]$LUT$$auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0].A2
+Info:                          Defined in:
+Info:                               hazard3_core.v:759.2-761.13
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/arith_map.v:112.23-112.24
+Info:      logic  0.12  6.31 Source $auto$alumacc.cc:576:replace_alu$28974.X[0]$LUT$$auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0].O6
+Info:    routing  0.00  6.31 Net $auto$alumacc.cc:576:replace_alu$28974.X[0]$legal$$auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0] (13,77) -> (13,77)
+Info:                          Sink $auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.S0
+Info:      logic  0.40  6.72 Source $auto$alumacc.cc:576:replace_alu$28974.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.O1
+Info:    routing  0.89  7.61 Net soc.cpu.core_haddr_d[1] (13,77) -> (10,96)
+Info:                          Sink $abc$56132$blif$56132$232.A2
+Info:                          Defined in:
+Info:                               hazard3_cpu_1port.v:117.19-117.31
+Info:      logic  0.15  7.76 Source $abc$56132$blif$56132$232.O5
+Info:    routing  0.76  8.52 Net $abc$56132$blif$56132$128.A[3] (10,96) -> (10,90)
+Info:                          Sink $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.S0
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.31  8.84 Source $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.OUT
+Info:    routing  0.00  8.84 Net $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1 (10,90) -> (10,90)
+Info:                          Sink $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:84.16-84.18
+Info:      logic  0.22  9.06 Source $abc$56132$blif$56132$235.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.OUT
+Info:    routing  1.66  10.73 Net $techmap56343$abc$56132$blif$56132$234.A[4] (10,90) -> (14,79)
+Info:                          Sink $abc$56132$blif$56132$252.A5
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  10.85 Source $abc$56132$blif$56132$252.O6
+Info:    routing  0.69  11.54 Net $techmap56359$abc$56132$blif$56132$251.A[0] (14,79) -> (23,68)
+Info:                          Sink $abc$56132$blif$56132$251.A1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  11.67 Source $abc$56132$blif$56132$251.O6
+Info:    routing  0.63  12.30 Net $abc$56132$blif$56132$16.A[1] (23,68) -> (13,70)
+Info:                          Sink $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.A2
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  12.42 Source $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.O6
+Info:    routing  0.00  12.42 Net $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1 (13,70) -> (13,70)
+Info:                          Sink $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:86.46-86.71
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:78.16-78.18
+Info:      logic  0.22  12.65 Source $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux7.OUT
+Info:    routing  0.00  12.65 Net $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.f1 (13,70) -> (13,70)
+Info:                          Sink $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.1
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:84.16-84.18
+Info:      logic  0.22  12.87 Source $abc$56132$blif$56132$16.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.mux8.OUT
+Info:    routing  0.47  13.34 Net $abc$56132$blif$56132$819.A[5] (13,70) -> (10,72)
+Info:                          Sink $abc$56132$blif$56132$15.A4
+Info:                          Defined in:
+Info:                               C:\Users\Sajid\AppData\Local\Programs\oss-cad-suite\bin\../share/yosys/xilinx/lut_map.v:30.21-30.22
+Info:      logic  0.12  13.46 Source $abc$56132$blif$56132$15.O6
+Info:    routing  0.51  13.97 Net $abc$56132$logic_and$h3_nexys_a7.v:137$3201_Y (10,72) -> (13,73)
+Info:                          Sink $auto$ff.cc:337:slice$32736.CE
+Info:                          Defined in:
+Info:                               h3_nexys_a7.v:137.11-137.41
+Info:      setup  0.10  14.07 Source $auto$ff.cc:337:slice$32736.CE
+Info: 3.76 ns logic, 10.32 ns routing
+
+Info: Max frequency for clock '$iopadmap$CLK100MHZ': 1024.59 MHz (PASS at 50.00 MHz)
+Info: Max frequency for clock            'core_clk': 59.07 MHz (PASS at 50.00 MHz)
+Info: Max frequency for clock                 'clk': 149.10 MHz (PASS at 50.00 MHz)
+
+Info: Max delay posedge clk      -> posedge core_clk: 5.30 ns
+Info: Max delay posedge core_clk -> posedge clk     : 14.07 ns
+
+Info: Slack histogram:
+Info:  legend: * represents 8 endpoint(s)
+Info:          + represents [1,8) endpoint(s)
+Info: [  3072,   3884) |+
+Info: [  3884,   4696) |*+
+Info: [  4696,   5508) |***+
+Info: [  5508,   6320) |******+
+Info: [  6320,   7132) |********************+
+Info: [  7132,   7944) |*******************+
+Info: [  7944,   8756) |**********+
+Info: [  8756,   9568) |******+
+Info: [  9568,  10380) |********+
+Info: [ 10380,  11192) |*******+
+Info: [ 11192,  12004) |*+
+Info: [ 12004,  12816) |***+
+Info: [ 12816,  13628) |******+
+Info: [ 13628,  14440) |*************+
+Info: [ 14440,  15252) |**************************+
+Info: [ 15252,  16064) |**************+
+Info: [ 16064,  16876) |*********************************+
+Info: [ 16876,  17688) |*******************************************************+
+Info: [ 17688,  18500) |************************************************************ 
+Info: [ 18500,  19312) |***********************+
+Info: Running post-routing legalisation...
+3 warnings, 0 errors
+
+Info: Program finished normally.

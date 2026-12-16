@@ -1,0 +1,481 @@
+Info: Using uarch 'xilinx' for device 'xc7a100tcsg324-1'
+
+Info: Parsing XDC file...
+Info: Packing constants..
+Info: Inserting IO buffers..
+Info:     IO port 'led[3]' driven by OBUF '$iopadmap$led4.led_3'
+Info:     IO port 'led[2]' driven by OBUF '$iopadmap$led4.led_2'
+Info:     IO port 'led[1]' driven by OBUF '$iopadmap$led4.led_1'
+Info:     IO port 'led[0]' driven by OBUF '$iopadmap$led4.led'
+Info:     IO port 'clk' driven by IBUF '$iopadmap$led4.clk'
+Info:     Constraining 'led[3]' to pad 'X0Y121/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'led[2]' to pad 'X0Y88/IOB_X0Y0.IOB33S.PAD'
+Info:     Constraining 'led[1]' to pad 'X0Y102/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'led[0]' to pad 'X0Y90/IOB_X0Y1.IOB33M.PAD'
+Info:     Constraining 'clk' to pad 'X147Y77/IOB_X0Y1.IOB33M.PAD'
+Info: Generating output buffer for '$iopadmap$led4.led_3'
+Info: Generating output buffer for '$iopadmap$led4.led_2'
+Info: Generating output buffer for '$iopadmap$led4.led_1'
+Info: Generating output buffer for '$iopadmap$led4.led'
+Info: Generating input buffer for '$iopadmap$led4.clk'
+Info:     Created 5 PAD cells from:
+Info:              5x PAD
+Info: Preparing clocking...
+Info: Packing constants..
+Info: Packing IOLOGIC...
+Info: Packing cfg...
+Info: Packing PLLs...
+Info: Packing global buffers...
+Info:     Constrained BUFGCTRL '$auto$clkbufmap.cc:261:execute$1742' to bel 'X78Y103/BUFGCTRL_X0Y0.BUFGCTRL' based on dedicated routing
+Info: Packing Gigabit Transceivers..
+Info: Generating derived timing constraints...
+Info:     Derived frequency constraint of 100.0 MHz for net $auto$clkbufmap.cc:262:execute$1743
+Info:     Derived frequency constraint of 100.0 MHz for net $iopadmap$clk
+Info: Packing MUX[789]s..
+Info: Packing carries..
+Info:    Grouped 28 MUXCYs and 28 XORCYs into 1 chains.
+Info:    Blasted 0 non-chain MUXCYs and 0 non-chain XORCYs to soft logic
+Info: Packing LUTs..
+Info:     Created 56 SLICE_LUTX cells from:
+Info:             56x LUT1
+Info: Packing DRAM..
+Info:    Transformed 0 tied-low DRAM address inputs to be tied-high
+Info: Packing BRAM..
+Info: BRAM cascade scan: 0 BRAM(s), 0 tie(s) seen, 0 dropped
+Info: Packing DSPs..
+Info: Packing flipflops..
+Info:     Created 28 SLICE_FFX cells from:
+Info:             28x FDRE
+Info: Constrained 28 LUTFF pairs.
+Info: Checksum: 0xf0f5ece6
+
+Info: Device utilisation:
+Info: 	          SLICE_LUTX:      56/ 126800     0%
+Info: 	           SLICE_FFX:      28/ 126800     0%
+Info: 	              CARRY4:       7/  15850     0%
+Info: 	          PSEUDO_GND:       1/      1   100%
+Info: 	          PSEUDO_VCC:       1/      1   100%
+Info: 	               HARD0:       0/   2376     0%
+Info: 	             DSP48E1:       0/    240     0%
+Info: 	                 PAD:       5/    630     0%
+Info: 	       IOB33M_OUTBUF:       0/    144     0%
+Info: 	       IOB33S_OUTBUF:       0/    144     0%
+Info: 	        IOB33_OUTBUF:       4/    300     1%
+Info: 	     IOB33M_INBUF_EN:       0/    144     0%
+Info: 	     IOB33S_INBUF_EN:       0/    144     0%
+Info: 	      IOB33_INBUF_EN:       1/    300     0%
+Info: 	IOB33M_TERM_OVERRIDE:       0/    144     0%
+Info: 	IOB33S_TERM_OVERRIDE:       0/    144     0%
+Info: 	 IOB33_TERM_OVERRIDE:       0/    300     0%
+Info: 	       PULL_OR_KEEP1:       0/    588     0%
+Info: 	            IDELAYE2:       0/    300     0%
+Info: 	        OLOGICE3_TFF:       0/    300     0%
+Info: 	      OLOGICE3_OUTFF:       0/    300     0%
+Info: 	       OLOGICE3_MISR:       0/    300     0%
+Info: 	           OSERDESE2:       0/    300     0%
+Info: 	        ILOGICE3_IFF:       0/    300     0%
+Info: 	ILOGICE3_ZHOLD_DELAY:       0/    300     0%
+Info: 	           ISERDESE2:       0/    300     0%
+Info: 	                BUFR:       0/     24     0%
+Info: 	               BUFIO:       0/     24     0%
+Info: 	            BUFGCTRL:       1/     32     3%
+Info: 	            PCIE_2_1:       0/      1     0%
+Info: 	               BSCAN:       0/      4     0%
+Info: 	            DCIRESET:       0/      1     0%
+Info: 	            DNA_PORT:       0/      1     0%
+Info: 	           EFUSE_USR:       0/      1     0%
+Info: 	                BUFG:       0/     32     0%
+Info: 	              BUFHCE:       0/     96     0%
+Info: 	            FIFO18E1:       0/    135     0%
+Info: 	       GTPE2_CHANNEL:       0/      8     0%
+Info: 	        GTPE2_COMMON:       0/      2     0%
+Info: 	         IBUFDS_GTE2:       0/      4     0%
+Info: 	          IDELAYCTRL:       0/      6     0%
+Info: 	            INVERTER:       0/    144     0%
+Info: 	          MMCME2_ADV:       0/      6     0%
+Info: 	        OLOGICE2_TFF:       0/    300     0%
+Info: 	      OLOGICE2_OUTFF:       0/    300     0%
+Info: 	           PLLE2_ADV:       0/      6     0%
+Info: 	            RAMB18E1:       0/    270     0%
+Info: 	            RAMB36E1:       0/    135     0%
+Info: 	           SELMUX2_1:       0/  48750     0%
+Info: 	        RAMBFIFO36E1:       0/    135     0%
+Info: 	           FRAME_ECC:       0/      1     0%
+Info: 	                ICAP:       0/      2     0%
+Info: 	             STARTUP:       0/      1     0%
+Info: 	          USR_ACCESS:       0/      1     0%
+Info: 	              BUFFER:       0/     42     0%
+Info: 	        ILOGICE2_IFF:       0/    300     0%
+Info: 	       OLOGICE2_MISR:       0/    300     0%
+
+Info:     source at X72Y103 reached 816 of 2401 offsets
+Info:     source at X59Y110 reached 658 of 2401 offsets
+Info:     source at X84Y94 reached 799 of 2401 offsets
+Info: Delay matrix: 1675 of 2401 offsets measured from 3 sources in 3.36s (window 24).
+Info: Delay matrix: interpolated 726 structural holes.
+Info: Delay matrix: out-of-window rates 13.1 ps/tile (x), 20.6 ps/tile (y).
+Info: Indexed 1 control sets.
+Info: Placed 5 cells based on constraints.
+Info: Creating initial analytic placement for 1 cells, random placement wirelen = 855.
+Info:     at initial placer iter 0, wirelen = 215
+Info:     at initial placer iter 1, wirelen = 215
+Info:     at initial placer iter 2, wirelen = 215
+Info:     at initial placer iter 3, wirelen = 215
+Info: Running main analytical placer, max placement attempts per cell = 10000.
+Info:     at iteration #1, type CARRY4: wirelen solved = 215, spread = 215, legal = 331; time = 0.01s
+Info:     at iteration #2, type CARRY4: wirelen solved = 215, spread = 215, legal = 295; time = 0.01s
+Info:     at iteration #3, type CARRY4: wirelen solved = 215, spread = 215, legal = 299; time = 0.01s
+Info:     at iteration #4, type CARRY4: wirelen solved = 215, spread = 215, legal = 327; time = 0.01s
+Info:     at iteration #5, type CARRY4: wirelen solved = 215, spread = 215, legal = 295; time = 0.01s
+Info:     at iteration #6, type CARRY4: wirelen solved = 215, spread = 215, legal = 307; time = 0.01s
+Info:     at iteration #7, type CARRY4: wirelen solved = 215, spread = 215, legal = 299; time = 0.01s
+Info: HeAP Placer Time: 0.41s
+Info:   of which solving equations: 0.01s
+Info:   of which spreading cells: 0.03s
+Info:   of which strict legalisation: 0.00s
+
+Info: Running simulated annealing placer for refinement.
+Info:   at iteration #1: temp = 0.000000, timing cost = 2, wirelen = 295
+Info:   at iteration #2: temp = 0.000000, timing cost = 2, wirelen = 295 
+Info: SA placement time 0.00s
+
+Info: Max frequency for clock '$iopadmap$clk': 469.48 MHz (PASS at 100.00 MHz)
+
+Info: Slack histogram:
+Info:  legend: * represents 1 endpoint(s)
+Info:          + represents [1,1) endpoint(s)
+Info: [  7870,   7937) |** 
+Info: [  7937,   8004) |*** 
+Info: [  8004,   8071) |*** 
+Info: [  8071,   8138) |** 
+Info: [  8138,   8205) |** 
+Info: [  8205,   8272) |**** 
+Info: [  8272,   8339) |** 
+Info: [  8339,   8406) |** 
+Info: [  8406,   8473) |** 
+Info: [  8473,   8540) |** 
+Info: [  8540,   8607) |** 
+Info: [  8607,   8674) | 
+Info: [  8674,   8741) | 
+Info: [  8741,   8808) | 
+Info: [  8808,   8875) |* 
+Info: [  8875,   8942) | 
+Info: [  8942,   9009) | 
+Info: [  9009,   9076) | 
+Info: [  9076,   9143) | 
+Info: [  9143,   9210) |* 
+Info: Checksum: 0xe8efccc5
+Info: Running post-placement legalisation...
+Info: Routing global clocks...
+Info:     routing clock '$iopadmap$clk'
+Info: Running router2...
+Info: Setting up routing resources...
+Info: Running main router loop...
+Info:     iter=1 wires=691 overused=4 overuse=4 archfail=NA
+Info:     iter=2 wires=689 overused=0 overuse=0 archfail=0
+Info: 1000 slowest nets by runtime:
+                                                                         $PACKER_GND_NET     56 29.1ms
+                                                                         $PACKER_VCC_NET     63 4.0ms
+                                                                                 cnt[27]      2 1.2ms
+                                                                                 cnt[26]      2 1.1ms
+                                                                                 cnt[25]      2 0.6ms
+                                                                                 cnt[24]      2 0.5ms
+                                                                                 cnt[21]      1 0.5ms
+                                                                                 cnt[13]      1 0.4ms
+                                                                                  cnt[2]      1 0.4ms
+                                                     $auto$clkbufmap.cc:262:execute$1743      1 0.3ms
+                                                                                 cnt[16]      1 0.3ms
+                                                                                  cnt[0]      1 0.3ms
+                                                                                 cnt[20]      1 0.3ms
+                                                                                  cnt[1]      1 0.3ms
+                                                                                  cnt[9]      1 0.3ms
+                                                                                  cnt[6]      1 0.3ms
+                                                                                 cnt[17]      1 0.3ms
+                                                                                 cnt[18]      1 0.3ms
+                                                                                  cnt[5]      1 0.3ms
+                                                                                  cnt[3]      1 0.2ms
+                                                                                 cnt[11]      1 0.2ms
+                                                                                 cnt[23]      1 0.2ms
+                                                                                 cnt[22]      1 0.2ms
+                                                                                 cnt[19]      1 0.2ms
+                                                                           $iopadmap$clk     28 0.2ms
+                                                                                 cnt[10]      1 0.2ms
+                                                                                 cnt[14]      1 0.2ms
+                                                                                  cnt[4]      1 0.2ms
+                                                                                  cnt[7]      1 0.2ms
+                                                                                  cnt[8]      1 0.1ms
+                                                                                 cnt[12]      1 0.1ms
+                                                                                 cnt[15]      1 0.1ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+                                            $auto$alumacc.cc:512:replace_alu$1103.CO[19]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+                                            $auto$alumacc.cc:512:replace_alu$1103.CO[23]      1 0.0ms
+                                            $auto$alumacc.cc:512:replace_alu$1103.CO[15]      1 0.0ms
+                                            $auto$alumacc.cc:512:replace_alu$1103.CO[11]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.CO[7]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.CO[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+                                              $auto$alumacc.cc:512:replace_alu$1103.Y[0]      1 0.0ms
+        cnt[3]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[27]      1 0.0ms
+                                              $auto$alumacc.cc:512:replace_alu$1103.Y[4]      1 0.0ms
+                                              $auto$alumacc.cc:512:replace_alu$1103.Y[1]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+                                                                                  led[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[6].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[6].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[6].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[22]      1 0.0ms
+                                              $auto$alumacc.cc:512:replace_alu$1103.Y[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+        $PACKER_VCC_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[19]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[15]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[10]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[6].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[3]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[0]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[25]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[24]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[21]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[14]      1 0.0ms
+                                              $auto$alumacc.cc:512:replace_alu$1103.Y[7]      1 0.0ms
+                                              $auto$alumacc.cc:512:replace_alu$1103.Y[6]      1 0.0ms
+                                              $auto$alumacc.cc:512:replace_alu$1103.Y[2]      1 0.0ms
+                                              $auto$alumacc.cc:512:replace_alu$1103.Y[9]      1 0.0ms
+                                              $auto$alumacc.cc:512:replace_alu$1103.Y[5]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[2]      1 0.0ms
+        $PACKER_GND_NET$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$DI[1]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[20]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[16]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[12]      1 0.0ms
+                                              $auto$alumacc.cc:512:replace_alu$1103.Y[8]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[17]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[11]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[23]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[18]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[13]      1 0.0ms
+                                             $auto$alumacc.cc:512:replace_alu$1103.Y[26]      1 0.0ms
+        cnt[27]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[6].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        cnt[26]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[6].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        cnt[25]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[6].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        cnt[24]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[6].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        cnt[22]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        cnt[21]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        cnt[20]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        cnt[16]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        cnt[9]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        cnt[2]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+                                              $auto$alumacc.cc:512:replace_alu$1103.X[0]      1 0.0ms
+        cnt[23]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        cnt[19]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        cnt[18]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        cnt[17]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        cnt[15]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        cnt[14]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        cnt[12]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        cnt[11]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        cnt[10]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        cnt[8]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        cnt[7]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[3]      1 0.0ms
+        cnt[6]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[2]      1 0.0ms
+        cnt[5]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+        cnt[4]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[0]      1 0.0ms
+        cnt[1]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+                                                                                  led[3]      1 0.0ms
+                                                                                  led[1]      1 0.0ms
+                                                                                  led[0]      1 0.0ms
+        cnt[13]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1]      1 0.0ms
+                                            $auto$alumacc.cc:512:replace_alu$1103.CO[27]      0 0.0ms
+                                                                                     clk      2 0.0ms
+Info: Router2 time 2.82s
+Info: Running router1 to check that route is legal...
+
+Info: Routing..
+Info: Setting up routing queue.
+Info: Routing 0 arcs.
+Info:            |   (re-)routed arcs  |   delta    | remaining|       time spent     |
+Info:    IterCnt |  w/ripup   wo/ripup |  w/r  wo/r |      arcs| batch(sec) total(sec)|
+Info:          0 |        0          0 |    0     0 |         0|       0.01       0.01|
+Info: Routing complete.
+Info: Router1 time 0.01s
+Info: Checksum: 0xdd65eaa0
+
+Info: Critical path report for clock '$iopadmap$clk' (posedge -> posedge):
+Info:       type curr  total name
+Info:   clk-to-q  0.35  0.35 Source $auto$ff.cc:337:slice$1521.Q
+Info:    routing  0.18  0.53 Net cnt[1] (10,98) -> (10,98)
+Info:                          Sink cnt[1]$LUT$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1].A1
+Info:                          Defined in:
+Info:                               led4.v:4.14-4.17
+Info:      logic  0.12  0.65 Source cnt[1]$LUT$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1].O6
+Info:    routing  0.00  0.65 Net cnt[1]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1] (10,98) -> (10,98)
+Info:                          Sink $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.S1
+Info:      logic  0.51  1.17 Source $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CO3
+Info:    routing  0.06  1.23 Net $auto$alumacc.cc:512:replace_alu$1103.CO[3] (10,98) -> (10,97)
+Info:                          Sink $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CIN
+Info:                          Defined in:
+Info:                               led4.v:5.32-5.43
+Info:                               /nix/store/8xp00x56zj0nxqk3h334176g2d25jmvd-yosys-0.67/bin/../share/yosys/xilinx/arith_map.v:116.23-116.25
+Info:      logic  0.12  1.34 Source $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CO3
+Info:    routing  0.06  1.40 Net $auto$alumacc.cc:512:replace_alu$1103.CO[7] (10,97) -> (10,96)
+Info:                          Sink $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CIN
+Info:                          Defined in:
+Info:                               led4.v:5.32-5.43
+Info:                               /nix/store/8xp00x56zj0nxqk3h334176g2d25jmvd-yosys-0.67/bin/../share/yosys/xilinx/arith_map.v:116.23-116.25
+Info:      logic  0.12  1.52 Source $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CO3
+Info:    routing  0.06  1.58 Net $auto$alumacc.cc:512:replace_alu$1103.CO[11] (10,96) -> (10,95)
+Info:                          Sink $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CIN
+Info:                          Defined in:
+Info:                               led4.v:5.32-5.43
+Info:                               /nix/store/8xp00x56zj0nxqk3h334176g2d25jmvd-yosys-0.67/bin/../share/yosys/xilinx/arith_map.v:116.23-116.25
+Info:      logic  0.12  1.70 Source $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CO3
+Info:    routing  0.06  1.76 Net $auto$alumacc.cc:512:replace_alu$1103.CO[15] (10,95) -> (10,94)
+Info:                          Sink $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CIN
+Info:                          Defined in:
+Info:                               led4.v:5.32-5.43
+Info:                               /nix/store/8xp00x56zj0nxqk3h334176g2d25jmvd-yosys-0.67/bin/../share/yosys/xilinx/arith_map.v:116.23-116.25
+Info:      logic  0.12  1.87 Source $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CO3
+Info:    routing  0.06  1.93 Net $auto$alumacc.cc:512:replace_alu$1103.CO[19] (10,94) -> (10,93)
+Info:                          Sink $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CIN
+Info:                          Defined in:
+Info:                               led4.v:5.32-5.43
+Info:                               /nix/store/8xp00x56zj0nxqk3h334176g2d25jmvd-yosys-0.67/bin/../share/yosys/xilinx/arith_map.v:116.23-116.25
+Info:      logic  0.12  2.05 Source $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CO3
+Info:    routing  0.06  2.11 Net $auto$alumacc.cc:512:replace_alu$1103.CO[23] (10,93) -> (10,92)
+Info:                          Sink $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[6].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CIN
+Info:                          Defined in:
+Info:                               led4.v:5.32-5.43
+Info:                               /nix/store/8xp00x56zj0nxqk3h334176g2d25jmvd-yosys-0.67/bin/../share/yosys/xilinx/arith_map.v:116.23-116.25
+Info:      logic  0.32  2.43 Source $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[6].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.O1
+Info:    routing  0.02  2.45 Net $auto$alumacc.cc:512:replace_alu$1103.Y[25] (10,92) -> (10,92)
+Info:                          Sink $auto$ff.cc:337:slice$1545.D
+Info:                          Defined in:
+Info:                               led4.v:5.32-5.43
+Info:                               /nix/store/8xp00x56zj0nxqk3h334176g2d25jmvd-yosys-0.67/bin/../share/yosys/xilinx/arith_map.v:112.26-112.27
+Info:      setup  0.10  2.55 Source $auto$ff.cc:337:slice$1545.D
+Info: 2.00 ns logic, 0.56 ns routing
+
+Info: Max frequency for clock '$iopadmap$clk': 391.54 MHz (PASS at 100.00 MHz)
+
+Info: Slack histogram:
+Info:  legend: * represents 1 endpoint(s)
+Info:          + represents [1,1) endpoint(s)
+Info: [  7446,   7524) |** 
+Info: [  7524,   7602) |** 
+Info: [  7602,   7680) |** 
+Info: [  7680,   7758) |** 
+Info: [  7758,   7836) |** 
+Info: [  7836,   7914) |** 
+Info: [  7914,   7992) |** 
+Info: [  7992,   8070) |* 
+Info: [  8070,   8148) |* 
+Info: [  8148,   8226) |** 
+Info: [  8226,   8304) |** 
+Info: [  8304,   8382) |** 
+Info: [  8382,   8460) |** 
+Info: [  8460,   8538) | 
+Info: [  8538,   8616) |* 
+Info: [  8616,   8694) |* 
+Info: [  8694,   8772) | 
+Info: [  8772,   8850) |* 
+Info: [  8850,   8928) | 
+Info: [  8928,   9006) |* 
+
+Info: Critical path report for clock '$iopadmap$clk' (posedge -> posedge):
+Info:       type curr  total name
+Info:   clk-to-q  0.35  0.35 Source $auto$ff.cc:337:slice$1521.Q
+Info:    routing  0.18  0.53 Net cnt[1] (10,98) -> (10,98)
+Info:                          Sink cnt[1]$LUT$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1].A1
+Info:                          Defined in:
+Info:                               led4.v:4.14-4.17
+Info:      logic  0.12  0.65 Source cnt[1]$LUT$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1].O6
+Info:    routing  0.00  0.65 Net cnt[1]$legal$$auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$$S[1] (10,98) -> (10,98)
+Info:                          Sink $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.S1
+Info:      logic  0.51  1.17 Source $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[0].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CO3
+Info:    routing  0.06  1.23 Net $auto$alumacc.cc:512:replace_alu$1103.CO[3] (10,98) -> (10,97)
+Info:                          Sink $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CIN
+Info:                          Defined in:
+Info:                               led4.v:5.32-5.43
+Info:                               /nix/store/8xp00x56zj0nxqk3h334176g2d25jmvd-yosys-0.67/bin/../share/yosys/xilinx/arith_map.v:116.23-116.25
+Info:      logic  0.12  1.34 Source $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[1].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CO3
+Info:    routing  0.06  1.40 Net $auto$alumacc.cc:512:replace_alu$1103.CO[7] (10,97) -> (10,96)
+Info:                          Sink $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CIN
+Info:                          Defined in:
+Info:                               led4.v:5.32-5.43
+Info:                               /nix/store/8xp00x56zj0nxqk3h334176g2d25jmvd-yosys-0.67/bin/../share/yosys/xilinx/arith_map.v:116.23-116.25
+Info:      logic  0.12  1.52 Source $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[2].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CO3
+Info:    routing  0.06  1.58 Net $auto$alumacc.cc:512:replace_alu$1103.CO[11] (10,96) -> (10,95)
+Info:                          Sink $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CIN
+Info:                          Defined in:
+Info:                               led4.v:5.32-5.43
+Info:                               /nix/store/8xp00x56zj0nxqk3h334176g2d25jmvd-yosys-0.67/bin/../share/yosys/xilinx/arith_map.v:116.23-116.25
+Info:      logic  0.12  1.70 Source $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[3].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CO3
+Info:    routing  0.06  1.76 Net $auto$alumacc.cc:512:replace_alu$1103.CO[15] (10,95) -> (10,94)
+Info:                          Sink $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CIN
+Info:                          Defined in:
+Info:                               led4.v:5.32-5.43
+Info:                               /nix/store/8xp00x56zj0nxqk3h334176g2d25jmvd-yosys-0.67/bin/../share/yosys/xilinx/arith_map.v:116.23-116.25
+Info:      logic  0.12  1.87 Source $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[4].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CO3
+Info:    routing  0.06  1.93 Net $auto$alumacc.cc:512:replace_alu$1103.CO[19] (10,94) -> (10,93)
+Info:                          Sink $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CIN
+Info:                          Defined in:
+Info:                               led4.v:5.32-5.43
+Info:                               /nix/store/8xp00x56zj0nxqk3h334176g2d25jmvd-yosys-0.67/bin/../share/yosys/xilinx/arith_map.v:116.23-116.25
+Info:      logic  0.12  2.05 Source $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[5].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CO3
+Info:    routing  0.06  2.11 Net $auto$alumacc.cc:512:replace_alu$1103.CO[23] (10,93) -> (10,92)
+Info:                          Sink $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[6].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.CIN
+Info:                          Defined in:
+Info:                               led4.v:5.32-5.43
+Info:                               /nix/store/8xp00x56zj0nxqk3h334176g2d25jmvd-yosys-0.67/bin/../share/yosys/xilinx/arith_map.v:116.23-116.25
+Info:      logic  0.32  2.43 Source $auto$alumacc.cc:512:replace_alu$1103.genblk1.slice[6].genblk1.carry4$split$muxcy0$PACKED_CARRY4$.O1
+Info:    routing  0.02  2.45 Net $auto$alumacc.cc:512:replace_alu$1103.Y[25] (10,92) -> (10,92)
+Info:                          Sink $auto$ff.cc:337:slice$1545.D
+Info:                          Defined in:
+Info:                               led4.v:5.32-5.43
+Info:                               /nix/store/8xp00x56zj0nxqk3h334176g2d25jmvd-yosys-0.67/bin/../share/yosys/xilinx/arith_map.v:112.26-112.27
+Info:      setup  0.10  2.55 Source $auto$ff.cc:337:slice$1545.D
+Info: 2.00 ns logic, 0.56 ns routing
+
+Info: Max frequency for clock '$iopadmap$clk': 391.54 MHz (PASS at 100.00 MHz)
+
+Info: Slack histogram:
+Info:  legend: * represents 1 endpoint(s)
+Info:          + represents [1,1) endpoint(s)
+Info: [  7446,   7524) |** 
+Info: [  7524,   7602) |** 
+Info: [  7602,   7680) |** 
+Info: [  7680,   7758) |** 
+Info: [  7758,   7836) |** 
+Info: [  7836,   7914) |** 
+Info: [  7914,   7992) |** 
+Info: [  7992,   8070) |* 
+Info: [  8070,   8148) |* 
+Info: [  8148,   8226) |** 
+Info: [  8226,   8304) |** 
+Info: [  8304,   8382) |** 
+Info: [  8382,   8460) |** 
+Info: [  8460,   8538) | 
+Info: [  8538,   8616) |* 
+Info: [  8616,   8694) |* 
+Info: [  8694,   8772) | 
+Info: [  8772,   8850) |* 
+Info: [  8850,   8928) | 
+Info: [  8928,   9006) |* 
+Info: Running post-routing legalisation...
+
+Info: Program finished normally.

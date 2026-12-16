@@ -1,0 +1,24 @@
+date: 2026-12-14T03:36:48.1673327+06:00
+PC: home
+build: 9d39e1c (feature/v2-ui)
+project: copy of core/tests/fixtures/led4 (scratchpad)
+board: author switched the FPGA power on after the NoFpgaOnChain runs
+--- run 1 : similera-cli load --detect --backend d2xx --project <led4>
+run folder: C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\runs\20261214-033648
+Ready xc7a100t (idcode 0x3631093, family artix a7 100t, cable digilent)
+usb: 0x0403:0x6010 FTDI D2XX Digilent USB Device A
+usb: 0x0403:0x6010 FTDI D2XX Digilent USB Device B
+exit=0
+--- run 2 : similera-cli load --detect --backend d2xx --project <led4>
+run folder: C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\runs\20261214-033648-2
+Ready xc7a100t (idcode 0x3631093, family artix a7 100t, cable digilent)
+usb: 0x0403:0x6010 FTDI D2XX Digilent USB Device A
+usb: 0x0403:0x6010 FTDI D2XX Digilent USB Device B
+exit=0
+--- run 3 : similera-cli load --detect --backend d2xx --project <led4>
+run folder: C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\led4\runs\20261214-033648-3
+Ready xc7a100t (idcode 0x3631093, family artix a7 100t, cable digilent)
+usb: 0x0403:0x6010 FTDI D2XX Digilent USB Device A
+usb: 0x0403:0x6010 FTDI D2XX Digilent USB Device B
+exit=0
+

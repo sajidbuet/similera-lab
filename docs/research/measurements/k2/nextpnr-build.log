@@ -1,0 +1,265 @@
+evaluation warning: ucrt64 has been replaced by mingw-ucrt-x86_64
+evaluation warning: ucrt64 has been replaced by mingw-ucrt-x86_64
+this derivation will be built:
+  /nix/store/v1d2pghcihdhqhp4jv8kfiy92qxrkwz3-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0.drv
+building '/nix/store/v1d2pghcihdhqhp4jv8kfiy92qxrkwz3-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0.drv'...
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> Running phase: unpackPhase
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> unpacking source archive /nix/store/b3zk8mcfn5bg4jjmgf5m1qp2mpjba75k-c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> source root is c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> Running phase: patchPhase
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> Running phase: updateAutotoolsGnuConfigScriptsPhase
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> Running phase: configurePhase
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> cmake flags: -DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF -DCMAKE_EXPORT_NO_PACKAGE_REGISTRY=ON -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_INSTALL_LOCALEDIR=/nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0/share/locale -DCMAKE_INSTALL_LIBEXECDIR=/nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0/libexec -DCMAKE_INSTALL_LIBDIR=/nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0/lib -DCMAKE_INSTALL_DOCDIR=/nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0/share/doc/nextpnr -DCMAKE_INSTALL_INFODIR=/nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0/share/info -DCMAKE_INSTALL_MANDIR=/nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0/share/man -DCMAKE_INSTALL_INCLUDEDIR=/nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0/include -DCMAKE_INSTALL_SBINDIR=/nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0/sbin -DCMAKE_INSTALL_BINDIR=/nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0/bin -DCMAKE_INSTALL_NAME_DIR=/nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0/lib -DCMAKE_STRIP=/nix/store/b4pdkn2fwl6q51s1vas7wnbgi0l4rbk8-x86_64-w64-mingw32-gcc-wrapper-16.2.0/bin/x86_64-w64-mingw32-strip -DCMAKE_RANLIB=/nix/store/b4pdkn2fwl6q51s1vas7wnbgi0l4rbk8-x86_64-w64-mingw32-gcc-wrapper-16.2.0/bin/x86_64-w64-mingw32-ranlib -DCMAKE_AR=/nix/store/b4pdkn2fwl6q51s1vas7wnbgi0l4rbk8-x86_64-w64-mingw32-gcc-wrapper-16.2.0/bin/x86_64-w64-mingw32-ar -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++ -DCMAKE_INSTALL_PREFIX=/nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0 -DARCH=himbaechel -DHIMBAECHEL_UARCH=xilinx -DBUILD_GUI=OFF -DBUILD_PYTHON=OFF -DBUILD_TESTS=OFF -DHIMBAECHEL_PRJXRAY_DB=/nix/store/x5bnrrk2y15dsk50mbm3kgvad0cci6bx-lpvnfjnwvagyv9ccyv3xlgjmzxn91k67-source -DHIMBAECHEL_XILINX_DEVICES= -DCMAKE_BUILD_TYPE=Release -DUSE_OPENMP=OFF -DUSE_IPO=OFF -DBBA_IMPORT=/nix/store/rknkyi71bx0z789s8rlllsh292d2d4kf-nextpnr-bbasm-native-1.0.0/bba-export.cmake -DEigen3_DIR=/nix/store/ddvs2jp20rjk5577jgsbvxq5710b5g6r-eigen-3.4.1/share/eigen3/cmake -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DCMAKE_HOST_SYSTEM_NAME=Linux -DCMAKE_HOST_SYSTEM_PROCESSOR=x86_64
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- The CXX compiler identification is GNU 16.2.0
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Detecting CXX compiler ABI info
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Detecting CXX compiler ABI info - done
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Check for working CXX compiler: /nix/store/b4pdkn2fwl6q51s1vas7wnbgi0l4rbk8-x86_64-w64-mingw32-gcc-wrapper-16.2.0/bin/x86_64-w64-mingw32-g++ - skipped
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Detecting CXX compile features
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Detecting CXX compile features - done
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Building without IPO
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Performing Test HAS_Wc23-extensions
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Performing Test HAS_Wc23-extensions - Failed
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- C++ compiler supports #embed
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Failed
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Looking for pthread_create in pthreads
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Looking for pthread_create in pthreads - not found
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Looking for pthread_create in pthread
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Looking for pthread_create in pthread - found
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Found Threads: TRUE
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Performing Test HAS_Wno-unused-parameter
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Performing Test HAS_Wno-unused-parameter - Success
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Performing Test HAS_Wno-missing-field-initializers
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Performing Test HAS_Wno-missing-field-initializers - Success
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Performing Test HAS_Wno-array-bounds
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Performing Test HAS_Wno-array-bounds - Success
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Performing Test HAS_Wno-format-truncation
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Performing Test HAS_Wno-format-truncation - Success
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> CMake Warning (policy) at CMakeLists.txt:217 (find_package):
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   Policy CMP0167 is not set: The FindBoost module is removed.  Run "cmake
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   --help-policy CMP0167" for policy details.  Use the cmake_policy command to
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   set the policy and suppress this warning.
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> This warning is for project developers.  Use -Wno-author or -Wno-policy to
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> suppress it.
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> 
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Found Boost: /nix/store/fsr9vdwhksyp082ibz182vvn6fhl2jkj-boost-x86_64-w64-mingw32-1.91.0-dev/lib/cmake/Boost-1.91.0/BoostConfig.cmake (found version "1.91.0") found components: program_options iostreams thread
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Found Python3: /nix/store/b27pfnr0b9d0xqjfasrh6nr0lwpfp4zl-python3-3.14.10/bin/python3.14 (found suitable version "3.14.10", minimum required is "3.5") found components: Interpreter
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Configuring architecture: himbaechel
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Configuring Himbächel microarchitecture: xilinx
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Enabled Himbaechel-Xilinx devices:
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Configuring done (4.3s)
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Generating done (0.1s)
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> CMake Warning (unused-cli):
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   Manually-specified variables were not used by the project:
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> 
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>     BUILD_TESTING
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>     CMAKE_C_COMPILER
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>     CMAKE_EXPORT_NO_PACKAGE_REGISTRY
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>     CMAKE_INSTALL_BINDIR
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>     CMAKE_INSTALL_DOCDIR
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>     CMAKE_INSTALL_INCLUDEDIR
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>     CMAKE_INSTALL_INFODIR
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>     CMAKE_INSTALL_LIBDIR
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>     CMAKE_INSTALL_LIBEXECDIR
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>     CMAKE_INSTALL_LOCALEDIR
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>     CMAKE_INSTALL_MANDIR
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>     CMAKE_INSTALL_SBINDIR
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> 
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> 
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Build files have been written to: /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/build
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> cmake: enabled parallel building
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> cmake: enabled parallel installing
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> Running phase: buildPhase
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> build flags: -j16 SHELL=/nix/store/1cyiaq51190ixf0i9zs3rk4wqrfcxsvl-bash-5.3p20/bin/bash
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [  1%] Built target nextpnr_route
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [  1%] Built target nextpnr_kernel
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [  1%] Built target oourafft
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [  1%] Building CXX object 3rdparty/json11/CMakeFiles/json11.dir/json11.cpp.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [  1%] Built target nextpnr_place
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [  3%] Linking CXX static library libjson11.a
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [  3%] Built target json11
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [  6%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/main.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [  6%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/uarch/xilinx/fasm.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [  8%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/uarch/xilinx/cells.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 10%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/uarch/xilinx/hold_fix.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 11%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/uarch/xilinx/mmcm_tables.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 15%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/arch_pybindings.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 15%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/himbaechel_helpers.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 16%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/uarch/xilinx/delay_matrix.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 18%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/arch.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 20%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/himbaechel_api.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 22%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/uarch/xilinx/pack.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 23%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/uarch/xilinx/pack_clocking.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 25%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/uarch/xilinx/pack_dsp_xc7.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 27%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/uarch/xilinx/pack_dram.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 28%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/uarch/xilinx/pack_io.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 30%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/uarch/xilinx/pack_carry.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 32%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/uarch/xilinx/pins.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/himbaechel/uarch/xilinx/hold_fix.cc: In member function 'void nextpnr_himbaechel::XilinxImpl::fixup_hold()':
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/himbaechel/uarch/xilinx/hold_fix.cc:656:78: warning: unknown conversion type character 'z' in format [-Wformat=]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   656 |         log_info("Hold-fix pass %d: %d detour(s), %d feedthrough buffer(s); %zu hold violation(s) remain.\n", pass,
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                                              ^
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/himbaechel/uarch/xilinx/hold_fix.cc:656:18: warning: too many arguments for format [-Wformat-extra-args]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   656 |         log_info("Hold-fix pass %d: %d detour(s), %d feedthrough buffer(s); %zu hold violation(s) remain.\n", pass,
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/himbaechel/uarch/xilinx/hold_fix.cc:665:77: warning: unknown conversion type character 'z' in format [-Wformat=]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   665 |         log_info("Hold-fix: %d detour(s) + %d feedthrough buffer(s) total; %zu hold violation(s) remain.\n",
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                                             ^
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/himbaechel/uarch/xilinx/hold_fix.cc:665:18: warning: too many arguments for format [-Wformat-extra-args]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   665 |         log_info("Hold-fix: %d detour(s) + %d feedthrough buffer(s) total; %zu hold violation(s) remain.\n",
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 33%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/uarch/xilinx/xdc.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 35%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/uarch/xilinx/xilinx.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 37%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/uarch/xilinx/xilinx_place.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 38%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/archcheck.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 40%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/basectx.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/himbaechel/uarch/xilinx/xilinx.cc: In member function 'void nextpnr_himbaechel::XilinxImpl::apply_prerouted()':
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/himbaechel/uarch/xilinx/xilinx.cc:1121:65: warning: unknown conversion type character 'z' in format [-Wformat=]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>  1121 |             log_info("Pre-routed: net '%s' was routed already (%zu wires); the reference route replaces it\n",
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                                 ^
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/himbaechel/uarch/xilinx/xilinx.cc:1121:22: warning: too many arguments for format [-Wformat-extra-args]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>  1121 |             log_info("Pre-routed: net '%s' was routed already (%zu wires); the reference route replaces it\n",
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/himbaechel/uarch/xilinx/xilinx.cc:1209:31: warning: comparison of integer expressions of different signedness: 'int' and 'size_t' {aka 'long long unsigned int'} [-Wsign-compare]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>  1209 |             for (int i = 0; i < ctx->getNetinfoSinkWireCount(ni, usr); i++) {
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                             ~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/kernel/archcheck.cc: In member function 'void {anonymous}::LruWireCacheMap::cache_info() const':
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/kernel/archcheck.cc:247:32: warning: unknown conversion type character 'z' in format [-Wformat=]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   247 |         log_info("Cache hits: %zu\n", cache_hits);
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                ^
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/kernel/archcheck.cc:247:18: warning: too many arguments for format [-Wformat-extra-args]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   247 |         log_info("Cache hits: %zu\n", cache_hits);
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                  ^~~~~~~~~~~~~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/kernel/archcheck.cc:248:34: warning: unknown conversion type character 'z' in format [-Wformat=]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   248 |         log_info("Cache misses: %zu\n", cache_misses);
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                  ^
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/kernel/archcheck.cc:248:18: warning: too many arguments for format [-Wformat-extra-args]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   248 |         log_info("Cache misses: %zu\n", cache_misses);
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                  ^~~~~~~~~~~~~~~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/kernel/archcheck.cc:249:37: warning: unknown conversion type character 'z' in format [-Wformat=]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   249 |         log_info("Cache evictions: %zu\n", cache_evictions);
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                     ^
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/kernel/archcheck.cc:249:18: warning: too many arguments for format [-Wformat-extra-args]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   249 |         log_info("Cache evictions: %zu\n", cache_evictions);
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                  ^~~~~~~~~~~~~~~~~~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 42%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/command.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/kernel/command.cc:50:9: warning: 'NOMINMAX' redefined
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>    50 | #define NOMINMAX
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |         ^~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> In file included from /nix/store/gx5fyw1qxaa35l0cns48hfw5mv5in7nw-x86_64-w64-mingw32-gcc-16.2.0/include/c++/16.2.0/x86_64-w64-mingw32/bits/c++config.h:733,
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>                  from /nix/store/gx5fyw1qxaa35l0cns48hfw5mv5in7nw-x86_64-w64-mingw32-gcc-16.2.0/include/c++/16.2.0/cstddef:51,
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>                  from /nix/store/fsr9vdwhksyp082ibz182vvn6fhl2jkj-boost-x86_64-w64-mingw32-1.91.0-dev/include/boost/config/compiler/gcc.hpp:165,
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>                  from /nix/store/fsr9vdwhksyp082ibz182vvn6fhl2jkj-boost-x86_64-w64-mingw32-1.91.0-dev/include/boost/config.hpp:39,
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>                  from /nix/store/fsr9vdwhksyp082ibz182vvn6fhl2jkj-boost-x86_64-w64-mingw32-1.91.0-dev/include/boost/algorithm/string/std_containers_traits.hpp:18,
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>                  from /nix/store/fsr9vdwhksyp082ibz182vvn6fhl2jkj-boost-x86_64-w64-mingw32-1.91.0-dev/include/boost/algorithm/string.hpp:18,
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>                  from /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/kernel/command.cc:29:
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /nix/store/gx5fyw1qxaa35l0cns48hfw5mv5in7nw-x86_64-w64-mingw32-gcc-16.2.0/include/c++/16.2.0/x86_64-w64-mingw32/bits/os_defines.h:45:9: note: this is the location of the previous definition
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>    45 | #define NOMINMAX 1
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |         ^~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 44%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/context.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 45%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/design_utils.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 47%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/embed.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 49%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/handle_error.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/kernel/embed.cc:3:9: warning: 'NOMINMAX' redefined
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>     3 | #define NOMINMAX
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |         ^~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> In file included from /nix/store/gx5fyw1qxaa35l0cns48hfw5mv5in7nw-x86_64-w64-mingw32-gcc-16.2.0/include/c++/16.2.0/x86_64-w64-mingw32/bits/c++config.h:733,
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>                  from /nix/store/gx5fyw1qxaa35l0cns48hfw5mv5in7nw-x86_64-w64-mingw32-gcc-16.2.0/include/c++/16.2.0/bits/requires_hosted.h:31,
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>                  from /nix/store/gx5fyw1qxaa35l0cns48hfw5mv5in7nw-x86_64-w64-mingw32-gcc-16.2.0/include/c++/16.2.0/map:62,
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>                  from /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/kernel/embed.cc:1:
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /nix/store/gx5fyw1qxaa35l0cns48hfw5mv5in7nw-x86_64-w64-mingw32-gcc-16.2.0/include/c++/16.2.0/x86_64-w64-mingw32/bits/os_defines.h:45:9: note: this is the location of the previous definition
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>    45 | #define NOMINMAX 1
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |         ^~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 50%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/idstring.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 52%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/idstringlist.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 54%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/log.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 55%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/nextpnr_assertions.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 57%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/nextpnr.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 59%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/nextpnr_namespaces.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 61%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/nextpnr_types.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 62%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/property.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 64%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/pybindings.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 66%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/report.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 67%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/sdc.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 69%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/sdf.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 71%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/str_ring_buffer.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 72%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/svg.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 74%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/timing.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 76%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/kernel/timing_log.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 77%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/frontend/json_frontend.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 79%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/json/jsonwrite.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 81%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/place/detail_place_core.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 83%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/place/parallel_refine.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 84%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/place/place_common.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 86%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/place/placer1.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/kernel/timing_log.cc: In function 'void nextpnr_himbaechel::log_crit_paths(const Context*, TimingResult&)':
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/kernel/timing_log.cc:179:20: warning: unknown conversion type character 'z' in format [-Wformat=]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   179 |         log_info("%zu Hold/min time violations (showing 10 worst paths):\n", num_min_violations);
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                    ^
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/kernel/timing_log.cc:179:18: warning: too many arguments for format [-Wformat-extra-args]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   179 |         log_info("%zu Hold/min time violations (showing 10 worst paths):\n", num_min_violations);
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 88%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/place/placer_heap.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 89%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/place/placer_static.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 91%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/place/timing_opt.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 93%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/route/router1.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 94%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/common/route/router2.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 96%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/3rdparty/oourafft/fftsg.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [ 98%] Building CXX object himbaechel/CMakeFiles/nextpnr-himbaechel.dir/__/3rdparty/oourafft/fftsg2d.cc.obj
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/route/router2.cc: In member function 'nextpnr_himbaechel::{anonymous}::Router2::ArcRouteResult nextpnr_himbaechel::{anonymous}::Router2::route_arc(ThreadContext&, nextpnr_himbaechel::NetInfo*, nextpnr_himbaechel::store_index<nextpnr_himbaechel::PortRef>, size_t, bool, bool)':
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/route/router2.cc:959:83: warning: unknown conversion type character 'z' in format [-Wformat=]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   959 |                     log_warning("route_arc: net %s, %s -> %s: %d iterations (fwd %zu, bwd %zu, bb %d)\n", ctx->nameOf(net),
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                                                   ^
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/route/router2.cc:959:92: warning: unknown conversion type character 'z' in format [-Wformat=]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   959 |                     log_warning("route_arc: net %s, %s -> %s: %d iterations (fwd %zu, bwd %zu, bb %d)\n", ctx->nameOf(net),
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                                                            ^
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/route/router2.cc:959:100: warning: format '%d' expects argument of type 'int', but argument 6 has type 'std::priority_queue<nextpnr_himbaechel::{anonymous}::Router2::QueuedWire, std::vector<nextpnr_himbaechel::{anonymous}::Router2::QueuedWire>, nextpnr_himbaechel::{anonymous}::Router2::QueuedWire::Greater>::size_type' {aka 'long long unsigned int'} [-Wformat=]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   959 |                     log_warning("route_arc: net %s, %s -> %s: %d iterations (fwd %zu, bwd %zu, bb %d)\n", ctx->nameOf(net),
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                                                                   ~^
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                                                                    |
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                                                                    int
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                                                                   %lld
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   960 |                                 ctx->nameOfWire(src_wire), ctx->nameOfWire(dst_wire), iter, t.fwd_queue.size(),
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                                                             ~~~~~~~~~~~~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                                                                             |
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                                                                             std::priority_queue<nextpnr_himbaechel::{anonymous}::Router2::QueuedWire, std::vector<nextpnr_himbaechel::{anonymous}::Router2::QueuedWire>, nextpnr_himbaechel::{anonymous}::Router2::QueuedWire::Greater>::size_type {aka long long unsigned int}
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/route/router2.cc:959:33: warning: too many arguments for format [-Wformat-extra-args]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>   959 |                     log_warning("route_arc: net %s, %s -> %s: %d iterations (fwd %zu, bwd %zu, bb %d)\n", ctx->nameOf(net),
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/route/router2.cc: In member function 'bool nextpnr_himbaechel::{anonymous}::Router2::bind_and_check_all()':
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/route/router2.cc:1529:33: warning: unknown conversion type character 'z' in format [-Wformat=]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>  1529 |                 log("Ripped up %zu wires on net %s\n", net_wires.size(), ctx->nameOf(net));
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                 ^
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/route/router2.cc:1529:50: warning: format '%s' expects argument of type 'char*', but argument 2 has type 'std::vector<nextpnr_himbaechel::WireId>::size_type' {aka 'long long unsigned int'} [-Wformat=]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>  1529 |                 log("Ripped up %zu wires on net %s\n", net_wires.size(), ctx->nameOf(net));
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                 ~^     ~~~~~~~~~~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                  |                   |
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                  char*               std::vector<nextpnr_himbaechel::WireId>::size_type {aka long long unsigned int}
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                                                 %lld
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> /build/c3bbyy18q8ssy3xa6rljnrk3igkp5zv8-source/common/route/router2.cc:1529:21: warning: too many arguments for format [-Wformat-extra-args]
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>  1529 |                 log("Ripped up %zu wires on net %s\n", net_wires.size(), ctx->nameOf(net));
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32>       |                     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [100%] Linking CXX executable ../nextpnr-himbaechel.exe
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [100%] Built target nextpnr-himbaechel
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> buildPhase completed in 3 minutes 37 seconds
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> Running phase: installPhase
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> install flags: -j16 SHELL=/nix/store/1cyiaq51190ixf0i9zs3rk4wqrfcxsvl-bash-5.3p20/bin/bash install
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [  0%] Built target oourafft
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [  0%] Built target nextpnr_kernel
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [  0%] Built target nextpnr_place
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [  0%] Built target nextpnr_route
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [  3%] Built target json11
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> [100%] Built target nextpnr-himbaechel
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> Install the project...
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Install configuration: "Release"
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> -- Installing: /nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0/bin/nextpnr-himbaechel.exe
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> Running phase: fixupPhase
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> DLLPATH='/nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0/bin:/nix/store/h3phyz065fy60a9yxalkacim72hfd310-x86_64-w64-mingw32-gcc-16.2.0-lib/x86_64-w64-mingw32/lib:/nix/store/swvigh1zyzn8fswhg61cy6axn98bvjkh-mcfgthread-x86_64-w64-mingw32-2.5.1-dev/lib:/nix/store/ry5lwlvwlc4yvwp1gqzf3zhgvqi6rqxa-mcfgthread-x86_64-w64-mingw32-2.5.1/lib:/nix/store/ry5lwlvwlc4yvwp1gqzf3zhgvqi6rqxa-mcfgthread-x86_64-w64-mingw32-2.5.1/bin:/nix/store/fsr9vdwhksyp082ibz182vvn6fhl2jkj-boost-x86_64-w64-mingw32-1.91.0-dev/lib:/nix/store/7f4p6zfa8savxiwfrj4wlgidsvk18wd1-boost-x86_64-w64-mingw32-1.91.0/lib:/nix/store/773dwpgwp2xkhrcipky99v8lk17xr52m-mingw_w64-pthreads-x86_64-w64-mingw32-14.0.0/lib:/nix/store/773dwpgwp2xkhrcipky99v8lk17xr52m-mingw_w64-pthreads-x86_64-w64-mingw32-14.0.0/bin:/nix/store/vgg10x8yygzgnlyvam233aynmfwq5pbd-bzip2-x86_64-w64-mingw32-1.0.8-dev/lib:/nix/store/9fzi3l18yx2cfqpncgx31fj4ankqv9vv-bzip2-x86_64-w64-mingw32-1.0.8-bin/bin:/nix/store/lc5bh7nqkvlv6jmdqkg98mylbsh3iny7-bzip2-x86_64-w64-mingw32-1.0.8/lib:/nix/store/lc5bh7nqkvlv6jmdqkg98mylbsh3iny7-bzip2-x86_64-w64-mingw32-1.0.8/bin:/nix/store/b14j2lqa9g1kbi3jm80yckhqd6czgpvb-xz-x86_64-w64-mingw32-5.8.4-dev/lib:/nix/store/a8nn0i3ja4sy2rscrgdjdkkp04svw6db-xz-x86_64-w64-mingw32-5.8.4-bin/bin:/nix/store/nl9pxb5imd37lm8ys6445wddyfhfgc63-xz-x86_64-w64-mingw32-5.8.4/lib:/nix/store/nl9pxb5imd37lm8ys6445wddyfhfgc63-xz-x86_64-w64-mingw32-5.8.4/bin:/nix/store/f45li1lfwlyl3xzjrgkk0v78jzlflhp2-zlib-x86_64-w64-mingw32-1.4/lib:/nix/store/f45li1lfwlyl3xzjrgkk0v78jzlflhp2-zlib-x86_64-w64-mingw32-1.4/bin:/nix/store/s0gxpn8z8kz5xxlryd2wwkqyjnw0g8yv-zstd-x86_64-w64-mingw32-1.5.7-dev/lib:/nix/store/7a0caxd1yw28nhdby8k8f62gp2rp6lrv-zstd-x86_64-w64-mingw32-1.5.7-bin/bin:/nix/store/r2l46900206a2jj0px0v3z9kbzhs4i9i-zstd-x86_64-w64-mingw32-1.5.7/lib'
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> linking /nix/store/ry5lwlvwlc4yvwp1gqzf3zhgvqi6rqxa-mcfgthread-x86_64-w64-mingw32-2.5.1/bin/libmcfgthread-2.dll
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> linking /nix/store/h3phyz065fy60a9yxalkacim72hfd310-x86_64-w64-mingw32-gcc-16.2.0-lib/x86_64-w64-mingw32/lib/libgcc_s_seh-1.dll
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> linking /nix/store/h3phyz065fy60a9yxalkacim72hfd310-x86_64-w64-mingw32-gcc-16.2.0-lib/x86_64-w64-mingw32/lib/libstdc++-6.dll
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> Created 3 DLL link(s) in /nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0/bin
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> shrinking RPATHs of ELF executables and libraries in /nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> checking for references to /build/ in /nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0...
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> patching script interpreter paths in /nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0
+nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32> stripping (with command x86_64-w64-mingw32-strip and flags -S -p) in /nix/store/8k4a3wihchjp8k761z3yh8g3p6xgqjkz-nextpnr-himbaechel-xilinx-win-x86_64-w64-mingw32-1.0.0/bin

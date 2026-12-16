@@ -1,0 +1,8 @@
+format=1
+name=logo-breaker
+top=logo_breaker
+part=xc7a100tcsg324-1
+constraints=logo_breaker.xdc
+sim_top=tb_logo_breaker
+sim_timeout_s=600
+board_pgo=1

@@ -1,0 +1,5 @@
+format=1
+name=pmod-demo
+top=pmod_demo
+part=xc7a100tcsg324-1
+constraints=pmod_demo.xdc

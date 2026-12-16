@@ -1,0 +1,5 @@
+=== read_slang -Weverything (no lint-only)
+latch.sv:10: Warning: implicit conversion expands from 4 to 8 bits [-Wwidth-expand]
+latch.sv:14: Warning: 'case' missing 'default' label [-Wcase-default]
+Build succeeded: 0 errors, 2 warnings
+Warnings: 2 unique messages, 2 total

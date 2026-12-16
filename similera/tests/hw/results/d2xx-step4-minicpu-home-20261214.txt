@@ -1,0 +1,11 @@
+date: 2026-12-14T03:38:29.0252391+06:00
+PC: home
+build: 9d39e1c
+--- step 4 MINI-CPU: load --bit mini_board_top.bit (3825892 bytes)
+guard: board is xc7a100t, matches the project
+loaded C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\mini-cpu\build\mini_board_top.bit to SRAM (loader rc 0, done flag 1)
+command: openFPGALoader.exe -c digilent C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\mini-cpu\build\mini_board_top.bit
+run folder: C:\Users\Sajid\AppData\Local\Temp\claude\s\395676868336\scratchpad\mini-cpu\runs\20261214-033829
+exit=0 wall=5.4 s
+COM ports now: 
+

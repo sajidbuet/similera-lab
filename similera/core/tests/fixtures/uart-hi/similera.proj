@@ -1,0 +1,5 @@
+format=1
+name=uart-hi
+top=uart_hi
+part=xc7a100tcsg324-1
+constraints=uart_hi.xdc

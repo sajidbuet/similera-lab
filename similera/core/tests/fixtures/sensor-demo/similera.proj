@@ -1,0 +1,5 @@
+format=1
+name=sensor-demo
+top=sensor_demo
+part=xc7a100tcsg324-1
+constraints=sensor_demo.xdc

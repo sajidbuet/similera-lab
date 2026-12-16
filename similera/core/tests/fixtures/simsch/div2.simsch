@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "kind": "similera-schematic",
+  "module": "div2",
+  "grid": 10,
+  "parts": [
+    {"id": "U1", "prim": "dff", "init": 0, "x": 10, "y": 4, "rot": 0, "flip": false},
+    {"id": "U2", "prim": "not", "x": 24, "y": 2, "rot": 2, "flip": false}
+  ],
+  "ports": [
+    {"id": "P1", "name": "clk", "dir": "input", "width": 1, "x": 0, "y": 10, "rot": 0},
+    {"id": "P2", "name": "q", "dir": "output", "width": 1, "x": 28, "y": 5, "rot": 0}
+  ],
+  "wires": [
+    {"pts": [[16, 5], [28, 5]]},
+    {"pts": [[26, 5], [26, 1], [24, 1]]},
+    {"pts": [[20, 1], [8, 1], [8, 5], [10, 5]]},
+    {"pts": [[3, 10], [6, 10], [6, 9], [10, 9]]}
+  ],
+  "labels": [],
+  "notes": []
+}
