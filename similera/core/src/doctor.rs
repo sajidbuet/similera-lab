@@ -105,11 +105,14 @@ pub fn probe(exe: &Path, args: &[&str]) -> (bool, String) {
     let t2 = text.clone();
     let make = move |_e: bool| -> exec::LineSink { let t = t2.clone(); Box::new(move |l: &str, _| { let mut g = t.lock().unwrap(); g.push_str(l); g.push('\n'); }) };
     let cwd = exe.parent().unwrap_or(Path::new("."));
-    let x = exec::Exec { tool: "doctor", exe, args: &a, cwd, stdin: None, stdout_file: None, timeout: Some(Duration::from_secs(5)), cancel: None, low_priority: false, env: &[] };
+    let name = exe.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "the tool".into());
+    let x = exec::Exec { tool: &name, exe, args: &a, cwd, stdin: None, stdout_file: None, timeout: Some(Duration::from_secs(5)), cancel: None, low_priority: false, env: &[] };
     let mut none = None;
     let r = exec::run(&mut none, &x, &make);
     if r.timed_out { return (false, "no answer in 5 s".into()); }
     if !r.started { return (false, r.error.unwrap_or_else(|| "could not be started".into())); }
+    // B2-09: started, but Windows could not load it or ended it (a missing DLL: 0xC0000135): not a working tool
+    if let Some(e) = r.error { return (false, e); }
     let t = text.lock().unwrap().clone();
     (true, t.lines().map(|l| l.trim()).find(|l| !l.is_empty()).map(|l| l.chars().take(90).collect()).unwrap_or_default())
 }

@@ -19,8 +19,9 @@ use std::time::Duration;
 
 /// Default time limit of one simulation run (project key `sim_timeout_s`, 0 = no limit; `similera-cli simulate --sim-timeout <s>`).
 pub const DEFAULT_SIM_TIMEOUT_S: u64 = 60;
-/// Default cap of the simulation dump file (project key `sim_vcd_cap_mb`); the same 200 MiB as the netlist simulation (DEC-28).
-pub const DEFAULT_SIM_VCD_CAP: u64 = crate::simnet::DEFAULT_VCD_CAP;
+/// Default cap of the simulation dump file (project key `sim_vcd_cap_mb`): 1 GiB since beta.2 (author 2026-12-19; S3 of the book HDL dual run:
+/// a legitimate long testbench writes 647 MB). The netlist and board simulations keep their 200 MiB (DEC-28).
+pub const DEFAULT_SIM_VCD_CAP: u64 = 1024 * 1024 * 1024;
 
 /// The limits of a simulation run: wall-clock time (None = no limit) and dump-file size in bytes.
 #[derive(Clone, Copy, Debug, PartialEq)]

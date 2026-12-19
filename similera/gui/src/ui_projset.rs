@@ -37,6 +37,7 @@ pub fn default_of(proj: &Project, l: &Limit, app_timeout_s: u64) -> (u64, String
         BOARD_VCD => match value_of(proj, &LIMITS[0]) { Some(n) => (n, format!("the netlist limit ({n} MiB)")), None => (vcd, format!("{vcd} MiB")) },
         SIM_TIMEOUT => (app_timeout_s, if app_timeout_s == 0 { "the application's: no limit".into() } else { format!("the application's ({app_timeout_s} s)") }),
         RUNS_KEEP => (20, "20 runs".into()),
+        SIM_VCD => { let s = similera_core::simcheck::DEFAULT_SIM_VCD_CAP / MIB; (s, format!("{s} MiB")) }
         _ => (vcd, format!("{vcd} MiB")),
     }
 }
@@ -83,6 +84,18 @@ pub fn timing_toggle(ui: &mut Ui, p: &Palette, proj: &mut Project) -> bool {
     ui.add(egui::Label::new(RichText::new("Clocks without create_clock (a button or a counter used as a clock) only give a warning and never stop the build.").size(12.0).color(p.dim)).wrap());
     if !r.changed() { return false; }
     proj.set(key, if on { "1" } else { "" });
+    proj.save_proj_file().is_ok()
+}
+
+/// B2-06 (author 2026-12-19): Run Simulation compiles with `-Wall` when on (`sim_wall=1` in similera.proj); off by default. Saves
+/// similera.proj on a change; true then.
+pub fn wall_toggle(ui: &mut Ui, p: &Palette, proj: &mut Project) -> bool {
+    let mut on = similera_core::flow::sim_wall(proj);
+    let r = ui.checkbox(&mut on, "Show all compile warnings (-Wall)")
+        .on_hover_text("Saved in the project (sim_wall=1 in similera.proj). On: Run Simulation compiles with Icarus's -Wall, so warnings such as an implicit wire, a port of the wrong width or a missing timescale appear in Messages. Off (the default): only the warnings Icarus prints without -Wall.");
+    ui.add(egui::Label::new(RichText::new("A clean compile prints no warning; turn this on to check that.").size(12.0).color(p.dim)).wrap());
+    if !r.changed() { return false; }
+    proj.set("sim_wall", if on { "1" } else { "" });
     proj.save_proj_file().is_ok()
 }
 
@@ -177,6 +190,7 @@ mod tests {
         let (w, mut p) = work("limits");
         for l in &LIMITS { assert_eq!(value_of(&p, l), None, "led4 has no {}", l.key); }
         assert_eq!(default_of(&p, &LIMITS[1], 60).0, 200, "the board limit falls back to 200 MiB");
+        assert_eq!(default_of(&p, &LIMITS[2], 60).0, 1024, "Run Simulation's limit is 1 GiB by default (beta.2)");
         set_limit(&mut p, NETLIST_VCD, Some(64));
         assert_eq!(default_of(&p, &LIMITS[1], 60), (64, "the netlist limit (64 MiB)".to_string()), "then to the netlist limit");
         set_limit(&mut p, BOARD_VCD, Some(32));

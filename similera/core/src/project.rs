@@ -99,6 +99,42 @@ pub fn module_names(text: &str) -> Vec<String> {
     v
 }
 
+/// The packages a text declares (`package name;`) and the packages it imports (`import name::...`), outside comments.
+fn packages_of(text: &str) -> (Vec<String>, Vec<String>) {
+    let clean = crate::simnet::strip_comments(text);
+    let toks: Vec<&str> = clean.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$' || c == ':')).filter(|t| !t.is_empty()).collect();
+    let (mut decl, mut imp) = (vec![], vec![]);
+    for w in toks.windows(2) {
+        if w[0] == "package" && !w[1].contains(':') { decl.push(w[1].to_string()); }
+        if w[0] == "import" { if let Some((p, _)) = w[1].split_once("::") { if !p.is_empty() { imp.push(p.to_string()); } } }
+    }
+    for t in &toks { if let Some((p, _)) = t.split_once("::") { if !p.is_empty() && !p.starts_with('$') { imp.push(p.to_string()); } } }
+    (decl, imp)
+}
+
+/// S4 (book dual run 2026-12-18): the order in which simulation files are compiled. Files that declare a SystemVerilog `package` go first,
+/// a package file after the package files it imports from; every other file keeps its place. Unreadable files and import cycles keep their
+/// given order.
+pub fn compile_order(files: Vec<String>) -> Vec<String> {
+    let info: Vec<(Vec<String>, Vec<String>)> = files.iter().map(|f| std::fs::read_to_string(f).map(|t| packages_of(&t)).unwrap_or_default()).collect();
+    let pkg_files: Vec<usize> = (0..files.len()).filter(|&i| !info[i].0.is_empty()).collect();
+    if pkg_files.is_empty() { return files; }
+    let mut done: Vec<usize> = vec![];
+    let mut left = pkg_files.clone();
+    while !left.is_empty() {
+        // the first package file whose imports are all declared by files already placed (or by no package file at all)
+        let ready = left.iter().position(|&i| info[i].1.iter().all(|p| {
+            let by: Vec<usize> = pkg_files.iter().copied().filter(|&j| j != i && info[j].0.contains(p)).collect();
+            by.is_empty() || by.iter().all(|j| done.contains(j))
+        }));
+        let k = ready.unwrap_or(0); // a cycle: keep the given order
+        done.push(left.remove(k));
+    }
+    let mut out: Vec<String> = done.iter().map(|&i| files[i].clone()).collect();
+    out.extend((0..files.len()).filter(|i| !pkg_files.contains(i)).map(|i| files[i].clone()));
+    out
+}
+
 fn word_count(text: &str, w: &str) -> usize {
     let mut n = 0;
     for line in text.lines() {
@@ -605,5 +641,44 @@ mod tests {
         let p = Project::load(&d).unwrap();
         assert!(p.docs.is_empty() && p.top.is_empty() && p.top_ports().is_empty());
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+#[cfg(test)]
+mod tests_compile_order {
+    use super::*;
+    fn dir(tag: &str) -> std::path::PathBuf { let d = std::env::temp_dir().join(format!("similera-order-{tag}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
+    fn put(d: &std::path::Path, n: &str, t: &str) -> String { let p = d.join(n); std::fs::write(&p, t).unwrap(); p.to_string_lossy().to_string() }
+    fn names(v: &[String]) -> Vec<String> { v.iter().map(|p| std::path::Path::new(p).file_name().unwrap().to_string_lossy().to_string()).collect() }
+
+    #[test]
+    fn package_after_its_testbench_moves_first() {
+        // the book's appd_decode case: tb_ file imports a package declared in a file that sorts after it
+        let d = dir("a");
+        let tb = put(&d, "tb_sap1_appd.sv", "module tb_sap1_appd; import sap1_appd_pkg::*; initial $finish; endmodule\n");
+        let dut = put(&d, "sap1_appd.sv", "module sap1_appd; endmodule\n");
+        let pkg = put(&d, "sap1_appd_expected.sv", "// package helper\npackage sap1_appd_pkg;\n  localparam int N = 4;\nendpackage\n");
+        assert_eq!(names(&compile_order(vec![tb, dut, pkg])), vec!["sap1_appd_expected.sv", "tb_sap1_appd.sv", "sap1_appd.sv"]);
+    }
+
+    #[test]
+    fn packages_in_import_order_and_no_package_keeps_order() {
+        let d = dir("b");
+        let b = put(&d, "b_pkg.sv", "package b_pkg; import a_pkg::*; endpackage\n");
+        let a = put(&d, "a_pkg.sv", "package a_pkg; endpackage\n");
+        let m = put(&d, "m.sv", "module m; endmodule\n");
+        assert_eq!(names(&compile_order(vec![m.clone(), b, a])), vec!["a_pkg.sv", "b_pkg.sv", "m.sv"]);
+        let n = put(&d, "n.sv", "module n; // package not_really;\nendmodule\n");
+        assert_eq!(names(&compile_order(vec![n.clone(), m.clone()])), vec!["n.sv", "m.sv"]);
+    }
+
+    #[test]
+    fn scoped_use_without_import_and_cycles() {
+        let d = dir("c");
+        let user = put(&d, "user_pkg.sv", "package user_pkg; localparam int X = base_pkg::W; endpackage\n");
+        let base = put(&d, "base_pkg.sv", "package base_pkg; localparam int W = 8; endpackage\n");
+        assert_eq!(names(&compile_order(vec![user, base])), vec!["base_pkg.sv", "user_pkg.sv"]);
+        let x = put(&d, "x.sv", "package x; import y::*; endpackage\n");
+        let y = put(&d, "y.sv", "package y; import x::*; endpackage\n");
+        assert_eq!(names(&compile_order(vec![x, y])), vec!["x.sv", "y.sv"]);
     }
 }

@@ -1171,10 +1171,10 @@ fn welcome(ui: &mut Ui, s: &mut Shell) {
                     for ex in similera_core::newproject::EXAMPLES { if sample_card(ui, &p, ex) { s.acts.push(Act::NewFromExample(ex.id.into())); } }
                 });
                 ui.add_space(22.0);
-                ui.label(RichText::new("RECENT PROJECTS").size(11.5).color(p.dim));
-                ui.add_space(4.0);
-                if s.cfg.recent.is_empty() { ui.label(RichText::new("None yet").color(p.dim)); }
+                // B2-07 (author 2026-12-19): the recent projects are folded by default; a click on the header opens the list
                 let rec = s.cfg.recent.clone();
+                if rec.is_empty() { ui.label(RichText::new("RECENT PROJECTS").size(11.5).color(p.dim)); ui.add_space(4.0); ui.label(RichText::new("None yet").color(p.dim)); }
+                else { egui::CollapsingHeader::new(RichText::new(format!("RECENT PROJECTS ({})", rec.len())).size(11.5).color(p.dim)).id_salt("welcome_recent").default_open(false).show(ui, |ui| {
                 for r in rec {
                     let name = Path::new(&r).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or(r.clone());
                     let (rect, resp) = ui.allocate_exact_size(vec2(520.0, 40.0), Sense::click()); let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -1185,6 +1185,7 @@ fn welcome(ui: &mut Ui, s: &mut Shell) {
                     ui.painter().text(pos2(rect.left() + 40.0, rect.top() + 29.0), Align2::LEFT_CENTER, short_path(&r), FontId::proportional(11.5), p.dim);
                     if resp.on_hover_text("Open this project").clicked() { s.acts.push(Act::OpenProject(PathBuf::from(&r))); }
                 }
+                }); }
                 ui.add_space(22.0);
                 ui.label(RichText::new("SHORTCUTS").size(11.5).color(p.dim));
                 ui.add_space(4.0);
@@ -3090,8 +3091,11 @@ impl App {
                 if !self.s.open_path.trim().is_empty() { ui.label(RichText::new(format!("Open will open {}", typed.display())).small().color(p.dim)); }
                 if ui.add_enabled(!self.s.open_path.trim().is_empty(), egui::Button::new("Open")).on_hover_text("Open the folder typed above (Enter in the field does the same)").clicked() { go = Some(typed.clone()); }
                 if !self.s.cfg.recent.is_empty() {
-                    ui.add_space(8.0); ui.label(RichText::new("Recent (click to open)").color(p.dim));
-                    for r in self.s.cfg.recent.clone() { if ui.link(short_path(&r)).on_hover_text(format!("Open {r}")).clicked() { self.s.open_path = r.clone(); go = Some(PathBuf::from(r)); } }
+                    // B2-07 (author 2026-12-19): folded by default
+                    ui.add_space(8.0);
+                    egui::CollapsingHeader::new(RichText::new(format!("Recent projects ({})", self.s.cfg.recent.len())).color(p.dim)).id_salt("open_dlg_recent").default_open(false).show(ui, |ui| {
+                        for r in self.s.cfg.recent.clone() { if ui.link(short_path(&r)).on_hover_text(format!("Open {r}")).clicked() { self.s.open_path = r.clone(); go = Some(PathBuf::from(r)); } }
+                    });
                 }
             });
             if let Some(pth) = go { self.s.win_open = true; self.open_project(&pth); if self.s.win_open { /* failed: keep the window (the reason is in Messages) */ } else { open = false; } }
@@ -3529,6 +3533,9 @@ impl App {
         ui.add_space(8.0);
         ui.label(RichText::new("TIMING").size(11.5).color(p.dim));
         ui_projset::timing_toggle(ui, p, &mut self.s.proj);
+        ui.add_space(8.0);
+        ui.label(RichText::new("SIMULATION").size(11.5).color(p.dim));
+        ui_projset::wall_toggle(ui, p, &mut self.s.proj);
         ui.add_space(8.0);
         // U-10 (author 2026-12-12): the same project key as Board Simulation's Live options checkbox; both show the project's value
         ui.label(RichText::new("BOARD SIMULATION").size(11.5).color(p.dim));
@@ -4652,11 +4659,23 @@ impl eframe::App for App {
 }
 
 fn main() -> eframe::Result {
+    // B2-09 (author 2026-12-19): no Windows error box from SIMILERA or the tools it starts; errors are shown in Messages
+    similera_core::winerr::quiet_system_errors();
+    // B2-09: an internal error (a panic) is written to the settings folder and shown in Messages at the next start (APP-001), since a GUI
+    // program has no console that would show it
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let place = info.location().map(|l| format!(" at {}:{}", l.file(), l.line())).unwrap_or_default();
+        let what = info.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_else(|| "an internal error".into());
+        // only the window's thread ends the program; a worker thread's panic ends just that job
+        if std::thread::current().name() == Some("main") { crash_record(&format!("internal error{place}: {what}")); }
+        prev(info);
+    }));
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_decorations(false).with_title(match test_hook("SIMILERA_TITLE_SUFFIX") { Some(s) => format!("{} {} {}", similera_core::PRODUCT, env!("CARGO_PKG_VERSION"), s), None => format!("{} {}", similera_core::PRODUCT, env!("CARGO_PKG_VERSION")) }).with_position([24.0, 12.0]).with_inner_size([1280.0, 740.0]).with_min_inner_size([640.0, 420.0]).with_icon(app_icon()),
         ..Default::default()
     };
-    eframe::run_native("SIMILERA", opts, Box::new(|cc| {
+    let r = eframe::run_native("SIMILERA", opts, Box::new(|cc| {
         let cfg = Config::load();
         let fonts_applied = theme::install_fonts(&cc.egui_ctx, &fonts::Choice::of(&cfg));
         let note = fonts_applied.note.clone();
@@ -4678,8 +4697,33 @@ fn main() -> eframe::Result {
         let mut app = App { pin_applied: false, hold_mods: None, raw_pending: vec![], was_max: false, timer: None, hwnd: 0, dock: DockState::new(vec![]), s, demo: test_hook("SIMILERA_DEMO").unwrap_or_default(), frames: 0, last_layout: String::new(), last_save: Instant::now(), last_state: String::new(), last_state_at: Instant::now(), state_file: test_hook("SIMILERA_STATE"), inject: test_hook("SIMILERA_INJECT"), docks: docks0, overlay: None, dock_rect: Rect::ZERO, dock_dirty: 0, step_help_frame: 0, first_run_checked: false };
         if first_run { let top = app.s.proj.top_doc().unwrap_or(0); if !app.s.proj.docs.is_empty() { app.s.open_doc(&mut dock, top); } }
         app.dock = dock;
+        // B2-09: what the last run recorded before it closed unexpectedly (APP-001)
+        if let Some(text) = crash_take() { let t = app.s.stamp(); app.s.msgs.push(messages::from_code("APP-001", "similera", text, &t)); app.s.toast(Sev::Warning, "SIMILERA closed unexpectedly last time: see Messages"); }
         Ok(Box::new(app))
-    }))
+    }));
+    // the window could not be opened (no OpenGL 2.0, ...): recorded, shown at the next start that opens a window
+    if let Err(e) = &r { crash_record(&format!("the window could not be opened: {e}")); }
+    r
+}
+
+/// B2-09: the file a crash or a failed start is written to (settings folder); read and renamed at the next start.
+fn crash_file() -> PathBuf { config::dir().join("last-crash.txt") }
+
+/// Appends one record (time, version, text) to `last-crash.txt`; never fails loudly.
+fn crash_record(text: &str) {
+    let _ = std::fs::create_dir_all(config::dir());
+    let line = format!("{} {} {}: {text}\n", similera_core::timeutil::now().iso(), similera_core::PRODUCT, similera_core::VERSION);
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(crash_file()) { use std::io::Write; let _ = f.write_all(line.as_bytes()); }
+}
+
+/// The text of the last crash record, if any; the file is kept as `crash-<time>.txt` so it is shown once.
+fn crash_take() -> Option<String> {
+    let f = crash_file();
+    let text = std::fs::read_to_string(&f).ok().filter(|t| !t.trim().is_empty())?;
+    let keep = config::dir().join(format!("crash-{}.txt", similera_core::timeutil::now().iso().replace([':', '-'], "").replace('T', "-")));
+    if std::fs::rename(&f, &keep).is_err() { let _ = std::fs::remove_file(&f); }
+    let last = text.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or("").to_string();
+    Some(format!("{last} (record kept as {})", keep.display()))
 }
 
 #[cfg(test)]
@@ -5121,6 +5165,38 @@ mod max_pane_tests {
     }
 
     fn frames(ctx: &egui::Context, app: &mut App, w: f32, t0: f64, n: usize) { for k in 0..n { frame(ctx, app, w, t0 + k as f64 * 0.1, vec![]); } }
+
+    /// B2-09: a crash record is read once at the next start (APP-001) and kept as crash-<time>.txt.
+    #[test]
+    fn crash_record_is_shown_once() {
+        let g = crate::config::tests::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let d = std::env::temp_dir().join(format!("similera-crash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::env::set_var("SIMILERA_CONFIG_DIR", &d);
+        assert!(crash_take().is_none());
+        crash_record("internal error at src/x.rs:1: boom");
+        let t = crash_take().expect("a record");
+        assert!(t.contains("internal error at src/x.rs:1: boom") && t.contains("crash-"), "{t}");
+        assert!(crash_take().is_none(), "shown once");
+        assert_eq!(std::fs::read_dir(&d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("crash-")).count(), 1);
+        let m = messages::from_code("APP-001", "similera", t, "00:00:00");
+        assert_eq!((m.id.as_str(), m.key.as_str()), ("APP-001", "crash-last-run"));
+        std::env::remove_var("SIMILERA_CONFIG_DIR");
+        let _ = std::fs::remove_dir_all(&d);
+        drop(g);
+    }
+
+    /// B2-07 (author 2026-12-19): Welcome shows "RECENT PROJECTS (n)" folded; no project row is there until the header is clicked.
+    #[test]
+    fn welcome_recent_projects_are_folded() {
+        let (_g, mut app, _ctx, root, _w) = test_app("recent", W);
+        app.s.cfg.recent = vec![root.join("alpha").display().to_string(), root.join("beta").display().to_string()];
+        let out = crate::a11y::testing::run_surface(vec2(W, H), |ui| { egui::ScrollArea::vertical().show(ui, |ui| welcome(ui, &mut app.s)); });
+        let names: Vec<String> = out.platform_output.accesskit_update.as_ref().map(|u| u.nodes.iter().filter_map(|(_, n)| n.label().map(|s| s.to_string())).collect()).unwrap_or_default();
+        assert!(names.iter().any(|n| n.contains("RECENT PROJECTS (2)")), "{names:?}");
+        assert!(!names.iter().any(|n| n.starts_with("Open project alpha") || n.starts_with("Open project beta")), "{names:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     /// A double-click at `at` (press, release, press, release; one event per frame).
     fn double_click(ctx: &egui::Context, app: &mut App, w: f32, t0: f64, at: egui::Pos2) {

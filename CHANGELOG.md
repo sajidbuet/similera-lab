@@ -4,6 +4,18 @@ Copyright (c) 2026 Sajid Muhaimin Choudhury.
 
 Versions follow the crate version (`similera` and `similera-core`). Dates are the build dates. Nothing here is a claim about a lab PC: the lab-PC trial (gate rows M5, M7, GP-2) has **not** been run for any version.
 
+## 1.0.0-beta.2 (branch feature/beta2-fixes, 2026-12-19): fixes from the dual run of the book's HDL in Icarus 14.0 and SIMILERA (2026-12-18), and no Windows error box (author's decisions 2026-12-19). **The lab-PC trial (DEC-117 gate) has not been run.**
+
+- **Versioning:** every crate is `1.0.0-beta.2`; the lab edition is `1.0.0-beta.2+lab`. Plan and decisions: `docs/release/beta2-plan.md`.
+- **Simulation command (S1):** SIMILERA's helper modules (`similera_dump`, `similera_memdump`) are named with `-s` before the first file; before, a design with a memory and a testbench without `$dumpvars` failed with `-s: No such file or directory` (21 of the book's tests).
+- **Memory tab dump (S2):** memories follow the parameter overrides of their instances (`#(.NREG(8))`, positional, nested); before, the dump named words that do not exist and vvp stopped with `$dumpvars cannot dump a vpiConstant` (6 tests). A memory under an override that cannot be evaluated is left out of the dump.
+- **Waveform cap (S3):** Run Simulation's default dump-file cap is 1 GiB (was 200 MiB; key `sim_vcd_cap_mb`); the netlist and board simulations keep 200 MiB.
+- **Compile order (S4):** files that declare a SystemVerilog `package` are compiled first, ordered by their imports.
+- **`similera-cli --version`** (also `version`, `-V`).
+- **Show all compile warnings (-Wall):** Project Settings > Simulation, project key `sim_wall=1`, off by default; SIMILERA's helper modules carry a `timescale only when the project does, so they add no warning; the CLI prints the compiler's warnings when it is on.
+- **Recent projects** are folded by default on the Welcome page and in Open Project ("Recent projects (n)").
+- **No Windows error box (B2-08..B2-10):** SIMILERA's programs set Windows' error mode at start (inherited by the tools), so a tool that cannot load a DLL or crashes shows no system dialog; the exit code is reported as **FLW-003** in Messages with what to do; Check Environment counts such a tool as a problem; a crash of SIMILERA's window, or a window that cannot be opened, is recorded and shown at the next start (**APP-001**). The developer bundle path is no longer built in. Release programs are built by `similera/tools/build-release.ps1`, which maps the build PC's folders to neutral names and checks that no shipped program names them.
+- **Checked:** `cargo test --workspace --release`: 1205 passed, 0 failed. The book's 186 HDL tests (harness of RUN-2026-12-18): 186 of 186 give the same `TB RESULT` and exit code as Icarus 14.0 (beta.1: 163), `docs/research/measurements/book-hdl/beta2-rerun186-2026-12-19.csv`.
 ## 1.0.0-beta.1 (branch feature/v2-ui, 2026-12-16): first public pre-release of the Lab edition (author's decision 2026-12-16). **The lab-PC trial (DEC-117 gate) has not been run; the 2026-12-16 changes are checked with tests and the command line, not in the window.**
 
 - **Versioning:** every crate is `1.0.0-beta.1`; the lab edition is `1.0.0-beta.1+lab`. It also contains everything of 1.0.0-alpha.1 (2026-12-14, lab installer built, never published), listed below it.

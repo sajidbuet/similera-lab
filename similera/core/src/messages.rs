@@ -258,6 +258,8 @@ const PATS: &[Pat] = &[
     Pat { tool: &["nextpnr"], id: "NPR-002", key: "clock-conflict", sev: Sev::Error, m: |l| l.contains("found multiple clock constraints on net") },
     Pat { tool: &["ofl"], id: "OFL-001", key: "no-board", sev: Sev::Error, m: |l| l.contains("unable to open ftdi device: -3") },
     Pat { tool: &["ofl"], id: "OFL-002", key: "wrong-driver", sev: Sev::Error, m: |l| l.contains("Entity not found") || l.contains("usb_open() failed -4") || l.contains("unable to open ftdi device: -4") },
+    // B2-09: a tool that Windows could not start or ended (winerr::exit_text: "... (Windows code 0xC0000135); ...")
+    Pat { tool: &["flow", "yosys", "iverilog", "vvp", "nextpnr", "fpga-as", "ofl", "verilator", "g++", "yosys-abc"], id: "FLW-003", key: "tool-could-not-start", sev: Sev::Error, m: |l| l.contains("(Windows code 0xC") },
     Pat { tool: &["flow", "yosys", "iverilog", "vvp", "nextpnr", "fpga-as", "ofl"], id: "FLW-001", key: "tool-missing", sev: Sev::Error, m: |l| l.contains(" not found at ") },
 ];
 
@@ -316,6 +318,7 @@ impl Parser {
 /// Rows of the id table for messages the program raises itself (not matched from tool text): the programmer's refusals (spec 43, GB-P1).
 /// Spec 9.4 needs the same rows (HW-001..HW-006), and the text below is the short title shown in the Messages panel.
 pub const CODE_ROWS: &[(&str, &str, Sev, &str)] = &[
+    ("APP-001", "crash-last-run", Sev::Important, "SIMILERA closed unexpectedly the last time it ran; the reason is shown here"),
     ("HW-001", "part-mismatch", Sev::Error, "the board's FPGA is not the project's part: nothing was loaded"),
     ("HW-002", "board-unverifiable", Sev::Important, "the board's part cannot be verified: loading needs confirmation"),
     ("HW-003", "bitstream-missing", Sev::Error, "the bitstream file does not exist or is not a file"),

@@ -88,6 +88,8 @@ pub struct Cfg {
     pub sim_limits: simcheck::Limits,
     /// S29: a clock with a create_clock that fails timing writes the bitstream with a warning instead of stopping (project key `timing_allow_fail`)
     pub timing_allow_fail: bool,
+    /// B2-06 (author 2026-12-19): Run Simulation compiles with `-Wall` (project key `sim_wall=1`; off by default)
+    pub sim_wall: bool,
 }
 
 impl Cfg {
@@ -135,6 +137,7 @@ impl Cfg {
             chipdb: t.chipdb(&dev), prjxray: t.prjxray.clone(), freq, vwf_tb: None, record: true, keep_runs: crate::rundiff::keep_setting(p),
             verbosity: Level::Normal, pack: None, pack_err: None, sim_limits: simcheck::Limits::from_project(p, simcheck::DEFAULT_SIM_TIMEOUT_S),
             timing_allow_fail: crate::timingcons::allow_fail(p),
+            sim_wall: sim_wall(p),
         }
     }
 }
@@ -339,7 +342,27 @@ fn named_texts<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Vec<(String, Str
     paths.filter_map(|p| std::fs::read_to_string(p).ok().map(|t| (p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), t))).collect()
 }
 
+/// The project key `sim_wall`: `1`, `true`, `yes` or `on` turn `-Wall` on for Run Simulation (B2-06).
+pub fn sim_wall(p: &Project) -> bool { p.get("sim_wall").map_or(false, |v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")) }
+
+/// The `timescale line of SIMILERA's helper modules: the common `1ns/1ps` when any project file sets a timescale, else none (with -Wall, Icarus
+/// warns when some modules have a timescale and others do not).
+pub fn helper_timescale(texts: &[String]) -> &'static str {
+    if texts.iter().any(|t| crate::simnet::strip_comments(t).contains("`timescale")) { "`timescale 1ns/1ps\n" } else { "" }
+}
+
 fn send_all(tx: &Sender<Event>, msgs: Vec<Msg>) { for m in msgs { let _ = tx.send(Event::Msg(m)); } }
+
+/// The tail of the simulation compile command after `-o <vvp>`: first `-s <module>` for each of SIMILERA's helper top modules, then the
+/// helper files, then the project's files. S1 (book dual run 2026-12-18): Icarus on Windows reads an option after a file name as a file, so
+/// no option may follow a file. Packages are moved first (S4, `crate::project::compile_order`).
+pub fn sim_files_args(extra_tops: &[&str], extra_files: Vec<String>, files: impl Iterator<Item = String>) -> Vec<String> {
+    let mut a: Vec<String> = vec![];
+    for t in extra_tops { a.push("-s".into()); a.push((*t).to_string()); }
+    a.extend(extra_files);
+    a.extend(crate::project::compile_order(files.collect()));
+    a
+}
 
 /// The file name of a testbench's own `$dumpfile("name")` (the first one, outside comments).
 fn dumpfile_name(text: &str) -> Option<String> {
@@ -458,7 +481,9 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                     let bench_texts: Vec<String> = c.sims.iter().chain(c.designs.iter()).filter_map(|p| std::fs::read_to_string(p).ok()).collect();
                     // a testbench that already dumps its own VCD would clash with ours (two $dumpvars calls), so ours is added only otherwise
                     let tb_dumps = bench_texts.iter().any(|t| crate::simnet::strip_comments(t).contains("$dumpvars"));
-                    let _ = std::fs::write(&dump, format!("`timescale 1ns/1ps\nmodule similera_dump;\n    initial begin $dumpfile(\"{}\"); $dumpvars(0, {top}); end\nendmodule\n", fwd(&c.build.join("sim.vcd"))));
+                    // B2-06: the helper modules carry a `timescale only when the project's files do, so they add no timescale warning of their own
+                    let ts = helper_timescale(&bench_texts);
+                    let _ = std::fs::write(&dump, format!("{ts}module similera_dump;\n    initial begin $dumpfile(\"{}\"); $dumpvars(0, {top}); end\nendmodule\n", fwd(&c.build.join("sim.vcd"))));
                     let _ = std::fs::remove_file(c.build.join("sim.vcd"));
                     // G-03: memory files named in the sources that the simulator (run in the project folder) will not find
                     let srcs: Vec<PathBuf> = c.sims.iter().chain(c.designs.iter()).cloned().collect();
@@ -468,8 +493,13 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                     let own = bench_texts.iter().find_map(|t| dumpfile_name(t)).map(|n| c.dir.join(n));
                     let vcd = if tb_dumps { own.unwrap_or_else(|| c.dir.join("dump.vcd")) } else { c.build.join("sim.vcd") };
                     let mut a: Vec<String> = verbosity::args("iverilog", c.verbosity);
-                    a.extend(["-g2012".to_string(), "-s".into(), top.clone(), "-o".into(), s(&c.build.join("sim.vvp"))]);
-                    if !tb_dumps { a.push("-s".into()); a.push("similera_dump".into()); a.push(s(&dump)); }
+                    a.push("-g2012".into());
+                    if c.sim_wall { a.push("-Wall".into()); }
+                    a.extend(["-s".to_string(), top.clone(), "-o".into(), s(&c.build.join("sim.vvp"))]);
+                    // S1 (book dual run 2026-12-18): SIMILERA's helper top modules and their files are collected here, so every `-s` goes before the
+                    // first file name (Icarus on Windows reads an option after a file as a file name)
+                    let mut extra_tops: Vec<&str> = vec![]; let mut extra_files: Vec<String> = vec![];
+                    if !tb_dumps { extra_tops.push("similera_dump"); extra_files.push(s(&dump)); }
                     // N-09: the words of the design's memories in the same VCD (Memory tab), by a second top-level module; not when the testbench opens its
                     // dump after a delay (the extra $dumpvars would open a file of its own first)
                     {
@@ -484,15 +514,16 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                             } else {
                                 let (text, n, left) = crate::memview::dump_module(&mems, crate::memview::MAX_WORDS);
                                 let mf = c.build.join("similera_memdump.v");
+                                let text = if ts.is_empty() { text.replace("`timescale 1ns/1ps\n", "") } else { text };
                                 if n > 0 && std::fs::write(&mf, text).is_ok() {
-                                    a.push("-s".into()); a.push("similera_memdump".into()); a.push(s(&mf));
+                                    extra_tops.push("similera_memdump"); extra_files.push(s(&mf));
                                     say(&tx, "flow", Sev::Info, format!("Memory tab: {n} word(s) of {} memory(ies) are written to the waveform file", mems.len() - left.len()), true);
                                 }
                                 for l in left { say(&tx, "flow", Sev::Info, format!("Memory tab: {l} left out (more than {} words in all)", crate::memview::MAX_WORDS), true); }
                             }
                         }
                     }
-                    a.extend(c.sims.iter().map(|p| s(p))); a.extend(c.designs.iter().map(|p| s(p)));
+                    a.extend(sim_files_args(&extra_tops, extra_files, c.sims.iter().chain(c.designs.iter()).map(|p| s(p))));
                     match prim_models(&c, &tx, true) { Ok(Some(f)) => a.push(s(&f)), Ok(None) => {}, Err(()) => break 'a false }
                     let mut va = verbosity::args("vvp", c.verbosity); va.push(s(&c.build.join("sim.vvp")));
                     let files = named_texts(c.sims.iter().chain(c.designs.iter()));
@@ -618,3 +649,25 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
 
 /// Parses a stored log of a tool into messages (re-export for the CLI and tests).
 pub fn messages_of(tool: &str, text: &str) -> Vec<Msg> { messages::parse_log(tool, text) }
+
+#[cfg(test)]
+mod tests_sim_args {
+    #[test]
+    fn no_option_after_a_file() {
+        // S1: both helper modules, then the project's files: every -s comes before the first file
+        let a = super::sim_files_args(&["similera_dump", "similera_memdump"], vec!["b/similera_dump.v".into(), "b/similera_memdump.v".into()], vec!["no-such-dir/tb_x.sv".to_string(), "no-such-dir/x.sv".to_string()].into_iter());
+        assert_eq!(a, vec!["-s", "similera_dump", "-s", "similera_memdump", "b/similera_dump.v", "b/similera_memdump.v", "no-such-dir/tb_x.sv", "no-such-dir/x.sv"]);
+        let first_file = a.iter().position(|x| x.ends_with(".v") || x.ends_with(".sv")).unwrap();
+        assert!(a[first_file..].iter().all(|x| !x.starts_with('-')), "{a:?}");
+    }
+}
+
+#[cfg(test)]
+mod tests_wall {
+    #[test]
+    fn helper_timescale_follows_the_project() {
+        assert_eq!(super::helper_timescale(&["module a; endmodule".into()]), "");
+        assert_eq!(super::helper_timescale(&["// `timescale 1ns/1ps\nmodule a; endmodule".into()]), "", "a timescale in a comment does not count");
+        assert_eq!(super::helper_timescale(&["module a; endmodule".into(), "`timescale 1ns/1ps\nmodule b; endmodule".into()]), "`timescale 1ns/1ps\n");
+    }
+}

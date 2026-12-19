@@ -7,14 +7,16 @@
 // testbench's `$dumpfile` comes first). The student's files are not changed.
 // What is found: declarations `<type> [msb:lsb] name [N];` / `[lo:hi]` in the design files, with sizes from numbers or the module's parameters
 // (+ - * / ** << >> and parentheses); the instance paths come from enums.rs (the instance names in the sources). A scan, not a parser:
-// memories inside generate blocks or with sizes from functions are not found, and a parameter overridden at the instance keeps its default.
+// memories inside generate blocks or with sizes from functions are not found. Parameters overridden at an instance (`#(.N(8))` or positional) are\n// followed from the top down (S2, beta.2); a memory under an override whose value cannot be worked out is left out of the dump.
 use std::collections::HashMap;
 
 /// The most words named in one run (each word is one VCD variable).
 pub const MAX_WORDS: usize = 4096;
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Memory { pub module: String, pub name: String, pub width: u32, pub lo: i64, pub hi: i64, pub file: String, pub line: usize }
+pub struct Memory { pub module: String, pub name: String, pub width: u32, pub lo: i64, pub hi: i64, pub file: String, pub line: usize,
+    /// the tokens inside the unpacked range (`1 : NREG - 1`), so an instance with overridden parameters gets its own bounds (S2, beta.2)
+    pub range: Vec<String> }
 
 impl Memory { pub fn words(&self) -> usize { (self.hi - self.lo).unsigned_abs() as usize + 1 } }
 
@@ -136,7 +138,8 @@ pub fn find(docs: &[(String, String)]) -> Vec<Memory> {
                     j += 1;
                     if let Some((a, b, e)) = range(&t, j, &params) {
                         // a second unpacked dimension (`mem [4][16]`) is not a plain memory: skipped
-                        if t.get(e).map_or(true, |x| x.s != "[") && width <= 64 { out.push(Memory { module: module.clone(), name, width: width as u32, lo: a.min(b), hi: a.max(b), file: file.clone(), line }); }
+                        let range_toks: Vec<String> = t[j + 1..e - 1].iter().map(|x| x.s.clone()).collect();
+                        if t.get(e).map_or(true, |x| x.s != "[") && width <= 64 { out.push(Memory { module: module.clone(), name, width: width as u32, lo: a.min(b), hi: a.max(b), file: file.clone(), line, range: range_toks }); }
                         j = close(&t, j);
                     }
                     // skip an initial value
@@ -164,12 +167,133 @@ pub fn placed(designs: &[(String, String)], texts: &[(String, String)], top: &st
     if mems.is_empty() { return vec![]; }
     let all: Vec<&str> = texts.iter().map(|d| d.1.as_str()).collect();
     let info = crate::enums::scan(&all);
+    let mods = modules(texts);
     let mut out = vec![];
     for (path, module) in info.instance_paths(top, 2000) {
-        for m in mems.iter().filter(|m| m.module == module) { out.push(Placed { path: path.clone(), mem: m.clone() }); }
+        let here: Vec<&Memory> = mems.iter().filter(|m| m.module == module).collect();
+        if here.is_empty() { continue; }
+        // S2 (beta.2): the parameters of this instance, with the overrides `#(...)` along the path from the top; a memory whose bounds then
+        // cannot be worked out is left out (naming words that do not exist stops the simulation: "$dumpvars cannot dump a vpiConstant")
+        match walk(&mods, &path, top) {
+            // the path could not be followed in the sources (no override was read): the defaults, as before beta.2
+            None => for m in here { out.push(Placed { path: path.clone(), mem: m.clone() }); },
+            // an override is there but its value is not known: left out
+            Some(None) => {}
+            Some(Some(p)) => for m in here {
+                if let Some((a, b)) = bounds(&m.range, &p) { let mut mm = m.clone(); mm.lo = a.min(b); mm.hi = a.max(b); out.push(Placed { path: path.clone(), mem: mm }); }
+            },
+        }
     }
     out
 }
+
+/// A module's parameters in order: name, default-value tokens, and whether it can be overridden (`parameter`, not `localparam`).
+struct ModInfo { params: Vec<(String, Vec<Tok>, bool)>, body: Vec<Tok> }
+
+fn modules(texts: &[(String, String)]) -> HashMap<String, ModInfo> {
+    let mut out = HashMap::new();
+    for (_, text) in texts {
+        let t = tokens(text);
+        let mut i = 0;
+        while i < t.len() {
+            if t[i].s != "module" { i += 1; continue; }
+            let Some(module) = t.get(i + 1).map(|x| x.s.clone()) else { break };
+            let end = (i..t.len()).find(|&k| t[k].s == "endmodule").unwrap_or(t.len());
+            let mut params = vec![];
+            let mut k = i;
+            while k < end {
+                if t[k].s == "parameter" || t[k].s == "localparam" {
+                    let local = t[k].s == "localparam";
+                    let mut j = k + 1;
+                    while j < end && t[j].s != ";" && t[j].s != ")" {
+                        if t.get(j + 1).map_or(false, |x| x.s == "=") && t[j].s.chars().next().map_or(false, |c| c.is_ascii_alphabetic() || c == '_') {
+                            let mut e = j + 2; let mut d = 0;
+                            while e < end { let s = t[e].s.as_str(); if s == "(" || s == "[" { d += 1; } if s == ")" || s == "]" { if d == 0 { break; } d -= 1; } if (s == "," || s == ";") && d == 0 { break; } e += 1; }
+                            params.push((t[j].s.clone(), t[j + 2..e].to_vec(), !local));
+                            j = e;
+                        } else { j += 1; }
+                    }
+                    k = j;
+                } else { k += 1; }
+            }
+            out.insert(module, ModInfo { params, body: t[i..end].to_vec() });
+            i = end + 1;
+        }
+    }
+    out
+}
+
+/// The values of a module's parameters given the overrides (by name; positional overrides are already named).
+fn resolve(m: &ModInfo, over: &HashMap<String, i64>) -> HashMap<String, i64> {
+    let mut p = HashMap::new();
+    for (n, def, can) in &m.params {
+        if *can { if let Some(v) = over.get(n) { p.insert(n.clone(), *v); continue; } }
+        if let Some(v) = eval(def, &p) { p.insert(n.clone(), v); }
+    }
+    p
+}
+
+/// The overrides written at the instantiation `child #( ... ) inst` inside `parent`, evaluated with the parent's values. `None` when an
+/// override is there but cannot be evaluated.
+fn overrides(parent: &ModInfo, parent_vals: &HashMap<String, i64>, child: &str, child_info: &ModInfo, inst: &str) -> Option<HashMap<String, i64>> {
+    let t = &parent.body;
+    let mut out = HashMap::new();
+    for k in 0..t.len() {
+        if t[k].s != child || t.get(k + 1).map(|x| x.s.as_str()) != Some("#") || t.get(k + 2).map(|x| x.s.as_str()) != Some("(") { continue; }
+        let e = close(t, k + 2);
+        if t.get(e).map(|x| x.s.as_str()) != Some(inst) { continue; }
+        let inner = &t[k + 3..e - 1];
+        // split at top-level commas
+        let mut items: Vec<&[Tok]> = vec![]; let (mut d, mut s0) = (0, 0);
+        for (q, x) in inner.iter().enumerate() { if x.s == "(" || x.s == "[" || x.s == "{" { d += 1; } if x.s == ")" || x.s == "]" || x.s == "}" { d -= 1; } if x.s == "," && d == 0 { items.push(&inner[s0..q]); s0 = q + 1; } }
+        if s0 < inner.len() { items.push(&inner[s0..]); }
+        let names: Vec<&String> = child_info.params.iter().filter(|p| p.2).map(|p| &p.0).collect();
+        for (n, it) in items.iter().enumerate() {
+            if it.first().map(|x| x.s.as_str()) == Some(".") {
+                let name = it.get(1)?.s.clone();
+                if it.len() <= 4 { continue; } // `.N()`: the default stays
+                out.insert(name, eval(&it[3..it.len() - 1], parent_vals)?);
+            } else {
+                out.insert(names.get(n)?.to_string(), eval(it, parent_vals)?);
+            }
+        }
+        return Some(out);
+    }
+    Some(out)
+}
+
+/// The parameter values of the instance at `path` (`tb.dut.u_ram`), from the top down. `None`: the path could not be followed in the
+/// sources; `Some(None)`: an override is written but could not be evaluated.
+fn walk(mods: &HashMap<String, ModInfo>, path: &str, top: &str) -> Option<Option<HashMap<String, i64>>> {
+    let info = mods.get(top)?;
+    let mut vals = resolve(info, &HashMap::new());
+    let mut cur = top.to_string();
+    for inst in path.split('.').skip(1) {
+        let parent = mods.get(&cur)?;
+        // the module of this instance: the word before `#(` or before the instance name in the parent
+        let t = &parent.body;
+        let child = (1..t.len()).find_map(|k| {
+            if t[k].s != inst { return None; }
+            let c = if t[k - 1].s == ")" { let mut d = 0; let mut q = k - 1; loop { if t[q].s == ")" { d += 1; } if t[q].s == "(" { d -= 1; if d == 0 { break; } } if q == 0 { return None; } q -= 1; } if q >= 2 && t[q - 1].s == "#" { t[q - 2].s.clone() } else { return None } } else { t[k - 1].s.clone() };
+            mods.contains_key(&c).then_some(c)
+        })?;
+        let ci = mods.get(&child)?;
+        let Some(over) = overrides(parent, &vals, &child, ci, inst) else { return Some(None) };
+        vals = resolve(ci, &over);
+        cur = child;
+    }
+    Some(Some(vals))
+}
+
+/// The bounds of a memory's unpacked range with the given parameter values.
+fn bounds(range: &[String], params: &HashMap<String, i64>) -> Option<(i64, i64)> {
+    let mut toks = vec![Tok { s: "[".into(), line: 1 }];
+    toks.extend(range.iter().map(|s| Tok { s: s.clone(), line: 1 }));
+    toks.push(Tok { s: "]".into(), line: 1 });
+    range_of(&toks, params)
+}
+
+fn range_of(t: &[Tok], params: &HashMap<String, i64>) -> Option<(i64, i64)> { range(t, 0, params).map(|(a, b, _)| (a, b)) }
 
 /// Is it safe to add `$dumpvars` at time 0 next to the testbench's own dump? Only when its `$dumpfile` is reached without waiting: no `#`, `@` or
 /// `wait` between the start of its `initial` block and the call (otherwise the extra `$dumpvars` would open a file of its own first).
@@ -295,5 +419,37 @@ mod tests {
         assert_eq!(m[0].written_at(&v, 9.0), vec![0, 1]);
         assert_eq!(m[0].written_at(&v, 5.0), vec![0]);
         assert_eq!(m[0].writes(&v, m[0].words[0].1), 2);
+    }
+}
+
+#[cfg(test)]
+mod tests_overrides {
+    use super::*;
+    fn d(n: &str, t: &str) -> (String, String) { (n.to_string(), t.to_string()) }
+
+    #[test]
+    fn instance_overrides_set_the_bounds() {
+        // S2 (book week08/regfile): one module, two instances; the small one has NREG = 8, so its words are 1..7, not 1..31
+        let rf = d("regfile.sv", "module regfile #(parameter int XLEN = 32,\n parameter int NREG = 32,\n parameter int AW = $clog2(NREG)) (input logic clk);\n logic [XLEN-1:0] regs [1:NREG-1];\nendmodule\n");
+        let tb = d("tb_rf.sv", "module tb_rf;\n logic clk;\n regfile #(.XLEN(32), .NREG(32)) u32 (.clk(clk));\n regfile #(.XLEN(8), .NREG(8)) u8 (.clk(clk));\n initial $display(u8.regs[1]);\nendmodule\n");
+        let p = placed(&[rf.clone()], &[rf, tb], "tb_rf");
+        let get = |path: &str| p.iter().find(|x| x.path == path).map(|x| (x.mem.lo, x.mem.hi, x.mem.width));
+        assert_eq!(get("tb_rf.u32"), Some((1, 31, 32)));
+        assert_eq!(get("tb_rf.u8").map(|x| (x.0, x.1)), Some((1, 7)));
+        let (text, n, _) = dump_module(&p, MAX_WORDS);
+        assert!(!text.contains("u8.regs[8]") && text.contains("u8.regs[7]"), "{text}");
+        assert_eq!(n, 31 + 7);
+    }
+
+    #[test]
+    fn positional_nested_and_unevaluable_overrides() {
+        let ram = d("ram.v", "module ram #(parameter AW = 4, parameter DW = 8) (input clk);\n reg [DW-1:0] mem [0:(1<<AW)-1];\nendmodule\n");
+        let top = d("top.v", "module top #(parameter A = 3) (input clk);\n ram #(A, 16) u_ram (.clk(clk));\nendmodule\n");
+        let tb = d("tb.v", "module tb; reg clk; top #(.A(2)) dut (.clk(clk)); endmodule\nmodule tb2; reg clk; top #(.A(f(1))) dut (.clk(clk)); endmodule\nmodule tb3; reg clk; top dut (.clk(clk)); endmodule\n");
+        let docs = [ram.clone(), top.clone(), tb];
+        let p = placed(&[ram.clone(), top.clone()], &docs, "tb");
+        assert_eq!(p.iter().map(|x| (x.path.as_str(), x.mem.lo, x.mem.hi)).collect::<Vec<_>>(), vec![("tb.dut.u_ram", 0, 3)]);
+        assert!(placed(&[ram.clone(), top.clone()], &docs, "tb2").is_empty(), "an override that cannot be evaluated leaves the memory out");
+        assert_eq!(placed(&[ram, top], &docs, "tb3").iter().map(|x| x.mem.hi).collect::<Vec<_>>(), vec![7], "top's default A = 3");
     }
 }

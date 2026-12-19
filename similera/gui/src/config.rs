@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 
 pub const TOOLS: [&str; 6] = ["yosys", "iverilog", "vvp", "nextpnr", "fpga-as", "openFPGALoader"];
 /// Developer-PC fallback used only if no bundle is configured and none is found next to the executable.
-const DEV_BUNDLE: &str = "C:\\Users\\Sajid\\AppData\\Local\\Temp\\claude\\7362a5c8c676c882\\661f218c-5c65-4725-9ea5-cf04e9efe5ec\\scratchpad\\similera-bundle";
 
 /// U-4b: what the New Project wizard starts from each time it opens (Settings > New project, saved as `np_*` keys of gui.cfg). Empty texts mean the
 /// built-in choice (the projects folder, the first board, the led4 example, the counter template, the wizard's own constraints rule).
@@ -191,7 +190,8 @@ impl Config {
         self.last = s;
     }
 
-    /// Bundle folder: settings, then SIMILERA_BUNDLE, then folders next to the executable, then the developer-PC fallback.
+    /// Bundle folder: settings, then SIMILERA_BUNDLE, then folders next to the executable, else the program's own folder (B2-08: no
+    /// developer-PC path is built in; a missing bundle is then reported by Check Environment and by "not found at <program folder>").
     pub fn bundle_dir(&self) -> PathBuf {
         let has = |p: &Path| p.join("xilinx").join("nextpnr-himbaechel.exe").exists();
         if !self.bundle.is_empty() { return PathBuf::from(&self.bundle); }
@@ -201,7 +201,7 @@ impl Config {
                 for c in [d.join("bundle"), d.join("similera-bundle"), d.to_path_buf(), d.join("..").join("similera-bundle")] { if has(&c) { return c; } }
             }
         }
-        PathBuf::from(DEV_BUNDLE)
+        std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())).unwrap_or_default()
     }
 
     pub fn default_tool(&self, name: &str) -> PathBuf {

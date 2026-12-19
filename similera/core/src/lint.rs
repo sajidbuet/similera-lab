@@ -571,7 +571,7 @@ mod tests {
 
     fn cfg_stub() -> Cfg {
         let p = PathBuf::new();
-        Cfg { dir: p.clone(), build: p.clone(), top: String::new(), part: String::new(), designs: vec![], sims: vec![], sim_top: None, xdc: None, yosys: p.clone(), iverilog: p.clone(), vvp: p.clone(), nextpnr: p.clone(), fpga_as: p.clone(), chipdb: p.clone(), prjxray: p, freq: 100.0, vwf_tb: None, record: false, keep_runs: 20, verbosity: crate::verbosity::Level::Normal, pack: None, pack_err: None, sim_limits: Default::default(), timing_allow_fail: false }
+        Cfg { dir: p.clone(), build: p.clone(), top: String::new(), part: String::new(), designs: vec![], sims: vec![], sim_top: None, xdc: None, yosys: p.clone(), iverilog: p.clone(), vvp: p.clone(), nextpnr: p.clone(), fpga_as: p.clone(), chipdb: p.clone(), prjxray: p, freq: 100.0, vwf_tb: None, record: false, keep_runs: 20, verbosity: crate::verbosity::Level::Normal, pack: None, pack_err: None, sim_limits: Default::default(), timing_allow_fail: false , sim_wall: false}
     }
 
     #[test]

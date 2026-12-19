@@ -716,12 +716,26 @@ what: A message from the program itself: a step started or finished, or a projec
 why: The program reports what it is doing so that you can follow the flow.
 fix: Nothing to fix.
 
+## APP-001 crash-last-run
+title: SIMILERA closed unexpectedly last time
+what: The last time SIMILERA ran it stopped because of an internal error (a fault in SIMILERA, not in your design), or its window could not be opened. The message shows what it recorded; the record is kept as a crash-<time>.txt file in SIMILERA's settings folder.
+why: A bug in SIMILERA, or (when the window could not be opened) a graphics driver that does not offer OpenGL 2.0.
+fix: Save your work often and carry on. If it happens again, send the crash file and the steps that led to it to the contact on the project page (Help > About). For a window that cannot be opened, update the graphics driver.
+hint: send the crash file from the settings folder if it happens again
+
 ## FLW-001 tool-missing
 title: A tool was not found
 what: The program looked for a tool (for example Yosys or nextpnr) at the expected path and it is not there.
 why: The tool folder is not set, the bundle was not unpacked completely, or an antivirus program removed a file.
 fix: Open Settings, Tools and paths, and set the folder of the tool bundle. Check that the files named in the message exist. On a lab PC unpack the whole bundle again.
 
+## FLW-003 tool-could-not-start
+title: A tool could not start, or Windows ended it
+what: SIMILERA started one of its tools (for example Yosys, nextpnr or the simulator) and Windows stopped it at once or during the run. The message names the reason and the Windows code, such as 0xC0000135 (a DLL it needs was not found).
+why: Usually the tool bundle is incomplete or damaged (a file was removed by an antivirus program, or the copy was interrupted), or a DLL of the same name from another program was loaded. A crash code (0xC0000005) can also come from a fault in the tool itself.
+fix: Run Check Environment. If it reports a problem with the tools, reinstall SIMILERA. If the step crashes again with the same design, keep the run folder and report it.
+example: yosys could not start: a DLL it needs was not found (Windows code 0xC0000135); the tool bundle may be incomplete. Run Check Environment, or reinstall SIMILERA.
+hint: run Check Environment; reinstall SIMILERA if a tool file is missing
 ## FLW-002 cmd-metachar
 title: A step script was not generated
 what: The script that "Run in terminal" would run was not written because a path or argument contains a double quote or a line break.

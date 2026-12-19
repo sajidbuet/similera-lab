@@ -48,8 +48,10 @@ const SAMPLE_SKIP_DIRS: &[&str] = &["build", "runs", "board-state", "target"];
 /// sample in the source tree (a development build run from the repository).
 pub fn sample_dir(samples: Option<&Path>, id: &str) -> Option<PathBuf> {
     let ex = example(id).filter(|e| e.folder)?;
-    let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures");
-    [samples.map(|s| s.join(ex.id)), Some(dev.join(ex.id))].into_iter().flatten().find(|d| d.join("similera.proj").is_file())
+    // B2-10: the source tree is found upward from the running program (`similera\target\release\...`, tests in `target\release\build\<crate>\<hash>\out` -> `similera\core\tests\fixtures`), so no
+    // build-PC path is compiled into the program
+    let dev = std::env::current_exe().ok().and_then(|e| e.ancestors().skip(1).take(8).map(|a| a.join("core").join("tests").join("fixtures")).find(|d| d.is_dir()));
+    [samples.map(|s| s.join(ex.id)), dev.map(|d| d.join(ex.id))].into_iter().flatten().find(|d| d.join("similera.proj").is_file())
 }
 
 /// Every file of a sample folder with its path relative to it (`/` between the parts), sorted; the flow's folders and waveform dumps are left out.

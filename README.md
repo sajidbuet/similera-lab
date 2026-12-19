@@ -8,7 +8,7 @@ This repository holds the **source code** of SIMILERA and the **releases of the 
 
 ## Status
 
-**1.0.0-beta.1 is a pre-release.** It has not yet been through the lab-PC trial. Read `CHANGELOG.md` for what is in it and what was checked.
+**1.0.0-beta.2 is a pre-release.** It has not yet been through the lab-PC trial. Read `CHANGELOG.md` for what is in it and what was checked.
 
 ## Install (Lab edition)
 

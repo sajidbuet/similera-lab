@@ -3,7 +3,7 @@
 Copyright (c) 2026 Sajid Muhaimin Choudhury.
 Licensed under the Apache License, Version 2.0.
 
-SIMILERA 1.0.0-beta.1. Author's decision of 2026-12-16 ("option 1: TA session key").
+SIMILERA 1.0.0-beta.1 and later. Author's decision of 2026-12-16 ("option 1: TA session key").
 
 ## Why
 

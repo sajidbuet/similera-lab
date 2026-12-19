@@ -67,4 +67,5 @@ pub mod value4;
 pub mod verbosity;
 pub mod vlt;
 pub mod wavefig;
+pub mod winerr;
 pub mod xprims;

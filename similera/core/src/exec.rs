@@ -175,7 +175,10 @@ pub fn run(run: &mut Option<Run>, x: &Exec, make_sink: &dyn Fn(bool) -> LineSink
         r.end_step(l, rc, secs);
     }
     record(run, x, &name, rc, secs);
-    ExecResult { info: RunInfo { ok: status.map_or(false, |s| s.success()), rc, secs }, started: true, timed_out, cancelled, error: None }
+    // B2-09: a program that Windows could not start or ended (0xC0000135 a missing DLL, ...) is reported in words; with the quiet error mode
+    // (winerr::quiet_system_errors) this exit code is all there is, no dialog
+    let error = if timed_out || cancelled { None } else { rc.and_then(|c| crate::winerr::exit_text(x.tool, c)) };
+    ExecResult { info: RunInfo { ok: status.map_or(false, |s| s.success()), rc, secs }, started: true, timed_out, cancelled, error }
 }
 
 #[cfg(test)]
