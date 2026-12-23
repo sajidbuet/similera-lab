@@ -2,7 +2,14 @@
 
 Copyright (c) 2026 Sajid Muhaimin Choudhury.
 
-Versions follow the crate version (`similera` and `similera-core`). Dates are the build dates. Nothing here is a claim about a lab PC: the lab-PC trial (gate rows M5, M7, GP-2) has **not** been run for any version.
+Versions follow the crate version (`similera` and `similera-core`). Dates are the build dates. The only lab-PC trial so far is the one of 1.0.0-beta.2 on one PC, described under 1.0.0; no other entry is a claim about a lab PC.
+
+## 1.0.0 (branch feature/release-1.0.0, 2026-12-23): first full release (author's decision 2026-12-23, after the lab-PC trial of 1.0.0-beta.2)
+
+- **Versioning:** every crate is `1.0.0`; the lab edition is `1.0.0+lab`. The program's code is that of 1.0.0-beta.2, and the bundled tools, device data and samples are the files of the 1.0.0-beta.2 installer.
+- **Lab-PC trial of 1.0.0-beta.2 (2026-12-23, one Windows 11 PC, Nexys A7-100T):** install, 5205 installed files identical to the release, environment check, `led4` and MINI-CPU built to bitstreams, MINI-CPU simulated, board simulation with Icarus and with Verilator, the board detected and `led4` loaded, and the window checks (open, simulate, build, program) all worked. That PC already had a SIMILERA install folder and FTDI's driver; a PC that never had them has not been tried.
+- **Checked:** `cargo test --workspace --release`: 1204 of 1205 passed. The one failure, a live board simulation test of the microphone in Verilator, is a time limit in the test: the change is applied correctly but later than the test allows (seen on the build PC). The Lab installer was installed, its files compared, started and uninstalled. 1.0.0 itself has not been loaded onto a board yet.
+- **Known:** the Logo breaker sample is paused while SW0 is on (the ball stays on the paddle and the buttons do nothing); switch SW0 off to play. A larger message on the screen is planned for the next release.
 
 ## 1.0.0-beta.2 (branch feature/beta2-fixes, 2026-12-19): fixes from the dual run of the book's HDL in Icarus 14.0 and SIMILERA (2026-12-18), and no Windows error box (author's decisions 2026-12-19). **The lab-PC trial (DEC-117 gate) has not been run.**
 
