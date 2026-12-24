@@ -67,7 +67,7 @@ impl State {
         self.job_follow = follow;
         self.error = None;
         self.vcd = Some(Arc::as_ptr(&vcd) as usize);
-        std::thread::spawn(move || { let _ = tx.send(compute(&dir, &tools, &vcd, var, t_ns, &docs)); });
+        similera_core::task::spawn(move || { let _ = tx.send(compute(&dir, &tools, &vcd, var, t_ns, &docs)); });
     }
 
     pub fn ui(&mut self, ui: &mut Ui, p: &Palette, vcd: Option<&Arc<Vcd>>) -> Out {

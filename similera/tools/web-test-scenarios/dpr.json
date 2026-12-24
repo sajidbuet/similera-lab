@@ -1,0 +1,23 @@
+{
+  "name": "dpr: the window at device pixel ratios 2 and 3 (ew5 finding F1). Per viewport: devicePixelRatio, the canvas CSS size, its drawing-buffer size and what the browser's ResizeObserver reports (devicePixelContentBoxSize is what eframe 0.38 sizes the buffer from, web/events.rs get_display_size); the buffer must be the CSS size times the DPR, or egui draws everything DPR times too large. Run once as it is (CDP emulation), and with --force-dsf 2 / 3 (web-test.ps1 ... -- --force-dsf 2) for the real-scale viewports",
+  "comment": "Copyright (c) 2026 Sajid Muhaimin Choudhury. Licensed under the Apache License, Version 2.0. The eval probe is the same in each viewport; 'expect' checks buffer == round(css * dpr) only where the browser itself scales (no deviceScaleFactor emulation).",
+  "allow": [],
+  "viewports": [
+    {"name": "desktop-1440x900-dpr1", "width": 1440, "height": 900, "dsf": 1, "steps": [
+      {"eval": "new Promise((ok) => { const c = document.getElementById('similera_canvas'); const ro = new ResizeObserver((es) => { const e = es[0], d = e.devicePixelContentBoxSize, b = e.contentBoxSize; ro.disconnect(); ok({ dpr: devicePixelRatio, inner: [innerWidth, innerHeight], css: [c.clientWidth, c.clientHeight], buffer: [c.width, c.height], devicePixelContentBox: d ? [d[0].inlineSize, d[0].blockSize] : null, contentBox: [b[0].inlineSize, b[0].blockSize], bufferMatchesCss: c.width === Math.round(c.clientWidth * devicePixelRatio) }); }); ro.observe(c, { box: 'content-box' }); })", "label": "DPR probe", "expect": "\"bufferMatchesCss\":true"},
+      {"screenshot": "window"},
+      {"expectNoError": true}
+    ]},
+    {"name": "desktop-1440x900-emulated-dpr2", "width": 1440, "height": 900, "dsf": 2, "steps": [
+      {"eval": "new Promise((ok) => { const c = document.getElementById('similera_canvas'); const ro = new ResizeObserver((es) => { const e = es[0], d = e.devicePixelContentBoxSize, b = e.contentBoxSize; ro.disconnect(); ok({ dpr: devicePixelRatio, inner: [innerWidth, innerHeight], css: [c.clientWidth, c.clientHeight], buffer: [c.width, c.height], devicePixelContentBox: d ? [d[0].inlineSize, d[0].blockSize] : null, contentBox: [b[0].inlineSize, b[0].blockSize], bufferMatchesCss: c.width === Math.round(c.clientWidth * devicePixelRatio) }); }); ro.observe(c, { box: 'content-box' }); })", "label": "DPR probe (CDP emulation: recorded, not judged)"},
+      {"screenshot": "window"},
+      {"expectNoError": true}
+    ]},
+    {"name": "phone-390x844-emulated-dpr3", "width": 390, "height": 844, "dsf": 3, "mobile": true, "touch": true,
+     "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Mobile Safari/537.36 EdgA/151.0.0.0", "steps": [
+      {"eval": "new Promise((ok) => { const c = document.getElementById('similera_canvas'); const ro = new ResizeObserver((es) => { const e = es[0], d = e.devicePixelContentBoxSize, b = e.contentBoxSize; ro.disconnect(); ok({ dpr: devicePixelRatio, inner: [innerWidth, innerHeight], css: [c.clientWidth, c.clientHeight], buffer: [c.width, c.height], devicePixelContentBox: d ? [d[0].inlineSize, d[0].blockSize] : null, contentBox: [b[0].inlineSize, b[0].blockSize], bufferMatchesCss: c.width === Math.round(c.clientWidth * devicePixelRatio) }); }); ro.observe(c, { box: 'content-box' }); })", "label": "DPR probe (CDP emulation: recorded, not judged)"},
+      {"screenshot": "window"},
+      {"expectNoError": true}
+    ]}
+  ]
+}

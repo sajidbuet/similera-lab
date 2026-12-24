@@ -1,0 +1,167 @@
+diff --git a/ivl_dlfcn.h b/ivl_dlfcn.h
+index ebbc04e..1fee481 100644
+--- a/ivl_dlfcn.h
++++ b/ivl_dlfcn.h
+@@ -19,7 +19,27 @@
+  *    Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+  */
+ 
+-#if defined(__MINGW32__)
++#if defined(__wasi__)
++/* WebAssembly (WASI) build: no dynamic loading. The VPI modules and the
++   code generator are linked into the executable; ivl_dlopen() looks the
++   module up by its base name in a static table (ivl_static_dl.c). */
++typedef void * ivl_dll_t;
++#ifdef __cplusplus
++extern "C" {
++#endif
++void*ivl_static_dlopen(const char*name);
++void*ivl_static_dlsym(void*dll, const char*sym);
++const char*ivl_static_dlerror(void);
++#ifdef __cplusplus
++}
++#endif
++static inline ivl_dll_t ivl_dlopen(const char*name, bool global_flag)
++{ (void)global_flag; return ivl_static_dlopen(name); }
++static inline void*ivl_dlsym(ivl_dll_t dll, const char*nm)
++{ return ivl_static_dlsym(dll, nm); }
++static inline void ivl_dlclose(ivl_dll_t dll) { (void)dll; }
++static inline const char*dlerror(void) { return ivl_static_dlerror(); }
++#elif defined(__MINGW32__)
+ # include <windows.h>
+ #if defined(__cplusplus)
+ # include <cstdio>
+@@ -35,7 +55,9 @@ typedef void* ivl_dll_t;
+ typedef shl_t ivl_dll_t;
+ #endif
+ 
+-#if defined(__MINGW32__)
++#if defined(__wasi__)
++/* defined above */
++#elif defined(__MINGW32__)
+ static inline ivl_dll_t ivl_dlopen(const char *name, bool global_flag)
+ {
+       static char full_name[4096];
+diff --git a/ivl_static_dl.c b/ivl_static_dl.c
+new file mode 100644
+index 0000000..9b18da8
+--- /dev/null
++++ b/ivl_static_dl.c
+@@ -0,0 +1,71 @@
++/*
++ * WebAssembly (WASI) build of Icarus Verilog: a static replacement for
++ * dlopen()/dlsym(). The VPI modules (and, in ivl, the vvp code generator)
++ * are linked into the executable; each module's startup table is renamed
++ * at compile time (-Dvlog_startup_routines=...), and this table maps a
++ * module's base name to its symbols.
++ *
++ * Added for the SIMILERA Web spike, 2026-12-23. Licensed like Icarus
++ * Verilog itself: GNU General Public License version 2 or later.
++ */
++#include <string.h>
++#include <stddef.h>
++
++typedef void (*startup_t)(void);
++
++#define MOD(n) extern startup_t ivlwasm_##n##_startup[];
++#ifdef IVLWASM_WITH_VPI
++MOD(system) MOD(vhdl_sys) MOD(vhdl_textio) MOD(v2005_math) MOD(va_math) MOD(v2009)
++#endif
++#ifdef IVLWASM_WITH_TGT_VVP
++extern int target_design(void*);
++extern const char*target_query(const char*);
++#endif
++
++struct ivlwasm_mod { const char*name; void*startup; void*design; void*query; };
++
++static struct ivlwasm_mod mods[] = {
++#ifdef IVLWASM_WITH_VPI
++      { "system",      ivlwasm_system_startup, 0, 0 },
++      { "vhdl_sys",    ivlwasm_vhdl_sys_startup, 0, 0 },
++      { "vhdl_textio", ivlwasm_vhdl_textio_startup, 0, 0 },
++      { "v2005_math",  ivlwasm_v2005_math_startup, 0, 0 },
++      { "va_math",     ivlwasm_va_math_startup, 0, 0 },
++      { "v2009",       ivlwasm_v2009_startup, 0, 0 },
++#endif
++#ifdef IVLWASM_WITH_TGT_VVP
++      { "vvp",         0, (void*)target_design, (void*)target_query },
++#endif
++      { 0, 0, 0, 0 }
++};
++
++static const char*last_error = "no error";
++
++/* "/ivl/lib/ivl/system.vpi" -> "system"; "vvp.tgt" -> "vvp" */
++void*ivl_static_dlopen(const char*path)
++{
++      const char*base = path;
++      for (const char*p = path; *p; p++)
++	    if (*p == '/' || *p == '\\') base = p + 1;
++      size_t len = strlen(base);
++      const char*dot = strrchr(base, '.');
++      if (dot) len = (size_t)(dot - base);
++      for (struct ivlwasm_mod*m = mods; m->name; m++)
++	    if (strlen(m->name) == len && strncmp(m->name, base, len) == 0)
++		  return m;
++      last_error = "module is not linked into this WebAssembly build";
++      return 0;
++}
++
++void*ivl_static_dlsym(void*dll, const char*sym)
++{
++      struct ivlwasm_mod*m = (struct ivlwasm_mod*)dll;
++      if (sym[0] == '_') sym += 1;
++      if (strcmp(sym, "vlog_startup_routines") == 0) return m->startup;
++      if (strcmp(sym, "target_design") == 0) return m->design;
++      if (strcmp(sym, "target_query") == 0) return m->query;
++      last_error = "symbol not found";
++      return 0;
++}
++
++const char*ivl_static_dlerror(void) { return last_error; }
+diff --git a/ivlpp/lexor.lex b/ivlpp/lexor.lex
+index a1d64de..82f53d6 100644
+--- a/ivlpp/lexor.lex
++++ b/ivlpp/lexor.lex
+@@ -2132,8 +2132,13 @@ static void open_input_file(struct include_stack_t*isp)
+ 
+       if (verbose_flag) fprintf(stderr, "Invoke vhdlpp: %s\n", cmd);
+ 
++#ifdef __wasi__
++      isp->file = 0; /* WebAssembly build: no vhdlpp process */
++      isp->file_close = fclose;
++#else
+       isp->file = popen(cmd, "r");
+       isp->file_close = pclose;
++#endif
+ 
+       free(libs);
+       free(cmd);
+diff --git a/pform.cc b/pform.cc
+index be1a9dd..6b4315d 100644
+--- a/pform.cc
++++ b/pform.cc
+@@ -3611,7 +3611,11 @@ int pform_parse(const char*path)
+ 	    if (verbose_flag)
+ 		  cerr << "Executing: " << cmdline << endl<< flush;
+ 
++#ifdef __wasi__
++	    vl_input = 0; /* WebAssembly build: no processes */
++#else
+ 	    vl_input = popen(cmdline, "r");
++#endif
+ 	    if (vl_input == 0) {
+ 		  cerr << "Unable to preprocess " << path << "." << endl;
+ 		  return 1;
+@@ -3660,9 +3664,11 @@ int pform_parse(const char*path)
+       int rc = VLparse();
+ 
+       if (vl_input != stdin) {
++#ifndef __wasi__
+ 	    if (ivlpp_string)
+ 		  pclose(vl_input);
+ 	    else
++#endif
+ 		  fclose(vl_input);
+       }
+ 

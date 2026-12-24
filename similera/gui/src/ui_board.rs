@@ -14,6 +14,7 @@
 // Assignment selects the bit; this pane finds its part through the project's constraints file (port bit -> PACKAGE_PIN -> `board.json` resource,
 // by pin: `boardsim::map`) and outlines it. A click on a part here selects the port bit on that part (Pin Assignment marks and scrolls to its row),
 // or says "not connected" when no port bit of the top module is on it.
+use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx
 use crate::icons::Icon;
 use crate::theme::Palette;
 use eframe::egui::{self, epaint::TextShape, pos2, vec2, Color32, CornerRadius, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Ui};
@@ -28,7 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 /// Margin around the board in board units (connectors overhang the edge). Polish 2026-12-07: 150 -> 30, so the board fills the pane; the stamp
 /// ("Simulation, not the board") is no longer drawn: the pane's title, Board Simulation, says it (`BoardState::stamp` still marks a simulated picture).
@@ -363,6 +364,13 @@ pub fn fmt_ns_fixed(t: u64) -> String {
     format!("{v:.3} {u}")
 }
 
+/// The measured speed of a live run (`rate`: simulated ns per second), e.g. "simulated 1.2 ms per second" (two significant digits).
+pub fn live_speed_text(rate: f64) -> String {
+    let (v, u) = if rate >= 1e9 { (rate / 1e9, "s") } else if rate >= 1e6 { (rate / 1e6, "ms") } else if rate >= 1e3 { (rate / 1e3, "us") } else { (rate, "ns") };
+    let s = if v >= 10.0 { format!("{v:.0}") } else { format!("{v:.1}") };
+    format!("simulated {s} {u} per second")
+}
+
 /// Play speeds: simulated time per second of wall time.
 pub const SPEEDS: [u64; 8] = [1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000, 1_000_000_000, 10_000_000_000];
 
@@ -396,7 +404,9 @@ impl VltState {
 struct LiveJob { ctl: std::path::PathBuf, vcd: std::path::PathBuf, map: BoardMap, fields: Vec<boardsim::LiveField>, seq: u64, sent: String, read_at: Option<Instant>, /** the clock generators when the run started (report 63: a change applies from the next run) */ gens: Vec<boardsim::Gen>,
                  off: u64, buf: Vec<u8>, rd: Option<similera_core::vcd::Reader>,
                  /// G-12: the forced signals of this run (fixed when it starts), their control file, its sequence number and the last line sent
-                 force_paths: Vec<String>, force_file: std::path::PathBuf, force_seq: u64, force_sent: String }
+                 force_paths: Vec<String>, force_file: std::path::PathBuf, force_seq: u64, force_sent: String,
+                 /// the speed shown while it runs: the first reading of the VCD (wall time, simulated time) and simulated ns per wall second since
+                 speed0: Option<(Instant, u64)>, rate: Option<f64> }
 
 /// G-12: one signal of the Force row: its name below the design's instance, the value as typed, and whether it is forced now.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -595,7 +605,7 @@ pub const LIVE_AUTO_SHARE: f32 = 0.15;
 impl Default for Sim {
     fn default() -> Self {
         Sim { timeline: Timeline::default(), run_txt: "10ms".into(), press_txt: "1ms".into(), params: vec![], params_for: String::new(), set_inputs: false, cursor_ns: 0, playing: false, speed: 3,
-              job: None, netlist_cmp: false, forces: vec![], show_force: false, force_new: String::new(), force_cands: None, replay: None, changes: vec![], ran_with: None, ran_src: None, flash: None, blocked: false, sends: vec![], baud_txt: boardsim::DEFAULT_BAUD.to_string(), send_txt: String::new(), serial: None, log: vec![], status: String::new(), last: None, window_ns: boardsim::PERSIST_WINDOW_NS, threshold: boardsim::PERSIST_THRESHOLD, eol: 1, serial_all: false, cursor_to_end: false, runs: 0, want_live: false, follow: true, shown_live: false, live_read_us: 0, live_refresh: 0, live_low_prio: true, wave_coarse: false, pgo: false, pgo_changed: false, live_cfg_changed: false, frame_cpu_ms: 0.0, show_settings: false, all_parts: false, strip: true, keys: false, arrows_ps2: false, ps2_held: vec![], ps2_shift: false, ps2_type_txt: String::new(), ps2_log: None, mouse_bound: false, mouse_grabbed: false, mouse_pad: None, mouse_frac: (0.0, 0.0, 0.0), mouse_btn: 0, mouse_move_txt: "10,0".into(), keys_down: 0, engine: boardsim::Engine::Icarus, vlt: VltState::Unknown, vlt_checked: None, want_build: false, want_wave: false,
+              job: None, netlist_cmp: false, forces: vec![], show_force: false, force_new: String::new(), force_cands: None, replay: None, changes: vec![], ran_with: None, ran_src: None, flash: None, blocked: false, sends: vec![], baud_txt: boardsim::DEFAULT_BAUD.to_string(), send_txt: String::new(), serial: None, log: vec![], status: String::new(), last: None, window_ns: boardsim::PERSIST_WINDOW_NS, threshold: boardsim::PERSIST_THRESHOLD, eol: 1, serial_all: false, cursor_to_end: false, runs: 0, want_live: false, follow: true, shown_live: false, live_read_us: 0, live_refresh: 0, live_low_prio: true, wave_coarse: false, pgo: false, pgo_changed: false, live_cfg_changed: false, frame_cpu_ms: 0.0, show_settings: crate::web::WEB, all_parts: false, strip: true, keys: false, arrows_ps2: false, ps2_held: vec![], ps2_shift: false, ps2_type_txt: String::new(), ps2_log: None, mouse_bound: false, mouse_grabbed: false, mouse_pad: None, mouse_frac: (0.0, 0.0, 0.0), mouse_btn: 0, mouse_move_txt: "10,0".into(), keys_down: 0, engine: boardsim::Engine::Icarus, vlt: VltState::Unknown, vlt_checked: None, want_build: false, want_wave: false,
               proj_dir: Default::default(), sd_build: None, sd_log: None, sd_path_txt: String::new(), sd_blank_mib: 64, xadc_build: None, xadc_log: Default::default(),
               qspi_build: None, qspi_log: None, qspi_jnl: None, qspi_file_txt: String::new(), qspi_addr_txt: "400000".into(), qspi_addr: 0x400000, qspi_view: None,
               eth_build: None, eth_log: None, eth_jnl: None, eth_sel: None, eth_kind: 0, eth_args: String::new(), eth_badfcs: false, eth_rxer_txt: String::new(),
@@ -618,6 +628,9 @@ impl Sim {
     pub fn can_run(&self) -> bool { self.engine == boardsim::Engine::Icarus || matches!(self.vlt, VltState::Built(..)) }
     /// A live run is running.
     pub fn live(&self) -> bool { self.job.as_ref().map_or(false, |j| j.live.is_some()) }
+    /// The speed of the live run: simulated ns per second of wall time, measured from the VCD read since the run's first piece (None until
+    /// half a second of it).
+    pub fn live_rate(&self) -> Option<f64> { self.job.as_ref().and_then(|j| j.live.as_ref()).and_then(|l| l.rate) }
     /// G-12: the live run forces `path` (it was in the Force row when the run started).
     pub fn live_forces(&self, path: &str) -> bool { self.job.as_ref().and_then(|j| j.live.as_ref()).map_or(false, |l| l.force_paths.iter().any(|p| p == path)) }
     /// G-12: add `path` to the Force row (not during a live run: its list is fixed when it starts), or with `val` set its value and force it.
@@ -647,7 +660,7 @@ impl Sim {
         let line = boardsim::live_line(&lj.map, &lj.fields, 0, tl, t_live);
         if line != lj.sent {
             lj.seq += 1;
-            if std::fs::write(&lj.ctl, boardsim::live_line(&lj.map, &lj.fields, lj.seq, tl, t_live)).is_ok() { lj.sent = line; }
+            if similera_core::fsx::write(&lj.ctl, boardsim::live_line(&lj.map, &lj.fields, lj.seq, tl, t_live)).is_ok() { lj.sent = line; }
         }
         // G-12: the forced signals (a value that is not a number keeps the last line sent)
         if !lj.force_paths.is_empty() {
@@ -655,7 +668,7 @@ impl Sim {
                 let line = boardsim::force_line(0, &vals);
                 if line != lj.force_sent {
                     lj.force_seq += 1;
-                    if std::fs::write(&lj.force_file, boardsim::force_line(lj.force_seq, &vals)).is_ok() { lj.force_sent = line; }
+                    if similera_core::fsx::write(&lj.force_file, boardsim::force_line(lj.force_seq, &vals)).is_ok() { lj.force_sent = line; }
                 }
             }
         }
@@ -664,7 +677,7 @@ impl Sim {
             let t0 = Instant::now();
             // only what vvp added since the last read, and only up to the last time stamp (vvp may be writing the rest)
             use std::io::{Read, Seek, SeekFrom};
-            if let Ok(mut f) = std::fs::File::open(&lj.vcd) {
+            if let Ok(mut f) = similera_core::fsx::File::open(&lj.vcd) {
                 // a shorter file was written again from the start (not expected: the old VCD is removed before the run): read it from the start
                 if f.metadata().map_or(false, |m| m.len() < lj.off) { lj.off = 0; lj.buf.clear(); lj.rd = None; }
                 if f.seek(SeekFrom::Start(lj.off)).is_ok() { if let Ok(n) = f.read_to_end(&mut lj.buf) { lj.off += n as u64; } }
@@ -688,6 +701,11 @@ impl Sim {
                 };
                 match fed {
                     Ok(()) => {
+                        let end = self.replay.as_ref().map_or(0, |r| r.end_ns);
+                        match lj.speed0 {
+                            None => lj.speed0 = Some((Instant::now(), end)),
+                            Some((t0, e0)) => { let s = t0.elapsed().as_secs_f64(); if s >= 0.5 { lj.rate = Some(end.saturating_sub(e0) as f64 / s); } }
+                        }
                         if at_end { self.cursor_ns = self.replay.as_ref().map_or(0, |r| r.end_ns); }
                         self.serial = None;
                         self.shown_live = true;
@@ -711,7 +729,14 @@ impl Sim {
         if let Some(fs) = self.eth_frames().cloned() { let cfg = self.eth_cfg().clone(); br.give_out(&fs, &cfg); }
         self.eth_bridge = Some(br);
     }
-    pub fn stop(&self) { if let Some(j) = &self.job { j.cancel.store(true, Ordering::Relaxed); } }
+    pub fn stop(&self) {
+        if let Some(j) = &self.job {
+            j.cancel.store(true, Ordering::Relaxed);
+            // SIMILERA Web: the run is in the simulation Worker, which does not watch the flag
+            #[cfg(target_arch = "wasm32")]
+            similera_core::webclient::cancel();
+        }
+    }
     /// When a click records an input: at the live end in a live run (the run takes it at its next poll), else at the cursor (report 63).
     pub fn input_time(&self) -> u64 { if self.live() { self.replay.as_ref().map_or(0, |r| r.end_ns) } else { self.cursor_ns } }
     /// A click on a Pmod pin with Set inputs on (report 63 section 3.3): an input toggles its level at `input_time`; outputs, inouts, pins
@@ -750,7 +775,7 @@ impl Sim {
     pub fn wave_window(&self, from: u64, to: u64) -> Result<(String, String, Option<u32>), String> {
         let run = self.last.as_ref().ok_or("no board run yet: Simulate first")?;
         let end = self.replay.as_ref().map_or(0, |r| r.end_ns);
-        let text = std::fs::read(&run.vcd).map_err(|e| format!("cannot read {}: {e}", run.vcd.display()))?;
+        let text = similera_core::fsx::read(&run.vcd).map_err(|e| format!("cannot read {}: {e}", run.vcd.display()))?;
         let half = ((boardsim::cycle_ns(&run.map) / 2.0).floor() as u64).max(1);
         let from = from.min(end.saturating_sub(1)) / half * half;
         let to = to.min(end).max(from + 1);
@@ -958,8 +983,8 @@ impl Sim {
     /// The microSD card's log of the last run with the card (read again when the file grows: a live run writes it as it goes).
     pub fn sd_log_text(&mut self) -> Option<&str> {
         let f = self.sd_build.as_ref()?.join(boardsim::SD_LOG);
-        let len = std::fs::metadata(&f).map(|m| m.len()).unwrap_or(0);
-        if self.sd_log.as_ref().map_or(true, |l| l.0 != f || l.1 != len) { self.sd_log = Some((f.clone(), len, std::fs::read_to_string(&f).unwrap_or_default())); }
+        let len = similera_core::fsx::metadata(&f).map(|m| m.len()).unwrap_or(0);
+        if self.sd_log.as_ref().map_or(true, |l| l.0 != f || l.1 != len) { self.sd_log = Some((f.clone(), len, similera_core::fsx::read_to_string(&f).unwrap_or_default())); }
         self.sd_log.as_ref().map(|l| l.2.as_str())
     }
     /// The DRP list up to `t_ns` (newest first, at most `max`) from the XADC's log of the last run with the XADC part. Only what the file
@@ -972,8 +997,8 @@ impl Sim {
     /// The Quad-SPI flash's log of the last run with the flash (read again when the file grows, as in a live run).
     pub fn qspi_log_text(&mut self) -> Option<&str> {
         let f = self.qspi_build.as_ref()?.join(boardsim::parts::QSPI_LOG);
-        let len = std::fs::metadata(&f).map(|m| m.len()).unwrap_or(0);
-        if self.qspi_log.as_ref().map_or(true, |l| l.0 != f || l.1 != len) { self.qspi_log = Some((f.clone(), len, std::fs::read_to_string(&f).unwrap_or_default())); }
+        let len = similera_core::fsx::metadata(&f).map(|m| m.len()).unwrap_or(0);
+        if self.qspi_log.as_ref().map_or(true, |l| l.0 != f || l.1 != len) { self.qspi_log = Some((f.clone(), len, similera_core::fsx::read_to_string(&f).unwrap_or_default())); }
         self.qspi_log.as_ref().map(|l| l.2.as_str())
     }
     /// The flash as at the cursor (report 67 section 3.6): 64 bytes from the view's address and the registers, made again only when the
@@ -981,8 +1006,8 @@ impl Sim {
     pub fn qspi_at_cursor(&mut self) -> Option<(Vec<u8>, boardsim::qspi::RegsAt)> {
         let b = self.qspi_build.clone()?;
         let f = b.join(boardsim::parts::QSPI_JNL);
-        let len = std::fs::metadata(&f).map(|m| m.len()).unwrap_or(0);
-        if self.qspi_jnl.as_ref().map_or(true, |j| j.0 != len) { self.qspi_jnl = Some((len, std::fs::read(&f).unwrap_or_default())); }
+        let len = similera_core::fsx::metadata(&f).map(|m| m.len()).unwrap_or(0);
+        if self.qspi_jnl.as_ref().map_or(true, |j| j.0 != len) { self.qspi_jnl = Some((len, similera_core::fsx::read(&f).unwrap_or_default())); }
         let key = (self.cursor_ns, self.qspi_addr, len);
         if self.qspi_view.as_ref().map_or(true, |v| v.0 != key) {
             let j = self.qspi_jnl.as_ref().map_or(&[][..], |j| j.1.as_slice());
@@ -1015,9 +1040,9 @@ impl Sim {
     }
     /// A file of the source (`<offset>=<file>`, a relative path from the project): added to the files at offsets, which become the source.
     pub fn qspi_add_file(&mut self, v: &str) -> Result<String, String> {
-        let base = if self.proj_dir.as_os_str().is_empty() { std::env::current_dir().unwrap_or_default() } else { self.proj_dir.clone() };
+        let base = if self.proj_dir.as_os_str().is_empty() { similera_core::fsx::current_dir().unwrap_or_default() } else { self.proj_dir.clone() };
         let (off, p) = boardsim::qspi::parse_file_arg(v, &base)?;
-        if !p.is_file() { return Err(format!("file not found: {}", p.display())); }
+        if !p.fs_is_file() { return Err(format!("file not found: {}", p.display())); }
         let c = self.flash_cfg();
         let mut files = match std::mem::take(&mut c.src) { boardsim::qspi::FlashSrc::Files(v) => v, _ => vec![] };
         files.retain(|f| f.0 != off);
@@ -1031,15 +1056,15 @@ impl Sim {
     /// The PHY's log of the last run with the PHY (read again when the file grows, as in a live run).
     pub fn eth_log_text(&mut self) -> Option<&str> {
         let f = self.eth_build.as_ref()?.join(boardsim::eth::LOG);
-        let len = std::fs::metadata(&f).map(|m| m.len()).unwrap_or(0);
-        if self.eth_log.as_ref().map_or(true, |l| l.0 != f || l.1 != len) { self.eth_log = Some((f.clone(), len, std::fs::read_to_string(&f).unwrap_or_default())); }
+        let len = similera_core::fsx::metadata(&f).map(|m| m.len()).unwrap_or(0);
+        if self.eth_log.as_ref().map_or(true, |l| l.0 != f || l.1 != len) { self.eth_log = Some((f.clone(), len, similera_core::fsx::read_to_string(&f).unwrap_or_default())); }
         self.eth_log.as_ref().map(|l| l.2.as_str())
     }
     /// The frames of the PHY's journal (read again when the file grows).
     pub fn eth_frames(&mut self) -> Option<&Vec<boardsim::eth::JFrame>> {
         let f = self.eth_build.as_ref()?.join(boardsim::eth::JNL);
-        let len = std::fs::metadata(&f).map(|m| m.len()).unwrap_or(0);
-        if self.eth_jnl.as_ref().map_or(true, |j| j.0 != len) { self.eth_jnl = Some((len, boardsim::eth::records(&std::fs::read(&f).unwrap_or_default()))); }
+        let len = similera_core::fsx::metadata(&f).map(|m| m.len()).unwrap_or(0);
+        if self.eth_jnl.as_ref().map_or(true, |j| j.0 != len) { self.eth_jnl = Some((len, boardsim::eth::records(&similera_core::fsx::read(&f).unwrap_or_default()))); }
         self.eth_jnl.as_ref().map(|j| &j.1)
     }
     /// The PHY as at the cursor, from its log (report 68 section 3.10); `None` without a run with the PHY.
@@ -1056,7 +1081,7 @@ impl Sim {
         match boardsim::eth::parse_send(s) { Ok(x) => self.eth_send_one(t, &x), Err(e) => format!("Ethernet: {e}") }
     }
     fn eth_send_one(&mut self, t: u64, send: &boardsim::eth::Send) -> String {
-        let base = if self.proj_dir.as_os_str().is_empty() { std::env::current_dir().unwrap_or_default() } else { self.proj_dir.clone() };
+        let base = if self.proj_dir.as_os_str().is_empty() { similera_core::fsx::current_dir().unwrap_or_default() } else { self.proj_dir.clone() };
         let live = self.live();
         let c = self.eth_cfg();
         let t = t.max(c.frames.last().map_or(0, |f| f.t_ns));
@@ -1118,7 +1143,7 @@ impl Sim {
     }
     /// The card's source from text (`sd=`, the path field): a folder, an image, `blank:<n>MiB` or `none`; a relative path from the project.
     pub fn set_sd_text(&mut self, v: &str) -> Result<String, String> {
-        let base = if self.proj_dir.as_os_str().is_empty() { std::env::current_dir().unwrap_or_default() } else { self.proj_dir.clone() };
+        let base = if self.proj_dir.as_os_str().is_empty() { similera_core::fsx::current_dir().unwrap_or_default() } else { self.proj_dir.clone() };
         let src = boardsim::parse_sd(v, &base)?;
         let s = format!("microSD card: {}: from the next run{}", boardsim::sd_text(&src), if self.live() { " (this live run keeps its card)" } else { "" });
         self.timeline.sd_card().src = Some(src);
@@ -1290,6 +1315,13 @@ impl Sim {
         let was_live = self.job.take().map_or(false, |j| j.live.is_some());
         self.eth_bridge = None;
         match r {
+            // SIMILERA Web: a live run whose Worker had to be ended after Stop keeps the picture read so far
+            Err(e) if was_live && e == "simulation stopped" && self.replay.is_some() => {
+                let end = self.replay.as_ref().map_or(0, |r| r.end_ns);
+                self.status = format!("Live simulation stopped after {} of simulated time (the simulator did not answer Stop and was ended). The picture shows the run up to there.", fmt_ns(end));
+                self.cursor_ns = end;
+                Some((vec![], format!("Live simulation stopped: {}", fmt_ns(end))))
+            }
             Err(e) => { self.status = format!("The board simulation could not start: {e}"); Some((vec![], self.status.clone())) }
             Ok((run, rep)) => {
                 let msgs = run.msgs.clone();
@@ -1330,13 +1362,16 @@ pub fn start_run(st: &mut State, ctx: &egui::Context, proj: &mut Project, tools:
     if st.sim.running() { return Err("a board simulation is already running".into()); }
     let pack = st.pack.clone().ok_or("no board pack for the project's part (see the check row in Board Simulation)")?;
     if !has_xdc(proj) { return Err("no constraints file (.xdc): add one, so the ports are on board pins".into()); }
+    // SIMILERA Web: Simulate and Live with Icarus only (Build is stopped by the shell's board_out with WEB-001 before this, and Live with
+    // WEB-003 when the page has no shared memory)
+    if crate::web::WEB { st.sim.engine = boardsim::Engine::Icarus; st.sim.netlist_cmp = false; st.sim.want_build = false; }
     if std::mem::take(&mut st.sim.want_build) { return start_build(st, ctx, proj, tools, pack); }
     let live = std::mem::take(&mut st.sim.want_live);
     let run_ns = if live { 0 } else { st.sim.run_ns()? };
     st.sim.load_params(proj);
     let overrides = st.sim.overrides();
     let n = proj.save_all()?;
-    let map = boardsim::map(proj, &pack);
+    let map = crate::web::board_map(boardsim::map(proj, &pack), &pack);
     st.sim.proj_dir = proj.dir.clone();
     if boardsim::parts::has(&map, "sd-spi") { st.sim.sd_build = Some(proj.dir.join("build")); st.sim.sd_log = None; }
     if boardsim::parts::has(&map, "xadc") { st.sim.xadc_build = Some(proj.dir.join("build")); st.sim.xadc_log = Default::default(); }
@@ -1347,13 +1382,13 @@ pub fn start_run(st: &mut State, ctx: &egui::Context, proj: &mut Project, tools:
     if live {
         // the control file starts with the values at time 0; the testbench reads it every LIVE_POLL_NS
         let build = proj.dir.join("build");
-        std::fs::create_dir_all(&build).map_err(|e| format!("cannot create {}: {e}", build.display()))?;
+        similera_core::fsx::create_dir_all(&build).map_err(|e| format!("cannot create {}: {e}", build.display()))?;
         let ctl = build.join("board_live.txt");
         // the VCD of an earlier run would be read as the start of this one (it stays until vvp opens the file again)
-        let _ = std::fs::remove_file(build.join("board.vcd"));
+        let _ = similera_core::fsx::remove_file(build.join("board.vcd"));
         let fields = boardsim::live_fields(&map);
         let line = boardsim::live_line(&map, &fields, 0, &st.sim.timeline, 0);
-        std::fs::write(&ctl, boardsim::live_line(&map, &fields, 1, &st.sim.timeline, 0)).map_err(|e| format!("cannot write {}: {e}", ctl.display()))?;
+        similera_core::fsx::write(&ctl, boardsim::live_line(&map, &fields, 1, &st.sim.timeline, 0)).map_err(|e| format!("cannot write {}: {e}", ctl.display()))?;
         spec.live = Some(boardsim::Live { ctl: similera_core::exec::fwd(&ctl), poll_ns: boardsim::LIVE_POLL_NS });
         // G-12: the Force row's signals (Icarus only); the control file starts with the row's values
         let force_file = build.join(boardsim::FORCE_FILE);
@@ -1361,13 +1396,13 @@ pub fn start_run(st: &mut State, ctx: &egui::Context, proj: &mut Project, tools:
         if !st.sim.forces.is_empty() && st.sim.engine == boardsim::Engine::Icarus {
             force_paths = st.sim.forces.iter().map(|r| r.path.clone()).collect();
             let vals = force_vals(&st.sim.forces, &force_paths).ok_or("Force: a forced signal's value is not a number (e.g. 5, 0x1F, 8'hFF)")?;
-            std::fs::write(&force_file, boardsim::force_line(1, &vals)).map_err(|e| format!("cannot write {}: {e}", force_file.display()))?;
+            similera_core::fsx::write(&force_file, boardsim::force_line(1, &vals)).map_err(|e| format!("cannot write {}: {e}", force_file.display()))?;
             spec.forces = force_paths.clone();
             spec.force_file = similera_core::exec::fwd(&force_file);
         }
         let force_sent = force_vals(&st.sim.forces, &force_paths).map_or(String::new(), |v| boardsim::force_line(0, &v));
         live_job = Some(LiveJob { ctl, vcd: build.join("board.vcd"), map: map.clone(), fields, seq: 1, sent: line, read_at: None, gens: st.sim.timeline.gens.clone(), off: 0, buf: vec![], rd: None,
-                                  force_paths, force_file, force_seq: 1, force_sent });
+                                  force_paths, force_file, force_seq: 1, force_sent, speed0: None, rate: None });
         st.sim.set_inputs = true;
         st.sim.follow = true;
         st.sim.playing = false;
@@ -1385,7 +1420,7 @@ pub fn start_run(st: &mut State, ctx: &egui::Context, proj: &mut Project, tools:
     }
     // the VGA monitor's frames of the last run are not this run's (the run writes them again into a fresh folder)
     let vga_dir = proj.dir.join("build").join(boardsim::VGA_DIR);
-    let _ = std::fs::remove_dir_all(&vga_dir);
+    let _ = similera_core::fsx::remove_dir_all(&vga_dir);
     st.side.vga.reset(boardsim::parts::has(&map, "vga").then_some(vga_dir));
     let (est, _) = boardsim::estimate_for(&proj.dir.join("build"), boardsim::cycles(&map, run_ns), st.sim.engine);
     let (tx, rx) = channel();
@@ -1400,7 +1435,31 @@ pub fn start_run(st: &mut State, ctx: &egui::Context, proj: &mut Project, tools:
                     else { format!("Running {} of simulated time (estimated {:.0} s) ...", fmt_ns(run_ns), est.max(1.0)) };
     st.sim.ran_with = Some(st.sim.ran_key());
     st.sim.ran_src = Some(boardsim::sources_key(proj));
-    std::thread::spawn(move || {
+    // SIMILERA Web: a run (Icarus, the basic parts) goes to the simulation Worker (core::webclient); a live run shares its input files and
+    // the growing VCD with the page through webclient (the pane writes and reads them as on the desktop); Build is not started in the
+    // browser (the shell's board_out gives WEB-001), the engine is Icarus there (engine_switch)
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (low, coarse, netlist, &c2, &ctx2, &dir);
+        let req = similera_core::webproto::BoardReq::of_spec(&spec, Some(&pack.id));
+        let keep = similera_core::flow::Cfg::from_project(proj, &tools).keep_runs;
+        let notify: similera_core::flow::Notify = { let c = ctx.clone(); Arc::new(move || c.request_repaint()) };
+        let (txd, wmap) = (tx.clone(), map.clone());
+        let fwd = similera_core::exec::fwd;
+        let io = live_job.as_ref().map(|l| similera_core::webclient::LiveIo { inputs: vec![fwd(&l.ctl), fwd(&l.force_file)], vcd: fwd(&l.vcd) });
+        similera_core::webclient::start_board(notify, &proj.dir, keep, req, io, Box::new(move |r| {
+            let r = r.and_then(|b| {
+                for l in &b.log { let _ = txd.send(SimEv::Log(l.clone())); }
+                let mut run = b.into_run(wmap)?;
+                if let Some(m) = crate::web::left_out_msg(&run.map, &similera_core::timeutil::now().hms()) { run.msgs.insert(0, m); }
+                let rep = Replay::of_run(&run, run_ns);
+                Ok((run, rep))
+            });
+            let _ = txd.send(SimEv::Done(Box::new(r)));
+        }));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    similera_core::task::spawn(move || {
         let txl = tx.clone(); let ctxl = ctx2.clone();
         let mut log = move |l: &str| { let _ = txl.send(SimEv::Log(l.to_string())); ctxl.request_repaint(); };
         let r = Project::load(&dir).and_then(|p| {
@@ -1434,7 +1493,7 @@ fn start_build(st: &mut State, ctx: &egui::Context, proj: &mut Project, tools: T
     let overrides = st.sim.overrides();
     let n = proj.save_all()?;
     // the first build on this PC also compiles Verilator's runtime [M: 24 s, then about 8 s a design]
-    let first = !similera_core::vlt::runtime_dir(&vt, similera_core::vlt::Kind::Harness).join("ok").is_file();
+    let first = !similera_core::vlt::runtime_dir(&vt, similera_core::vlt::Kind::Harness).join("ok").fs_is_file();
     let est = if first { 35.0 } else { 10.0 };
     let (tx, rx) = channel();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -1443,7 +1502,7 @@ fn start_build(st: &mut State, ctx: &egui::Context, proj: &mut Project, tools: T
     if n > 0 { st.sim.log.push(format!("saved {n} modified file(s) before the build")); }
     st.sim.log.push(format!("Verilator build of `{}` (Verilator {}, g++ {})", proj.top, vt.verilator.display(), vt.gpp.display()));
     st.sim.status = format!("Building the Verilator program of `{}` (about {est:.0} s{}) ...", proj.top, if first { "; the first build on this PC also compiles Verilator's runtime" } else { "" });
-    std::thread::spawn(move || {
+    similera_core::task::spawn(move || {
         let txl = tx.clone(); let ctxl = ctx2.clone();
         let mut log = move |l: &str| { let _ = txl.send(SimEv::Log(l.to_string())); ctxl.request_repaint(); };
         let r = Project::load(&dir).and_then(|p| boardsim::vlt_build(&p, &pack, &overrides, &tools, Some(&c2), &mut log));
@@ -1556,7 +1615,8 @@ impl State {
         self.map = None;
         let (pack, note) = (BoardPack::for_part(part), String::new());
         let found = pack.as_ref().map(Layout::for_board);
-        self.layout = found.clone().and_then(|r| r.ok()).flatten();
+        // SIMILERA Web: the parts the browser does not simulate are not drawn (web::board_layout; unchanged on the desktop)
+        self.layout = found.clone().and_then(|r| r.ok()).flatten().map(|l| match &pack { Some(b) => crate::web::board_layout(l, b), None => l });
         self.note = match (&pack, found) {
             (Some(b), Some(Err(e))) => format!("The drawing of {} is not shown: {e}", b.display_name()),
             (Some(b), Some(Ok(None))) => format!("There is no drawing for {} yet.", b.display_name()),
@@ -1588,7 +1648,7 @@ impl State {
     fn map_for(&mut self, proj: &Project) -> Option<BoardMap> {
         let pack = self.pack.as_ref()?;
         let k = map_key(proj);
-        if self.map.as_ref().map_or(true, |(mk, _)| *mk != k) { self.map = Some((k, boardsim::map(proj, pack))); self.src_key = boardsim::sources_key(proj); }
+        if self.map.as_ref().map_or(true, |(mk, _)| *mk != k) { self.map = Some((k, crate::web::board_map(boardsim::map(proj, pack), pack))); self.src_key = boardsim::sources_key(proj); }
         self.map.as_ref().map(|(_, m)| m.clone())
     }
     /// The resource ids to outline for the current selection, and the line about it.
@@ -2170,6 +2230,21 @@ pub fn sim_cmds(sim: &Sim, has_board: bool, has_map: bool, blocked: bool) -> Vec
     let vt = match &sim.vlt { VltState::NoTools(e) => format!("Verilator: not available on this PC ({e})"), _ => "Verilator: compiles the design into a program (Build), which then runs faster than Icarus.".to_string() };
     c(Verilator, !running, vlt, "Verilator", idle(&vt));
     c(RunSettings, has_board, sim.show_settings, "Run settings", "Show or hide the run settings in the pane: run length, the top's parameters, the button press length and the live options.".into());
+    // SIMILERA Web (EW-4, author 2026-12-23): Simulate and Live run in the simulation Worker (Icarus, the basic parts); Build needs the desktop
+    // (the tip says so and a click gives WEB-001, the shell's `board_out`); Live in a page without shared memory says why (WEB-003); Verilator
+    // and the netlist compare are not offered
+    if crate::web::WEB {
+        let live_why = crate::web::live_blocked();
+        for x in v.iter_mut() {
+            match x.cmd {
+                Build => x.tip = crate::web::tip(&x.tip, crate::web::Need::BoardSim),
+                Live => if let Some(w) = &live_why { x.tip = format!("{}\n\n[{}] {}", x.tip, crate::web::LIVE_CODE, crate::web::live_text(w)); },
+                Verilator => { x.enabled = false; x.tip = "Verilator is not available in SIMILERA Web: the browser simulates the board with Icarus Verilog.".into(); }
+                NetlistCmp => { x.enabled = false; x.tip = crate::web::tip(&x.tip, crate::web::Need::SimNet); }
+                _ => {}
+            }
+        }
+    }
     v
 }
 
@@ -2215,6 +2290,8 @@ pub fn board_cmd(st: &mut State, cmd: BoardCmd) -> Out {
             sim.playing = !sim.playing;
             if sim.playing { sim.follow = false; }
         }
+        // SIMILERA Web: Icarus only, no netlist compare (sim_cmds greys them out)
+        NetlistCmp | Verilator if crate::web::WEB => {}
         NetlistCmp => sim.netlist_cmp = !sim.netlist_cmp,
         Icarus => sim.set_engine(boardsim::Engine::Icarus),
         Verilator => { sim.set_engine(boardsim::Engine::Verilator); sim.netlist_cmp = false; }
@@ -2246,7 +2323,12 @@ fn run_settings(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: Option<&BoardMap>,
             let s = sim.job.as_ref().map_or(0, |j| j.started.elapsed().as_secs());
             ui.label(RichText::new(format!("BUILDING {s} s")).monospace().color(p.dim).strong()).on_hover_text("Verilator is compiling the design into a program (the log below shows the steps)");
         }
-        if sim.live() { ui.label(RichText::new(format!("LIVE {}", sim.replay.as_ref().map_or("0 ns".to_string(), |r| fmt_ns_fixed(r.end_ns)))).monospace().color(p.ok).strong()).on_hover_text("Simulated time so far"); }
+        if sim.live() {
+            ui.label(RichText::new(format!("LIVE {}", sim.replay.as_ref().map_or("0 ns".to_string(), |r| fmt_ns_fixed(r.end_ns)))).monospace().color(p.ok).strong()).on_hover_text("Simulated time so far");
+            if let Some(r) = sim.live_rate() {
+                ui.label(RichText::new(live_speed_text(r)).color(p.dim)).on_hover_text("Simulated time per second of wall time, measured since the first picture of this run. An input takes effect at the next poll of the testbench (every 200 us of simulated time).");
+            }
+        }
     } else {
         let vlt = sim.engine == boardsim::Engine::Verilator;
         let hl = sim.flash.map_or(false, |t| t.elapsed().as_secs_f32() < FLASH_S);
@@ -2315,7 +2397,7 @@ fn settings_row(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: Option<&BoardMap>,
 fn force_row(ui: &mut Ui, p: &Palette, sim: &mut Sim, proj: &Project) {
     // the names from the last Check Design (read again when its netlist changes)
     let nl = proj.dir.join("build").join(similera_core::lint::NETLIST);
-    let mtime = std::fs::metadata(&nl).and_then(|m| m.modified()).ok();
+    let mtime = similera_core::fsx::metadata(&nl).and_then(|m| m.modified()).ok();
     if sim.force_cands.as_ref().map_or(true, |(t, _)| *t != mtime) { sim.force_cands = Some((mtime, boardsim::force_candidates(&proj.dir.join("build"), &proj.top))); }
     let cands = sim.force_cands.as_ref().map(|c| c.1.clone()).unwrap_or_default();
     let live = sim.live();
@@ -2387,12 +2469,17 @@ fn engine_switch(ui: &mut Ui, p: &Palette, sim: &mut Sim) {
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.add_enabled_ui(idle, |ui| {
             ui.selectable_value(&mut e, Engine::Icarus, "Icarus").on_hover_text("Icarus Verilog: interprets the design; Simulate and Live start at once.").on_disabled_hover_text("The simulator cannot change during a run or a build");
-            let warn = matches!(sim.vlt, VltState::NoTools(_)) && e == Engine::Verilator;
-            ui.selectable_value(&mut e, Engine::Verilator, if warn { RichText::new("Verilator").color(p.warn) } else { RichText::new("Verilator") }).on_hover_text(vtip).on_disabled_hover_text("The simulator cannot change during a run or a build");
+            // SIMILERA Web: Icarus only (there is no Verilator in the browser)
+            if !crate::web::WEB {
+                let warn = matches!(sim.vlt, VltState::NoTools(_)) && e == Engine::Verilator;
+                ui.selectable_value(&mut e, Engine::Verilator, if warn { RichText::new("Verilator").color(p.warn) } else { RichText::new("Verilator") }).on_hover_text(vtip).on_disabled_hover_text("The simulator cannot change during a run or a build");
+            }
         });
     });
+    if crate::web::WEB { e = Engine::Icarus; }
     if e != sim.engine { sim.set_engine(e); }
-    // G-13: the mapped netlist on the same stimulus (Icarus only)
+    // G-13: the mapped netlist on the same stimulus (Icarus only; not in the browser, it needs Yosys)
+    if crate::web::WEB { sim.netlist_cmp = false; return; }
     let can = idle && sim.engine == Engine::Icarus;
     if !can && sim.netlist_cmp && sim.engine != Engine::Icarus { sim.netlist_cmp = false; }
     ui.add_enabled(can, egui::Checkbox::new(&mut sim.netlist_cmp, "Compare with netlist"))
@@ -2478,7 +2565,8 @@ fn transport_items(ui: &mut Ui, _p: &Palette, sim: &mut Sim, ps2: bool) {
                 if ui.selectable_value(&mut sim.arrows_ps2, true, "Arrows: PS/2").changed() { sim.live_cfg_changed = true; }
             }).response.on_hover_text("Where the arrow keys, Enter and Space go: the board's buttons (BTNU, BTND, BTNL, BTNR, BTNC) or the USB keyboard (PS/2) as key codes. Saved for next time.");
         }
-        if ui.toggle_value(&mut sim.all_parts, "All parts").on_hover_text("The panel beside the board also lists the parts this design does not use, greyed out; each part's i button says what it is and how to use it. Saved for next time.").changed() { sim.live_cfg_changed = true; }
+        // (not in the browser: the panel's parts are not simulated there)
+        if !crate::web::WEB && ui.toggle_value(&mut sim.all_parts, "All parts").on_hover_text("The panel beside the board also lists the parts this design does not use, greyed out; each part's i button says what it is and how to use it. Saved for next time.").changed() { sim.live_cfg_changed = true; }
         ui.toggle_value(&mut sim.set_inputs, "Set inputs").on_hover_text("On: a click on a switch toggles it, a click on a button presses it, at the cursor time (kept in Inputs). Off: a click selects the part (Pin Assignment). With no inputs, switches and buttons stay at their idle level.");
     }
 }
@@ -3018,6 +3106,10 @@ pub fn checks(st: &State, proj: &Project, map: Option<&BoardMap>) -> Vec<Check> 
         for n in m.notes.iter().filter(|n| check_note(n)) {
             c(false, n.trim_start_matches("warning:").trim().to_string(), "From the constraints file. Click: open it.", Some(Jump::Constraints));
         }
+        // SIMILERA Web (author 2026-12-23): the parts the browser does not simulate, in one line (WEB-002; empty on the desktop)
+        if let Some(t) = boardsim::left_out_text(m) {
+            c(false, format!("[{}] {}", crate::web::BOARD_CODE, t.split(". ").next().unwrap_or(&t)), &t, None);
+        }
     }
     let sim = &st.sim;
     let vlt = sim.engine == boardsim::Engine::Verilator;
@@ -3165,7 +3257,8 @@ pub fn panel(ui: &mut Ui, p: &Palette, st: &mut State, proj: &Project) -> Out {
     // (two columns of it when the pane is short and wide)
     let sw = crate::ui_sensors::SIDE_W;
     let cols = if whole.height() < 560.0 && whole.width() >= 2.0 * sw + 400.0 { 2 } else { 1 };
-    let side_rect = (map.as_ref().map_or(false, |m| st.sim.all_parts || crate::ui_sensors::wanted(m)) && whole.width() >= 2.4 * sw)
+    // (not in the browser: its parts are not simulated there, boardsim::basic)
+    let side_rect = (!crate::web::WEB && map.as_ref().map_or(false, |m| st.sim.all_parts || crate::ui_sensors::wanted(m)) && whole.width() >= 2.4 * sw)
         .then(|| Rect::from_min_max(pos2(whole.right() - sw * cols as f32, whole.top()), whole.max));
     st.side_shown = side_rect.is_some();
     let rect = match side_rect { Some(sr) => Rect::from_min_max(whole.min, pos2(sr.left() - 4.0, whole.bottom())), None => whole };
@@ -3294,7 +3387,11 @@ pub fn panel(ui: &mut Ui, p: &Palette, st: &mut State, proj: &Project) -> Out {
                         let (res, t) = (res.clone().unwrap_or_default(), st.sim.input_time());
                         let idle = boardsim::idle_level(m, &res);
                         let r = if sh.kind == "switch" { let cur = st.sim.timeline.level_at(b, t, idle); st.sim.timeline.set(m, &res, t, !cur) } else { let w = st.sim.press_ns(); st.sim.timeline.press(m, &res, t, w, idle) };
-                        st.sim.status = match r { Ok(()) => format!("{} at {}: recorded in the timeline (Simulate to see it)", sh.label, fmt_ns(t)), Err(e) => e };
+                        st.sim.status = match r {
+                            Ok(()) if st.sim.live() => format!("{} at {}, the live end: the running simulation takes it at its next poll", sh.label, fmt_ns(t)),
+                            Ok(()) => format!("{} at {}: recorded in the timeline (Simulate to see it)", sh.label, fmt_ns(t)),
+                            Err(e) => e,
+                        };
                     }
                 }
                 (_, Some(b)) => { st.sim.status = format!("{} ({b}): selected. Turn on Set inputs to {} it in the simulation at the cursor", sh.label, if sh.kind == "switch" { "flip" } else { "press" }); }
@@ -3467,10 +3564,10 @@ mod tests {
     fn a_run_from_the_pane_shows_the_ps2_bytes_and_the_lock_leds() {
         let Ok(b) = std::env::var("SIMILERA_BUNDLE") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
         let b = std::path::PathBuf::from(b);
-        if !b.join("oss/bin/iverilog.exe").is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
+        if !b.join("oss/bin/iverilog.exe").fs_is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
         let work = std::env::temp_dir().join(format!("similera-paneps2-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work); std::fs::create_dir_all(&work).unwrap();
-        for e in std::fs::read_dir(core_fixture("ps2-keys")).unwrap().flatten() { if e.path().is_file() { std::fs::copy(e.path(), work.join(e.file_name())).unwrap(); } }
+        let _ = similera_core::fsx::remove_dir_all(&work); similera_core::fsx::create_dir_all(&work).unwrap();
+        for e in similera_core::fsx::read_dir(core_fixture("ps2-keys")).unwrap().flatten() { if e.path().fs_is_file() { similera_core::fsx::copy(e.path(), work.join(e.file_name())).unwrap(); } }
         let mut proj = Project::load(&work).unwrap();
         let ctx = egui::Context::default();
         let mut st = State::default();
@@ -3492,7 +3589,7 @@ mod tests {
         let mut shapes = vec![];
         for _ in 0..2 { shapes = frame2(&ctx, &mut st, None, &mut proj, vec![]); }
         assert!(has_text(&shapes, "Caps 1").is_some(), "the log is drawn");
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = similera_core::fsx::remove_dir_all(&work);
     }
 
     /// Report 72 (B4): on ps2-mouse with the device switched to the mouse, the section is the mouse's (wheel option, pad, Move); the hooks
@@ -3539,7 +3636,7 @@ mod tests {
     fn the_pc_mouse_moves_the_board_mouse_in_a_live_run() {
         let Ok(b) = std::env::var("SIMILERA_BUNDLE") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
         let b = std::path::PathBuf::from(b);
-        if !b.join("oss/bin/iverilog.exe").is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
+        if !b.join("oss/bin/iverilog.exe").fs_is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
         let work = scratch_copy("ps2-mouse", "panemouse");
         let mut proj = Project::load(&work).unwrap();
         let ctx = egui::Context::default();
@@ -3581,13 +3678,23 @@ mod tests {
         while st.sim.running() && t1.elapsed().as_secs() < 330 { std::thread::sleep(std::time::Duration::from_millis(100)); frame2(&ctx, &mut st, None, &mut proj, vec![]); }
         println!("mouse live: {} ms wall; {:?}", t0.elapsed().as_millis(), lines.iter().rev().take(4).collect::<Vec<_>>());
         assert_eq!(packets(&lines), (12, 9), "{lines:#?}");
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = similera_core::fsx::remove_dir_all(&work);
     }
     /// The time beside the controls keeps three decimals, so it does not change width while a live run grows.
     #[test]
     fn the_time_beside_the_controls_has_three_decimals() {
         assert_eq!([500, 1_500, 10_000_000, 10_200_000, 144_250_000, 2_000_000_000].map(fmt_ns_fixed), ["500 ns", "1.500 us", "10.000 ms", "10.200 ms", "144.250 ms", "2.000 s"]);
         assert_eq!(fmt_ns_fixed(10_000_000).len(), fmt_ns_fixed(10_234_000).len());
+    }
+
+    /// The speed shown beside LIVE (report 78 section 12): simulated time per second, two significant digits.
+    #[test]
+    fn live_speed_reads_as_simulated_time_per_second() {
+        assert_eq!(live_speed_text(1_234_000.0), "simulated 1.2 ms per second");
+        assert_eq!(live_speed_text(2_990_000.0), "simulated 3.0 ms per second");
+        assert_eq!(live_speed_text(45_000_000.0), "simulated 45 ms per second");
+        assert_eq!(live_speed_text(870_000.0), "simulated 870 us per second");
+        assert_eq!(live_speed_text(1.5e9), "simulated 1.5 s per second");
     }
 
     /// Live options: Auto refresh follows the frame cost (at most LIVE_AUTO_SHARE of one core); a chosen rate is kept; the hooks set both
@@ -3821,7 +3928,7 @@ mod tests {
     fn mini() -> Project { Project::load(&core_fixture("mini-cpu")).expect("mini-cpu fixture loads") }
     /// A stored run (`core/tests/fixtures/board-vcd`, written by `similera-cli board-sim --run-sim`) loaded into the pane as if it had just run.
     fn load_replay(st: &mut State, proj: &Project, vcd: &str, run_ns: u64) -> String {
-        let text = std::fs::read_to_string(core_fixture("board-vcd").join(vcd)).unwrap();
+        let text = similera_core::fsx::read_to_string(core_fixture("board-vcd").join(vcd)).unwrap();
         let m = boardsim::map(proj, &BoardPack::builtin("nexys_a7_100").unwrap());
         st.sim.set_replay(Replay::from_text(m, &text, run_ns).unwrap());
         text
@@ -3887,13 +3994,13 @@ mod tests {
     #[test]
     fn a_multiplexed_display_shows_its_digits_by_persistence() {
         let dir = std::env::temp_dir().join(format!("similera-seg7-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("d.v"), "module d (input wire clk, output wire [6:0] seg, output wire [7:0] an);\nendmodule\n").unwrap();
+        let _ = similera_core::fsx::remove_dir_all(&dir); similera_core::fsx::create_dir_all(&dir).unwrap();
+        similera_core::fsx::write(dir.join("d.v"), "module d (input wire clk, output wire [6:0] seg, output wire [7:0] an);\nendmodule\n").unwrap();
         let mut x = String::from("set_property PACKAGE_PIN E3 [get_ports clk]\n");
         for (i, pin) in ["T10", "R10", "K16", "K13", "P15", "T11", "L18"].iter().enumerate() { x.push_str(&format!("set_property PACKAGE_PIN {pin} [get_ports {{seg[{i}]}}]\n")); }
         for (i, pin) in ["J17", "J18", "T9", "J14", "P14", "T14", "K2", "U13"].iter().enumerate() { x.push_str(&format!("set_property PACKAGE_PIN {pin} [get_ports {{an[{i}]}}]\n")); }
-        std::fs::write(dir.join("d.xdc"), x).unwrap();
-        std::fs::write(dir.join("similera.proj"), "format=1\nname=d\ntop=d\npart=xc7a100tcsg324-1\n").unwrap();
+        similera_core::fsx::write(dir.join("d.xdc"), x).unwrap();
+        similera_core::fsx::write(dir.join("similera.proj"), "format=1\nname=d\ntop=d\npart=xc7a100tcsg324-1\n").unwrap();
         let mut proj = Project::load(&dir).unwrap();
         let mut vcd = String::from("$timescale 1ns $end\n$scope module similera_board_tb $end\n$var wire 7 ! seg [6:0] $end\n$var wire 8 \" an [7:0] $end\n$upscope $end\n$enddefinitions $end\n");
         for k in 0..20u64 {
@@ -3925,7 +4032,7 @@ mod tests {
         st.sim.cursor_ns = 800_000;
         frame2(&ctx, &mut st, None, &mut proj, vec![]);
         assert_eq!(digits8(&st.shown), core::array::from_fn(|d| digit_mask((b'0' + d as u8) as char)));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = similera_core::fsx::remove_dir_all(&dir);
     }
 
     /// With "Click sets inputs", a click on SW0 toggles it at the cursor and a click on BTNC records a press (two changes); the switch is drawn up.
@@ -3960,10 +4067,10 @@ mod tests {
     #[test]
     fn a_pwm_rgb_led_shows_its_time_averaged_brightness() {
         let dir = std::env::temp_dir().join(format!("similera-guipwm-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("d.v"), "module d (input wire clk, output wire r, output wire g, output wire b);\nendmodule\n").unwrap();
-        std::fs::write(dir.join("d.xdc"), "set_property PACKAGE_PIN N15 [get_ports r]\nset_property PACKAGE_PIN M16 [get_ports g]\nset_property PACKAGE_PIN R12 [get_ports b]\nset_property PACKAGE_PIN E3 [get_ports clk]\n").unwrap();
-        std::fs::write(dir.join("similera.proj"), "format=1\nname=d\ntop=d\npart=xc7a100tcsg324-1\n").unwrap();
+        let _ = similera_core::fsx::remove_dir_all(&dir); similera_core::fsx::create_dir_all(&dir).unwrap();
+        similera_core::fsx::write(dir.join("d.v"), "module d (input wire clk, output wire r, output wire g, output wire b);\nendmodule\n").unwrap();
+        similera_core::fsx::write(dir.join("d.xdc"), "set_property PACKAGE_PIN N15 [get_ports r]\nset_property PACKAGE_PIN M16 [get_ports g]\nset_property PACKAGE_PIN R12 [get_ports b]\nset_property PACKAGE_PIN E3 [get_ports clk]\n").unwrap();
+        similera_core::fsx::write(dir.join("similera.proj"), "format=1\nname=d\ntop=d\npart=xc7a100tcsg324-1\n").unwrap();
         let m = boardsim::map(&Project::load(&dir).unwrap(), &BoardPack::builtin("nexys_a7_100").unwrap());
         let mut vcd = String::from("$timescale 1ns $end\n$scope module similera_board_tb $end\n$var wire 1 ! r $end\n$var wire 1 \" g $end\n$var wire 1 # b $end\n$upscope $end\n$enddefinitions $end\n#0\n0!\n1\"\n0#\n");
         for k in 0..10u64 { vcd += &format!("#{}\n1!\n#{}\n0!\n", 4000 * k + 1000, 4000 * k + 2000); }
@@ -3976,7 +4083,7 @@ mod tests {
         // at 33.5 us the red bit is high, but it is pulsing: still the average, not full red
         let v = picture(&r, &l, 33_500, boardsim::PERSIST_WINDOW_NS, boardsim::PERSIST_THRESHOLD, &crate::theme::palette(true));
         assert_eq!(v.rgb.get("led16_r").copied(), Some(rgb(137, 255, 0)));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = similera_core::fsx::remove_dir_all(&dir);
     }
 
     /// Centre on screen of a part a click moves (`touch_key`), e.g. "prog" or "power".
@@ -4520,10 +4627,10 @@ mod tests {
     fn a_run_from_the_pane_sends_and_receives_serial_text_in_icarus() {
         let Ok(b) = std::env::var("SIMILERA_BUNDLE") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
         let b = std::path::PathBuf::from(b);
-        if !b.join("oss/bin/iverilog.exe").is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
+        if !b.join("oss/bin/iverilog.exe").fs_is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
         let work = std::env::temp_dir().join(format!("similera-paneu-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work); std::fs::create_dir_all(&work).unwrap();
-        for e in std::fs::read_dir(core_fixture("uart-hi")).unwrap().flatten() { if e.path().is_file() { std::fs::copy(e.path(), work.join(e.file_name())).unwrap(); } }
+        let _ = similera_core::fsx::remove_dir_all(&work); similera_core::fsx::create_dir_all(&work).unwrap();
+        for e in similera_core::fsx::read_dir(core_fixture("uart-hi")).unwrap().flatten() { if e.path().fs_is_file() { similera_core::fsx::copy(e.path(), work.join(e.file_name())).unwrap(); } }
         let mut proj = Project::load(&work).unwrap();
         let ctx = egui::Context::default();
         let mut st = State::default();
@@ -4539,7 +4646,7 @@ mod tests {
         assert_eq!(boardsim::escape(&got), "HIhey\\n");
         assert!(!st.sim.stale());
         println!("pane run: {} (wall {:.1} s)", st.sim.status, t0.elapsed().as_secs_f64());
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = similera_core::fsx::remove_dir_all(&work);
     }
 
     /// The whole loop from the pane (needs SIMILERA_BUNDLE; skipped without it): MINI-CPU with the two parameter overrides typed, 2 ms, Run on a
@@ -4548,10 +4655,10 @@ mod tests {
     fn a_run_from_the_pane_simulates_mini_cpu_in_icarus() {
         let Ok(b) = std::env::var("SIMILERA_BUNDLE") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
         let b = std::path::PathBuf::from(b);
-        if !b.join("oss/bin/iverilog.exe").is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
+        if !b.join("oss/bin/iverilog.exe").fs_is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
         let work = std::env::temp_dir().join(format!("similera-paneb3-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work); std::fs::create_dir_all(&work).unwrap();
-        for e in std::fs::read_dir(core_fixture("mini-cpu")).unwrap().flatten() { if e.path().is_file() { std::fs::copy(e.path(), work.join(e.file_name())).unwrap(); } }
+        let _ = similera_core::fsx::remove_dir_all(&work); similera_core::fsx::create_dir_all(&work).unwrap();
+        for e in similera_core::fsx::read_dir(core_fixture("mini-cpu")).unwrap().flatten() { if e.path().fs_is_file() { similera_core::fsx::copy(e.path(), work.join(e.file_name())).unwrap(); } }
         let mut proj = Project::load(&work).unwrap();
         let ctx = egui::Context::default();
         let mut st = State::default();
@@ -4572,7 +4679,7 @@ mod tests {
         st.sim.test_cmd("run=3ms", None);
         assert!(st.sim.stale(), "a changed run length makes the shown run stale");
         println!("pane run: {} (wall {:.1} s)", st.sim.status, t0.elapsed().as_secs_f64());
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = similera_core::fsx::remove_dir_all(&work);
     }
 
     /// The VGA monitor from the pane (needs SIMILERA_BUNDLE): the VGA demo, 34 ms; the sensor panel shows the monitor; after the run the frame
@@ -4581,10 +4688,10 @@ mod tests {
     fn a_run_from_the_pane_shows_the_vga_frame_in_the_monitor() {
         let Ok(b) = std::env::var("SIMILERA_BUNDLE") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
         let b = std::path::PathBuf::from(b);
-        if !b.join("oss/bin/iverilog.exe").is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
+        if !b.join("oss/bin/iverilog.exe").fs_is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
         let work = std::env::temp_dir().join(format!("similera-panevga-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work); std::fs::create_dir_all(&work).unwrap();
-        for e in std::fs::read_dir(core_fixture("vga-demo")).unwrap().flatten() { if e.path().is_file() { std::fs::copy(e.path(), work.join(e.file_name())).unwrap(); } }
+        let _ = similera_core::fsx::remove_dir_all(&work); similera_core::fsx::create_dir_all(&work).unwrap();
+        for e in similera_core::fsx::read_dir(core_fixture("vga-demo")).unwrap().flatten() { if e.path().fs_is_file() { similera_core::fsx::copy(e.path(), work.join(e.file_name())).unwrap(); } }
         let mut proj = Project::load(&work).unwrap();
         let ctx = egui::Context::default();
         let mut st = State::default();
@@ -4608,7 +4715,7 @@ mod tests {
         frame2(&ctx, &mut st, None, &mut proj, vec![]);
         assert!(st.state_line().contains("board_vga_small=- board_vga_big=-"), "{}", st.state_line());
         println!("pane VGA run: {} (wall {:.1} s)", st.sim.status, t0.elapsed().as_secs_f64());
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = similera_core::fsx::remove_dir_all(&work);
     }
 
     #[test]
@@ -4783,14 +4890,14 @@ mod tests {
     /// A fresh copy of a core fixture (with its sub-folders) in the temp folder.
     fn scratch_copy(name: &str, tag: &str) -> std::path::PathBuf {
         fn copy(from: &std::path::Path, to: &std::path::Path) {
-            std::fs::create_dir_all(to).unwrap();
-            for e in std::fs::read_dir(from).unwrap().flatten() {
+            similera_core::fsx::create_dir_all(to).unwrap();
+            for e in similera_core::fsx::read_dir(from).unwrap().flatten() {
                 let (s, d) = (e.path(), to.join(e.file_name()));
-                if s.is_dir() { if e.file_name() != "build" && e.file_name() != "runs" { copy(&s, &d); } } else { std::fs::copy(&s, &d).unwrap(); }
+                if s.fs_is_dir() { if e.file_name() != "build" && e.file_name() != "runs" { copy(&s, &d); } } else { similera_core::fsx::copy(&s, &d).unwrap(); }
             }
         }
         let work = std::env::temp_dir().join(format!("similera-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = similera_core::fsx::remove_dir_all(&work);
         copy(&core_fixture(name), &work);
         work
     }
@@ -4835,7 +4942,7 @@ mod tests {
     fn a_run_from_the_pane_shows_the_card_log_and_saves_the_card() {
         let Ok(b) = std::env::var("SIMILERA_BUNDLE") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
         let b = std::path::PathBuf::from(b);
-        if !b.join("oss/bin/iverilog.exe").is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
+        if !b.join("oss/bin/iverilog.exe").fs_is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
         let work = scratch_copy("sd-demo", "panesd");
         let mut proj = Project::load(&work).unwrap();
         let ctx = egui::Context::default();
@@ -4847,7 +4954,7 @@ mod tests {
         let t0 = Instant::now();
         while st.sim.running() && t0.elapsed().as_secs() < 120 { std::thread::sleep(std::time::Duration::from_millis(100)); frame2(&ctx, &mut st, None, &mut proj, vec![]); }
         assert!(st.sim.status.starts_with("Simulated"), "{} {:?}", st.sim.status, st.sim.log);
-        let file = std::fs::read_to_string(work.join("build").join(boardsim::SD_LOG)).unwrap();
+        let file = similera_core::fsx::read_to_string(work.join("build").join(boardsim::SD_LOG)).unwrap();
         assert!(file.lines().count() >= 15, "{file}");
         // the log up to the cursor: the file's lines up to that time
         for t in [0u64, 1_000_000, 2_000_000, 3_000_000] {
@@ -4865,7 +4972,7 @@ mod tests {
         let out = work.join("saved.img");
         st.sim.test_cmd(&format!("sdsave={}", out.display()), Some(&m));
         assert!(st.sim.status.starts_with("Saved the card image") && st.sim.status.contains("1 block(s)"), "{}", st.sim.status);
-        let saved = std::fs::read(&out).unwrap();
+        let saved = similera_core::fsx::read(&out).unwrap();
         assert_eq!(&saved[100 * 512..100 * 512 + 4], &[0x5A, 0x5B, 0x58, 0x59], "block 100 is the pattern i ^ 5A");
         // a live run: the log grows while it runs
         assert!(st.sim.test_cmd("live", Some(&m)));
@@ -4883,7 +4990,7 @@ mod tests {
         while st.sim.running() && t0.elapsed().as_secs() < 90 { std::thread::sleep(std::time::Duration::from_millis(100)); frame2(&ctx, &mut st, None, &mut proj, vec![]); }
         assert!(lens.len() >= 2 && *lens.last().unwrap() >= 15, "the log grows while the live run runs: {lens:?}");
         println!("live log lengths {lens:?}");
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = similera_core::fsx::remove_dir_all(&work);
     }
 
     // ------------------------------------------------------------------------------------------------ U-2: one rule for the pane and the ribbon
@@ -5174,10 +5281,10 @@ mod tests {
         // a live run: the file grows, cut mid-line; read in steps, the rows are those of the whole log (report 69 section 5)
         let f = std::env::temp_dir().join(format!("similera-xadc-rows-{}.log", std::process::id()));
         let mut x = crate::ui_sensors::XadcRows::default();
-        for n in (0..log.len()).step_by(7).chain([log.len()]) { std::fs::write(&f, &log[..n]).unwrap(); x.update_from(&f); }
+        for n in (0..log.len()).step_by(7).chain([log.len()]) { similera_core::fsx::write(&f, &log[..n]).unwrap(); x.update_from(&f); }
         assert_eq!(x.lines_at(10_000, 200), xadc_log_lines(log, 10_000, 200));
         assert_eq!(x.lines_at(4_000, 2), xadc_log_lines(log, 4_000, 2));
-        let _ = std::fs::remove_file(&f);
+        let _ = similera_core::fsx::remove_file(&f);
     }
 
     /// Report 66 acceptance 10 (needs SIMILERA_BUNDLE): a run of `xadc-demo` (MODE 1, VAUX3 at 0.5 V) from the pane; the DRP list up to the
@@ -5186,7 +5293,7 @@ mod tests {
     fn a_run_from_the_pane_shows_the_drp_list_and_a_live_slider_move() {
         let Ok(b) = std::env::var("SIMILERA_BUNDLE") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
         let b = std::path::PathBuf::from(b);
-        if !b.join("oss/bin/iverilog.exe").is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
+        if !b.join("oss/bin/iverilog.exe").fs_is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
         let work = scratch_copy("xadc-demo", "panexadc");
         let mut proj = Project::load(&work).unwrap();
         let ctx = egui::Context::default();
@@ -5198,7 +5305,7 @@ mod tests {
         let t0 = Instant::now();
         while st.sim.running() && t0.elapsed().as_secs() < 120 { std::thread::sleep(std::time::Duration::from_millis(100)); frame2(&ctx, &mut st, None, &mut proj, vec![]); }
         assert!(st.sim.status.starts_with("Simulated"), "{} {:?}", st.sim.status, st.sim.log);
-        let file = std::fs::read_to_string(work.join("build").join(similera_core::xprims::XADC_LOG_BOARD)).unwrap();
+        let file = similera_core::fsx::read_to_string(work.join("build").join(similera_core::xprims::XADC_LOG_BOARD)).unwrap();
         st.sim.cursor_ns = 100_000;
         let s = frame2(&ctx, &mut st, None, &mut proj, vec![]);
         let shown = st.sim.xadc_lines(100_000, 200);
@@ -5218,16 +5325,16 @@ mod tests {
             let end = st.sim.replay.as_ref().map_or(0, |r| r.end_ns);
             if moved.is_none() && st.sim.shown_live && end > 50_000 { let t = st.sim.input_time(); st.sim.status = st.sim.set_xadc(t, 3, boardsim::Wave::dc(0.75)); moved = Some(t); }
             // the model flushes its log every 256 lines: run on until the reads after the move are in the file
-            if moved.is_some() && std::fs::read_to_string(work.join("build").join(similera_core::xprims::XADC_LOG_BOARD)).map_or(false, |l| l.contains("drp rd 13h c000h")) { break; }
+            if moved.is_some() && similera_core::fsx::read_to_string(work.join("build").join(similera_core::xprims::XADC_LOG_BOARD)).map_or(false, |l| l.contains("drp rd 13h c000h")) { break; }
         }
         assert!(st.sim.live() && moved.is_some(), "still running, the slider moved: {:?}", st.sim.status);
         st.sim.stop();
         while st.sim.running() && t0.elapsed().as_secs() < 90 { std::thread::sleep(std::time::Duration::from_millis(100)); frame2(&ctx, &mut st, None, &mut proj, vec![]); }
-        let log = std::fs::read_to_string(work.join("build").join(similera_core::xprims::XADC_LOG_BOARD)).unwrap();
+        let log = similera_core::fsx::read_to_string(work.join("build").join(similera_core::xprims::XADC_LOG_BOARD)).unwrap();
         let first = log.lines().find(|l| l.ends_with("drp rd 13h c000h")).map(|l| l.split('\t').next().unwrap().parse::<u64>().unwrap() / 1000);
         assert!(log.contains("drp rd 13h 8000h") && first.map_or(false, |f| f >= moved.unwrap()), "the live run reads 0.5 V, then 0.75 V after the move at {moved:?} (first at {first:?})");
         println!("live: moved at {moved:?} ns, first C000h read at {first:?} ns");
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = similera_core::fsx::remove_dir_all(&work);
     }
 
     /// Report 67 acceptance (no run): the Quad-SPI flash section is shown for `qspi-demo` and not for `led4`; the hooks set the source, the
@@ -5257,7 +5364,7 @@ mod tests {
         assert!(st.sim.status.starts_with("Reset flash: the project's flash state is the files"), "{}", st.sim.status);
         let r = boardsim::qspi::state_regs(&work).unwrap();
         assert!(r.chip == Chip::Fl127s && r.cr1 == 2, "{r:?}");
-        let img = std::fs::read(work.join("board-state").join("qspi.bin")).unwrap();
+        let img = similera_core::fsx::read(work.join("board-state").join("qspi.bin")).unwrap();
         assert!(img.len() == boardsim::qspi::SIZE && img[0x400000..0x400010] == (0u8..16).collect::<Vec<_>>()[..] && img[0x400010] == 0xFF);
         // another chip than the state's: the section says so
         st.sim.test_cmd("flashchip=fl128s", Some(&m));
@@ -5266,7 +5373,7 @@ mod tests {
         // the hex view's lines
         let l = crate::ui_sensors::hex_lines(0x400000, &[0x41, 0x42, 0x00, 0xFF]);
         assert_eq!(l, vec!["400000  41 42 00 FF  AB..".to_string()]);
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = similera_core::fsx::remove_dir_all(&work);
     }
 
     /// Report 67 acceptance (needs SIMILERA_BUNDLE): a run of `qspi-demo` (MODE 2: a page program at 400100h) from the pane with the source
@@ -5276,7 +5383,7 @@ mod tests {
     fn a_run_from_the_pane_shows_the_flash_at_the_cursor() {
         let Ok(b) = std::env::var("SIMILERA_BUNDLE") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
         let b = std::path::PathBuf::from(b);
-        if !b.join("oss/bin/iverilog.exe").is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
+        if !b.join("oss/bin/iverilog.exe").fs_is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
         let work = scratch_copy("qspi-demo", "paneqspi");
         let mut proj = Project::load(&work).unwrap();
         let ctx = egui::Context::default();
@@ -5313,10 +5420,10 @@ mod tests {
         let out = work.join("at-pp.bin");
         st.sim.test_cmd(&format!("flashsave={}", out.display()), Some(&m));
         assert!(st.sim.status.starts_with("Saved the flash image"), "{}", st.sim.status);
-        let img = std::fs::read(&out).unwrap();
+        let img = similera_core::fsx::read(&out).unwrap();
         assert!(img.len() == boardsim::qspi::SIZE && img[0x400100] == 0xFF && img[0x400000..0x400010] == (0u8..16).collect::<Vec<_>>()[..]);
         // the project's state keeps the program
-        let state = std::fs::read(work.join("board-state").join("qspi.bin")).unwrap();
+        let state = similera_core::fsx::read(work.join("board-state").join("qspi.bin")).unwrap();
         assert!(state[0x400100..0x400110].iter().all(|x| *x == 0xA5));
         // a live run (after Reset flash: 400100h erased again) shows the program's bytes at the live end while it runs
         st.sim.test_cmd("flashreset", Some(&m));
@@ -5338,7 +5445,7 @@ mod tests {
         st.sim.stop();
         while st.sim.running() && t0.elapsed().as_secs() < 90 { std::thread::sleep(std::time::Duration::from_millis(100)); frame2(&ctx, &mut st, None, &mut proj, vec![]); }
         println!("pp at {pp} ns, done at {done} ns; live: A5h seen at the live end {seen:?} ns");
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = similera_core::fsx::remove_dir_all(&work);
     }
 
     /// Report 68 acceptance 11 (no run): the Ethernet section is shown for `eth-demo` and not for `led4`; the hooks set the settings and
@@ -5384,7 +5491,7 @@ mod tests {
         assert_eq!(crate::ui_sensors::eth_hex_lines(&[0xFF; 18]), vec!["0000  FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF".to_string(), "0010  FF FF".to_string()]);
         let ps = eth::state_at(&eth::log_lines("0\tinit timing scaled partner 100fd\n10\treset low\n20\treset high mode 111 phyad 1\n30\tlink up 100fd\n40\tsmi rd 01h 01h 782dh\n"), 100_000_000);
         assert_eq!(crate::ui_sensors::eth_state_text(&ps), "Link up, 100fd; cable in, energy on, nINT high\nLD24 on, LD23 on\nRegisters (last read or written): 01h=782Dh");
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = similera_core::fsx::remove_dir_all(&work);
     }
 
     /// Report 68 acceptance 9 and 11 (needs SIMILERA_BUNDLE): a run of `eth-demo` (MODE 2: answers ARP and ping) from the pane; the frames up
@@ -5396,7 +5503,7 @@ mod tests {
         // Verilator (built first, as the Build button does)
         let Ok(b) = std::env::var("SIMILERA_BUNDLE") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
         let b = std::path::PathBuf::from(b);
-        if !b.join("oss/bin/iverilog.exe").is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
+        if !b.join("oss/bin/iverilog.exe").fs_is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
         let port = 5000u16;
         if std::net::UdpSocket::bind((boardsim::bridge::ADDR, port)).is_err() { println!("skipped: 127.0.0.2:5000 is in use"); return; }
         for engine in ["icarus", "verilator"] {
@@ -5440,14 +5547,14 @@ mod tests {
             assert!(st.sim.eth_bridge.is_none(), "the bridge closes when the run ends");
             let fs = st.sim.eth_frames().cloned().unwrap_or_default();
             assert!(fs.iter().any(|f| f.dir == 1) && fs.iter().any(|f| f.dir == 0), "{engine}: both frames are in the journal");
-            let _ = std::fs::remove_dir_all(&work);
+            let _ = similera_core::fsx::remove_dir_all(&work);
         }
     }
     #[test]
     fn a_run_from_the_pane_shows_the_frames_and_a_live_ping_is_answered() {
         let Ok(b) = std::env::var("SIMILERA_BUNDLE") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
         let b = std::path::PathBuf::from(b);
-        if !b.join("oss/bin/iverilog.exe").is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
+        if !b.join("oss/bin/iverilog.exe").fs_is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
         let work = scratch_copy("eth-demo", "paneeth");
         let mut proj = Project::load(&work).unwrap();
         let ctx = egui::Context::default();
@@ -5495,6 +5602,6 @@ mod tests {
         st.sim.stop();
         while st.sim.running() && t0.elapsed().as_secs() < 120 { std::thread::sleep(std::time::Duration::from_millis(100)); frame2(&ctx, &mut st, None, &mut proj, vec![]); }
         println!("live: ping sent at the live end {sent:?} ns, answered {answered:?}");
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = similera_core::fsx::remove_dir_all(&work);
     }
 }

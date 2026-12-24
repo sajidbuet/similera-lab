@@ -54,7 +54,7 @@ impl State {
             ui.label(RichText::new("The project has no constraints file (.xdc): add one (Pin Assignment writes it).").color(p.dim));
             return out;
         };
-        let mtime = std::fs::metadata(proj.dir.join("build").join("pnr.log")).and_then(|m| m.modified()).ok();
+        let mtime = similera_core::fsx::metadata(proj.dir.join("build").join("pnr.log")).and_then(|m| m.modified()).ok();
         if mtime != self.rep_time { self.rep_time = mtime; self.rep = mtime.map(|_| similera_core::report::load(&proj.dir)); }
         let rep = self.rep.as_ref();
         let doc = &proj.docs[xi];

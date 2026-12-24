@@ -23,7 +23,7 @@ pub struct State {
     pub running: bool,
     /// the window was opened at least once with a finished run (the first-run page is shown once)
     pub shown_once: bool,
-    copied_at: Option<std::time::Instant>,
+    copied_at: Option<web_time::Instant>,
 }
 
 impl State {
@@ -41,7 +41,7 @@ impl State {
         self.report = None;
         self.running = true;
         let ctx = ctx.clone();
-        std::thread::spawn(move || {
+        similera_core::task::spawn(move || {
             let tx2 = tx.clone();
             let ctx2 = ctx.clone();
             let rep = doctor::run_with(&opts, &mut |c| { let _ = tx2.send(Msg::One(c)); ctx2.request_repaint(); });
@@ -142,7 +142,7 @@ pub fn show(ctx: &egui::Context, st: &mut State, p: &Palette, opts: &dyn Fn() ->
         if top && ctx.input(|i| i.key_pressed(egui::Key::Escape)) { open = false; }
     }
     if recheck { let o = opts(); st.start(ctx, o); }
-    if copy { crate::export::copy_text(ctx, st.text()); st.copied_at = Some(std::time::Instant::now()); ctx.request_repaint_after(std::time::Duration::from_millis(2100)); }
+    if copy { crate::export::copy_text(ctx, st.text()); st.copied_at = Some(web_time::Instant::now()); ctx.request_repaint_after(std::time::Duration::from_millis(2100)); }
     st.open = open;
 }
 

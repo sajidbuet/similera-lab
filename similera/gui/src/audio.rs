@@ -95,8 +95,8 @@ pub fn play(s: &[i16], rate: u32, stop: Option<&std::sync::atomic::AtomicBool>) 
         let mut r = waveOutPrepareHeader(h, &mut hdr, sz);
         if r == 0 { r = waveOutWrite(h, &mut hdr, sz); }
         if r == 0 {
-            let limit = std::time::Instant::now() + std::time::Duration::from_secs_f32(n as f32 / rate as f32 + 2.0);
-            while !done(&hdr) && std::time::Instant::now() < limit {
+            let limit = web_time::Instant::now() + std::time::Duration::from_secs_f32(n as f32 / rate as f32 + 2.0);
+            while !done(&hdr) && web_time::Instant::now() < limit {
                 if stop.map_or(false, |x| x.load(std::sync::atomic::Ordering::Relaxed)) { break; }
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
@@ -109,7 +109,11 @@ pub fn play(s: &[i16], rate: u32, stop: Option<&std::sync::atomic::AtomicBool>) 
     Ok(())
 }
 #[cfg(not(windows))]
-pub fn play(_s: &[i16], _rate: u32, _stop: Option<&std::sync::atomic::AtomicBool>) -> Result<(), String> { Err("sound output is only available on Windows".into()) }
+pub fn play(_s: &[i16], _rate: u32, _stop: Option<&std::sync::atomic::AtomicBool>) -> Result<(), String> {
+    // SIMILERA Web (EW-4): returns at once (the Windows version waits until the sound has played, which would hold the page)
+    if crate::web::WEB { return Err("playing the sound is not available in SIMILERA Web: play it in the desktop SIMILERA".into()); }
+    Err("sound output is only available on Windows".into())
+}
 
 #[cfg(test)]
 mod tests {

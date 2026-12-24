@@ -43,6 +43,8 @@ impl State {
                     if b.clicked() { self.line = None; self.line_job = Some(coverage::start_line_run(proj.dir.clone(), tools.clone())); }
                     if running { ui.spinner(); ui.label(RichText::new("building and running the testbench with Verilator (the first build takes about half a minute) ...").color(p.dim)); }
                 }
+                // SIMILERA Web (EW-4): no Verilator in a browser (the line says so instead of "not installed on this PC")
+                Some(Err(_)) if crate::web::WEB => { ui.add(egui::Label::new(RichText::new(crate::web::text(crate::web::Need::LineCov)).small().color(p.dim)).wrap()); }
                 Some(Err(e)) => { ui.label(RichText::new(format!("not available: Verilator and g++ are not installed on this PC (they are not part of the tool bundle): {e}")).small().color(p.dim)); }
                 None => {}
             }

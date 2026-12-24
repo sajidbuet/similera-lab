@@ -10,7 +10,7 @@
 // `tool:<toolbar button>`, `tab:<dock tab title>`, `src:<Sources file name>`.
 use eframe::egui::{self, pos2, vec2, Color32, Id, Pos2, Rect, Stroke};
 use similera_core::lab::Do;
-use std::time::Instant;
+use web_time::Instant;
 
 const ON: &str = "similera_guide_on";
 const LIST: &str = "similera_guide_anchors";

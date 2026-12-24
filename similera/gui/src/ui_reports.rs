@@ -89,7 +89,7 @@ pub fn show(ui: &mut Ui, p: &Palette, st: &mut State, dir: &Path, nextpnr: &Path
                 let (tx, rx) = std::sync::mpsc::channel();
                 st.rerun = Some(rx);
                 let ctx = ui.ctx().clone();
-                std::thread::spawn(move || { let _ = tx.send(report::rerun_paths(&d, &n)); ctx.request_repaint(); });
+                similera_core::task::spawn(move || { let _ = tx.send(report::rerun_paths(&d, &n)); ctx.request_repaint(); });
             }
         }
         if st.rerun.is_some() { ui.label(RichText::new("running nextpnr with --report ...").color(p.dim)); }
@@ -317,9 +317,9 @@ fn timing(ui: &mut Ui, p: &Palette, r: &RunReport, out: &mut Out) {
 fn export(dir: &Path, r: &RunReport, ext: &str) -> String {
     let text = if ext == "md" { report::to_markdown(r) } else { report::to_csv(r) };
     let d = dir.join("reports");
-    let _ = std::fs::create_dir_all(&d);
+    let _ = similera_core::fsx::create_dir_all(&d);
     let name = format!("{}-report.{ext}", if r.top.is_empty() { "project" } else { &r.top });
-    match std::fs::write(d.join(&name), text) { Ok(_) => format!("Exported reports/{name}"), Err(e) => format!("Export failed: {e}") }
+    match similera_core::fsx::write(d.join(&name), text) { Ok(_) => format!("Exported reports/{name}"), Err(e) => format!("Export failed: {e}") }
 }
 
 #[cfg(test)]

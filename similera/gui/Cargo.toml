@@ -9,10 +9,18 @@ description = "SIMILERA GUI (egui shell on the core library)"
 [features]
 # DEC-120: the lab edition: test hooks that let a script drive the window (SIMILERA_INJECT, SIMILERA_STATE, SIMILERA_DEMO, ...) are compiled out
 lab = ["similera-core/lab"]
+# the browser build (similera-web): edition name and icon "Web", otherwise the lab edition
+web = ["lab", "similera-core/web"]
+
+# SIMILERA Web (report 78): the GUI is a library (the desktop program and the browser crate `similera-web` both start `create_app`); its root
+# keeps the file name main.rs so that branches made before the split still merge
+[lib]
+name = "similera_gui"
+path = "src/main.rs"
 
 [[bin]]
 name = "similera"
-path = "src/main.rs"
+path = "src/desktop.rs"
 
 [dependencies]
 similera-core = { path = "../core" }
@@ -27,3 +35,11 @@ skrifa = "0.49"
 raw-window-handle = "0.6"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+web-time = "=1.1.0"   # SIMILERA Web (report 78): Instant/SystemTime that work in a browser; std::time on the desktop (THIRD_PARTY.md, 2026-12-23)
+
+# SIMILERA Web (report 78): only in the browser build (the file picker's futures and the download link); THIRD_PARTY.md, 2026-12-23
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "=0.4.80"
+js-sys = "=0.3.107"
+web-sys = { version = "=0.3.107", features = ["Window", "Document", "Element", "HtmlElement", "HtmlAnchorElement", "Blob", "Url"] }

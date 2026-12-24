@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Sajid Muhaimin Choudhury.
 // Headless entry (spec 2.1). Exit codes: 0 ok; 1 a flow step failed; 2 usage error or command not implemented yet; 3 a tool is missing (FLW-001); 4 detect found a state other than Ready, or `program` refused before loading (state, part mismatch, unverifiable board).
+use crate::fsx::PathExt as _;
 use crate::bundle::{self, Tools};
 use crate::flow::{self, Cfg, Event, Step};
 use crate::hw::{self, BoardState, FakeLoader, Guard, Loader, Outcome};
@@ -131,7 +132,7 @@ fn cmd_new(a: &[String]) -> i32 {
 }
 
 fn newest_run(dir: &Path) -> Option<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir.join("runs")).ok()?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    let mut v: Vec<PathBuf> = crate::fsx::read_dir(dir.join("runs")).ok()?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.fs_is_dir()).collect();
     v.sort();
     v.pop()
 }
@@ -193,7 +194,7 @@ pub(crate) fn cmd_flow(a: &[String], build: bool) -> i32 {
         }
     }
     if let Some(r) = newest_run(&dir) { println!("run folder: {}", r.display()); }
-    if build && ok { if let Ok(m) = std::fs::metadata(&bit) { println!("bitstream: {} ({} bytes)", bit.display(), m.len()); } }
+    if build && ok { if let Ok(m) = crate::fsx::metadata(&bit) { println!("bitstream: {} ({} bytes)", bit.display(), m.len()); } }
     // a PCK error refused the run before any tool started: exit 5 (spec 5.1.6); a message a severity rule made an Error fails the command (G-16)
     if missing { 3 } else if pack_refused { 5 } else if !ok || tb_fail || promoted { 1 } else { 0 }
 }
@@ -202,7 +203,7 @@ pub(crate) fn cmd_flow(a: &[String], build: bool) -> i32 {
 /// `Err(code)` when no bundle is found (exit 3).
 fn make_loader(a: &[String], fake_flag: &str, cwd: &Path) -> Result<Box<dyn Loader>, i32> {
     if let Some(f) = opt(a, fake_flag) {
-        let read = |p: &str| match std::fs::read(p) { Ok(b) => Ok(String::from_utf8_lossy(&b).to_string()), Err(e) => { eprintln!("cannot read {p}: {e}"); Err(2) } };
+        let read = |p: &str| match crate::fsx::read(p) { Ok(b) => Ok(String::from_utf8_lossy(&b).to_string()), Err(e) => { eprintln!("cannot read {p}: {e}"); Err(2) } };
         let det = read(&f)?;
         let scan = match opt(a, "--fake-scan") { Some(s) => read(&s)?, None => String::new() };
         return Ok(Box::new(FakeLoader::new(&scan, &det)));
@@ -214,7 +215,7 @@ fn make_loader(a: &[String], fake_flag: &str, cwd: &Path) -> Result<Box<dyn Load
         // Settings > Loader backend as a flag: `auto` decides per board (D2XX on FTDI's driver, openFPGALoader on a libusb-type driver); a bundle is optional
         Some("auto") => {
             let explicit = opt(a, "--bundle").map(PathBuf::from);
-            let ofl: Option<Box<dyn Loader>> = bundle::find(explicit.as_deref()).map(|b| Tools::from_bundle(&b)).filter(|t| t.loader.exists()).map(|t| Box::new(hw::real_loader(&t, cwd)) as Box<dyn Loader>);
+            let ofl: Option<Box<dyn Loader>> = bundle::find(explicit.as_deref()).map(|b| Tools::from_bundle(&b)).filter(|t| t.loader.fs_exists()).map(|t| Box::new(hw::real_loader(&t, cwd)) as Box<dyn Loader>);
             return Ok(Box::new(crate::backend::BackendLoader::new(crate::backend::Choice::Auto, Box::new(crate::d2xx_backend::D2xxLoader::hardware()), ofl, crate::backend::dll_present())));
         }
         Some("ofl") | None => {}
@@ -223,7 +224,7 @@ fn make_loader(a: &[String], fake_flag: &str, cwd: &Path) -> Result<Box<dyn Load
     let explicit = opt(a, "--bundle").map(PathBuf::from);
     let Some(b) = bundle::find(explicit.as_deref()) else { eprintln!("no tool bundle found: pass --bundle <dir> or set SIMILERA_BUNDLE (FLW-001)"); return Err(3) };
     let t = Tools::from_bundle(&b);
-    if !t.loader.exists() { eprintln!("FLW-001: openFPGALoader.exe not found at {}. Set the tool folder in Tools > Settings.", t.loader.display()); return Err(3); }
+    if !t.loader.fs_exists() { eprintln!("FLW-001: openFPGALoader.exe not found at {}. Set the tool folder in Tools > Settings.", t.loader.display()); return Err(3); }
     Ok(Box::new(hw::real_loader(&t, cwd)))
 }
 
@@ -246,7 +247,7 @@ fn cmd_load(a: &[String]) -> i32 {
 }
 fn cmd_detect(a: &[String]) -> i32 {
     let project_dir = opt(a, "--project").map(PathBuf::from);
-    let cwd = project_dir.clone().unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let cwd = project_dir.clone().unwrap_or_else(|| crate::fsx::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
     let mut loader = match make_loader(a, "--fake", &cwd) { Ok(l) => l, Err(c) => return c };
     let mut run = project_dir.as_ref().and_then(|d| Run::create(d, "detect", "-").ok());
     let d = hw::detect(loader.as_mut(), &mut run);
@@ -263,10 +264,10 @@ fn cmd_detect(a: &[String]) -> i32 {
 pub(crate) fn cmd_program(a: &[String]) -> i32 {
     let Some(bit) = a.first().filter(|n| !n.starts_with("--")) else { eprintln!("{USAGE}"); return 2 };
     let bit = PathBuf::from(bit);
-    let project_dir = opt(a, "--project").map(PathBuf::from).or_else(|| bit.parent().and_then(|p| p.parent()).filter(|d| d.join("similera.proj").exists()).map(|d| d.to_path_buf()));
+    let project_dir = opt(a, "--project").map(PathBuf::from).or_else(|| bit.parent().and_then(|p| p.parent()).filter(|d| d.join("similera.proj").fs_exists()).map(|d| d.to_path_buf()));
     let proj = match &project_dir { Some(d) => match Project::load(d) { Ok(p) => Some(p), Err(e) => { eprintln!("{e}"); return 1 } }, None => None };
     let Some(part) = opt(a, "--part").or_else(|| proj.as_ref().map(|p| p.part.clone())) else { eprintln!("program needs the project's part: pass --project <dir> or --part <part>\n{USAGE}"); return 2 };
-    let cwd = project_dir.clone().unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let cwd = project_dir.clone().unwrap_or_else(|| crate::fsx::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
     let mut loader = match make_loader(a, "--fake-detect", &cwd) { Ok(l) => l, Err(c) => return c };
     let mut run = project_dir.as_ref().and_then(|d| Run::create(d, "program", proj.as_ref().map_or("-", |p| p.top.as_str())).ok());
     let allow = a.iter().any(|x| x == "--allow-unverified");
@@ -295,7 +296,7 @@ pub(crate) fn cmd_program(a: &[String]) -> i32 {
 
 fn cmd_messages(a: &[String]) -> i32 {
     let (Some(file), Some(tool)) = (a.first().filter(|n| !n.starts_with("--")), opt(a, "--tool")) else { eprintln!("{USAGE}"); return 2 };
-    let text = match std::fs::read(file) { Ok(b) => String::from_utf8_lossy(&b).to_string(), Err(e) => { eprintln!("cannot read {file}: {e}"); return 1 } };
+    let text = match crate::fsx::read(file) { Ok(b) => String::from_utf8_lossy(&b).to_string(), Err(e) => { eprintln!("cannot read {file}: {e}"); return 1 } };
     for m in messages::parse_log(&tool, &text) {
         println!("{} {} {} {}", m.id, m.key, m.sev.label().replace(' ', "-"), m.loc.as_ref().map_or("-".to_string(), |l| l.1.to_string()));
     }

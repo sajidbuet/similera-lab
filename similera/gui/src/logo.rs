@@ -166,12 +166,12 @@ fn tile_rc(cls: &str) -> (usize, usize) {
 
 /// Animation state shared by every logo on screen (Welcome page and About box).
 #[derive(Default)]
-pub struct LogoAnim { pub t: Option<f32>, last_pass: u64, pub reduced_motion: bool, was_hovered: bool, started: Option<std::time::Instant>, freeze: Option<f32>, last_tick: Option<std::time::Instant>, nodraw: bool, frame_ms: u64, rate: f32, log_at: Option<(std::time::Instant, f32, f32)> }
+pub struct LogoAnim { pub t: Option<f32>, last_pass: u64, pub reduced_motion: bool, was_hovered: bool, started: Option<web_time::Instant>, freeze: Option<f32>, last_tick: Option<web_time::Instant>, nodraw: bool, frame_ms: u64, rate: f32, log_at: Option<(web_time::Instant, f32, f32)> }
 
 impl LogoAnim {
     pub fn new() -> Self { // test hooks: SIMILERA_LOGO_T=<seconds> freezes the animation at that time (screenshots); SIMILERA_LOGO_LOG=<file> appends the wall-clock length of each cycle
         LogoAnim { t: None, last_pass: 0, reduced_motion: os_reduced_motion(), was_hovered: false, started: None, last_tick: None, rate: 1.0, log_at: None, nodraw: std::env::var_os("SIMILERA_LOGO_NODRAW").is_some(), frame_ms: std::env::var("SIMILERA_LOGO_FRAME_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(67u64).clamp(16, 200), freeze: std::env::var("SIMILERA_LOGO_T").ok().and_then(|v| v.parse().ok()) } }
-    pub fn start(&mut self) { if !self.reduced_motion { self.t = Some(0.0); self.started = Some(std::time::Instant::now()); } }
+    pub fn start(&mut self) { if !self.reduced_motion { self.t = Some(0.0); self.started = Some(web_time::Instant::now()); } }
 }
 
 /// Draws the logo (fixed wordmark bitmap plus the native emblem) at `height` points and handles hover and click.
@@ -199,7 +199,7 @@ pub fn show(ui: &mut Ui, anim: &mut LogoAnim, wordmark: [&TextureHandle; 2], lp:
         let pass = ctx.cumulative_pass_nr();
         if pass != anim.last_pass { // advance once per frame even when two logos are on screen
             anim.last_pass = pass;
-            let now = std::time::Instant::now();
+            let now = web_time::Instant::now();
             let dt = anim.last_tick.map_or(0.0, |l| (now - l).as_secs_f32()).min(0.1);
             anim.last_tick = Some(now);
             // hover: the playback rate eases to exactly 2x (and back to 1x on leave) over about 180 ms; the phase is the integral of the rate,
@@ -213,14 +213,14 @@ pub fn show(ui: &mut Ui, anim: &mut LogoAnim, wordmark: [&TextureHandle; 2], lp:
                 let adv = if nt >= p0 { nt - p0 } else { nt + T - p0 };
                 if (now - t0).as_secs_f32() >= 1.0 {
                     use std::io::Write;
-                    if let Ok(mut fh) = std::fs::OpenOptions::new().create(true).append(true).open(f) { let _ = writeln!(fh, "phase advance {:.3} s per wall-clock second, rate {:.2}, hovered {}, pointer {:?}, logo {:?}", adv / (now - t0).as_secs_f32(), anim.rate, hov, ctx.pointer_latest_pos().map(|q| (q.x as i32, q.y as i32)), (rect.min.x as i32, rect.min.y as i32, rect.max.x as i32, rect.max.y as i32)); }
+                    if let Ok(mut fh) = similera_core::fsx::OpenOptions::new().create(true).append(true).open(f) { let _ = writeln!(fh, "phase advance {:.3} s per wall-clock second, rate {:.2}, hovered {}, pointer {:?}, logo {:?}", adv / (now - t0).as_secs_f32(), anim.rate, hov, ctx.pointer_latest_pos().map(|q| (q.x as i32, q.y as i32)), (rect.min.x as i32, rect.min.y as i32, rect.max.x as i32, rect.max.y as i32)); }
                     anim.log_at = Some((now, nt, 0.0));
                 } else if anim.log_at.is_none() { anim.log_at = Some((t0, p0, 0.0)); }
             }
             anim.t = if nt < T { Some(nt) } else if looping { Some(nt - T) } else { None };
             if anim.t.is_none() {
                 anim.last_tick = None;
-                if let (Some(s), Ok(f)) = (anim.started, std::env::var("SIMILERA_LOGO_LOG")) { use std::io::Write; if let Ok(mut fh) = std::fs::OpenOptions::new().create(true).append(true).open(f) { let _ = writeln!(fh, "cycle {:.2} s", s.elapsed().as_secs_f32()); } }
+                if let (Some(s), Ok(f)) = (anim.started, std::env::var("SIMILERA_LOGO_LOG")) { use std::io::Write; if let Ok(mut fh) = similera_core::fsx::OpenOptions::new().create(true).append(true).open(f) { let _ = writeln!(fh, "cycle {:.2} s", s.elapsed().as_secs_f32()); } }
             }
         }
         let minimised = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
@@ -252,6 +252,8 @@ mod win {
 
 /// Opens the fixed URL in the default browser (ShellExecuteW "open"); nothing but the constant URL is ever passed.
 pub fn open_url() {
+    // SIMILERA Web (EW-4): a new browser tab
+    if crate::web::open_tab(URL) { return; }
     #[cfg(windows)]
     {
         let w = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
@@ -276,15 +278,15 @@ fn os_reduced_motion() -> bool {
 fn _use(_: &El) {}
 
 /// Profiling guard (SIMILERA_PROF=<file>): appends the mean time of the application's ui() call every 60 frames.
-pub struct Prof { t0: std::time::Instant }
+pub struct Prof { t0: web_time::Instant }
 static PROF_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static PROF_N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-impl Prof { pub fn new() -> Self { Prof { t0: std::time::Instant::now() } } }
+impl Prof { pub fn new() -> Self { Prof { t0: web_time::Instant::now() } } }
 impl Drop for Prof {
     fn drop(&mut self) {
         use std::sync::atomic::Ordering::Relaxed;
         let ns = self.t0.elapsed().as_nanos() as u64;
         let s = PROF_NS.fetch_add(ns, Relaxed) + ns; let n = PROF_N.fetch_add(1, Relaxed) + 1;
-        if n % 60 == 0 { if let Ok(f) = std::env::var("SIMILERA_PROF") { use std::io::Write; if let Ok(mut fh) = std::fs::OpenOptions::new().create(true).append(true).open(f) { let _ = writeln!(fh, "ui() mean {:.2} ms over {} frames", s as f64 / n as f64 / 1e6, n); } } }
+        if n % 60 == 0 { if let Ok(f) = std::env::var("SIMILERA_PROF") { use std::io::Write; if let Ok(mut fh) = similera_core::fsx::OpenOptions::new().create(true).append(true).open(f) { let _ = writeln!(fh, "ui() mean {:.2} ms over {} frames", s as f64 / n as f64 / 1e6, n); } } }
     }
 }

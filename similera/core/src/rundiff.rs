@@ -8,6 +8,7 @@
 //   MAX_LINES  300,000 lines per side and step; above it the step is skipped with RUN-001 (never a silent truncation).
 //   MAX_EDIT   2,000 edited lines in the part that differs (after the equal beginning and end are cut off); above it the difference is shown
 //              as "all removed, all added" and the step is marked `coarse` (exact up to the cap, honest above it).
+use crate::fsx::PathExt as _;
 use crate::messages::Sev;
 use crate::runlog::{self, LogReader};
 use std::path::{Path, PathBuf};
@@ -48,7 +49,7 @@ pub struct RunInfo {
 /// The runs of `<project>/runs/`, newest first (the id is the start time, so sorting the id sorts by time).
 pub fn run_infos(project_dir: &Path) -> Vec<RunInfo> {
     let mut v: Vec<RunInfo> = runlog::list_runs(project_dir).into_iter().map(|r| {
-        let j: Option<serde_json::Value> = std::fs::read_to_string(r.dir.join("run.json")).ok().and_then(|t| serde_json::from_str(&t).ok());
+        let j: Option<serde_json::Value> = crate::fsx::read_to_string(r.dir.join("run.json")).ok().and_then(|t| serde_json::from_str(&t).ok());
         let failed = j.as_ref().and_then(|v| v["failed_step"].as_u64()).map(|n| n as u32);
         let rc = match failed {
             Some(n) => r.steps.iter().find(|s| s.n == n).and_then(|s| s.rc),
@@ -66,7 +67,7 @@ pub fn dir_size(dir: &Path) -> u64 {
     let mut total = 0;
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
-        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        let Ok(rd) = crate::fsx::read_dir(&d) else { continue };
         for e in rd.flatten() {
             let Ok(m) = e.metadata() else { continue };
             if m.is_dir() { stack.push(e.path()); } else { total += m.len(); }
@@ -109,7 +110,7 @@ pub fn run_msg(id: &str, text: String, t: &str) -> crate::messages::Msg {
 pub fn resolve(project_dir: &Path, id: &str) -> Result<PathBuf, RunError> {
     let ok = !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     let p = project_dir.join("runs").join(id);
-    if ok && p.is_dir() { Ok(p) } else { Err(RunError::NotFound(id.to_string())) }
+    if ok && p.fs_is_dir() { Ok(p) } else { Err(RunError::NotFound(id.to_string())) }
 }
 
 pub fn set_keep(project_dir: &Path, id: &str, keep: bool) -> Result<(), RunError> {
@@ -121,7 +122,7 @@ pub fn set_keep(project_dir: &Path, id: &str, keep: bool) -> Result<(), RunError
 pub fn delete_run(project_dir: &Path, id: &str) -> Result<(), RunError> {
     let d = resolve(project_dir, id)?;
     if runlog::is_keep(&d) { return Err(RunError::Keep(id.to_string())); }
-    std::fs::remove_dir_all(&d).map_err(|e| RunError::Io(e.to_string()))
+    crate::fsx::remove_dir_all(&d).map_err(|e| RunError::Io(e.to_string()))
 }
 
 /// The retention setting of a project: the key `runs_keep` of `similera.proj` (1 to 1000), 20 when absent or invalid.
@@ -340,7 +341,7 @@ impl RunDiff {
 /// The lines of a stored step log (display text: no terminator, no escape sequences), read with its index so no line is split wrongly.
 pub fn read_lines(log: &Path) -> std::io::Result<Vec<String>> {
     let rd = LogReader::open(log)?;
-    let data = std::fs::read(log)?;
+    let data = crate::fsx::read(log)?;
     Ok(rd.entries.iter().map(|e| {
         let (s, t) = (e.offset as usize, (e.offset + e.len as u64) as usize);
         runlog::display(data.get(s..t.min(data.len())).unwrap_or(&[]))
@@ -599,11 +600,11 @@ mod tests {
 
     #[test]
     fn ids_cannot_leave_the_runs_folder() {
-        let d = std::env::temp_dir().join(format!("similera-rd-res-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(d.join("runs").join("20261204-000001")).unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-rd-res-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(d.join("runs").join("20261204-000001")).unwrap();
         assert!(resolve(&d, "20261204-000001").is_ok());
         for bad in ["", "..", "../x", "a/b", "a\\b", "20261204-000009", "C:"] { assert!(matches!(resolve(&d, bad), Err(RunError::NotFound(_))), "{bad}"); }
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 }

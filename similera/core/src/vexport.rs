@@ -4,6 +4,7 @@
 // them with the same part, top module, constraints and simulation top. No Vivado project file is written: only documented Tcl commands
 // (create_project, add_files, set_property top), so nothing of the proprietary project format is copied. The set of files is the set the open flow
 // uses (flow::Cfg::base): design and simulation sources, the one constraint file, and the memory files their `$readmemh`/`$readmemb` calls name.
+use crate::fsx::PathExt as _;
 use crate::project::{Kind, Project};
 use std::path::{Path, PathBuf};
 
@@ -66,8 +67,8 @@ pub fn plan(p: &Project) -> Result<Plan, String> {
         for (_, name) in crate::simcheck::readmem_refs(&d.text) {
             let f = p.dir.join(&name);
             let shown = name.replace('\\', "/");
-            match f.canonicalize().ok().zip(p.dir.canonicalize().ok()) {
-                Some((fc, dc)) if fc.starts_with(&dc) && fc.is_file() => {
+            match f.fs_canonicalize().ok().zip(p.dir.fs_canonicalize().ok()) {
+                Some((fc, dc)) if fc.starts_with(&dc) && fc.fs_is_file() => {
                     let r = fc.strip_prefix(&dc).unwrap().to_string_lossy().replace('\\', "/");
                     if !pl.mems.contains(&r) { pl.mems.push(r); }
                 }
@@ -148,23 +149,23 @@ pub fn default_dir(dir: &Path) -> PathBuf {
 pub fn write(p: &Project, dest: &Path) -> Result<Summary, String> {
     let pl = plan(p)?;
     // the folder need not exist yet: compare its nearest existing ancestor
-    let near = dest.ancestors().find(|a| a.exists()).and_then(|a| a.canonicalize().ok());
-    if let (Some(a), Ok(b)) = (near, p.dir.canonicalize()) { if a.starts_with(&b) { return Err("the export folder cannot be inside the project folder".into()); } }
-    if dest.is_dir() {
-        let empty = std::fs::read_dir(dest).map(|mut r| r.next().is_none()).unwrap_or(false);
-        if !empty && !dest.join(README).is_file() { return Err(format!("{} is not empty and is not an earlier export: choose another folder", dest.display())); }
-    } else if dest.exists() { return Err(format!("{} is a file", dest.display())); }
+    let near = dest.ancestors().find(|a| a.fs_exists()).and_then(|a| a.fs_canonicalize().ok());
+    if let (Some(a), Ok(b)) = (near, p.dir.fs_canonicalize()) { if a.starts_with(&b) { return Err("the export folder cannot be inside the project folder".into()); } }
+    if dest.fs_is_dir() {
+        let empty = crate::fsx::read_dir(dest).map(|mut r| r.next().is_none()).unwrap_or(false);
+        if !empty && !dest.join(README).fs_is_file() { return Err(format!("{} is not empty and is not an earlier export: choose another folder", dest.display())); }
+    } else if dest.fs_exists() { return Err(format!("{} is a file", dest.display())); }
     let written = crate::timeutil::now().iso();
     let text = script(&pl, &written)?;
     let src = dest.join("src");
     let all: Vec<&String> = pl.sources.iter().chain(&pl.mems).chain(&pl.constrs).chain(&pl.sims).collect();
     for r in &all {
         let to = src.join(r);
-        if let Some(d) = to.parent() { std::fs::create_dir_all(d).map_err(|e| format!("cannot create {}: {e}", d.display()))?; }
-        std::fs::copy(p.dir.join(r), &to).map_err(|e| format!("cannot copy {r}: {e}"))?;
+        if let Some(d) = to.parent() { crate::fsx::create_dir_all(d).map_err(|e| format!("cannot create {}: {e}", d.display()))?; }
+        crate::fsx::copy(p.dir.join(r), &to).map_err(|e| format!("cannot copy {r}: {e}"))?;
     }
-    std::fs::write(dest.join(SCRIPT), text).map_err(|e| format!("cannot write {SCRIPT}: {e}"))?;
-    std::fs::write(dest.join(README), readme(&pl, &written)).map_err(|e| format!("cannot write {README}: {e}"))?;
+    crate::fsx::write(dest.join(SCRIPT), text).map_err(|e| format!("cannot write {SCRIPT}: {e}"))?;
+    crate::fsx::write(dest.join(README), readme(&pl, &written)).map_err(|e| format!("cannot write {README}: {e}"))?;
     Ok(Summary { dir: dest.to_path_buf(), files: all.len(), left_out: pl.left_out })
 }
 
@@ -189,18 +190,18 @@ pub fn cli(a: &[String]) -> i32 {
 mod tests {
     use super::*;
 
-    fn tmp(tag: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("vexport_{tag}_{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); d }
+    fn tmp(tag: &str) -> PathBuf { let d = crate::fsx::temp_dir().join(format!("vexport_{tag}_{}", std::process::id())); let _ = crate::fsx::remove_dir_all(&d); d }
 
     fn project(d: &Path) -> Project {
-        std::fs::create_dir_all(d.join("mem")).unwrap();
-        std::fs::write(d.join("similera.proj"), "format=1\nname=lab 3\ntop=cpu\npart=xc7a50tcsg324-1\nconstraints=pins.xdc\nsim_top=tb_cpu\n").unwrap();
-        std::fs::write(d.join("cpu.sv"), "module cpu(input logic clk); logic [7:0] m [0:3];\ninitial $readmemh(\"mem/prog.hex\", m); // load\nendmodule\n").unwrap();
-        std::fs::write(d.join("alu.v"), "module alu; endmodule\n").unwrap();
-        std::fs::write(d.join("defs.vh"), "`define W 8\n").unwrap();
-        std::fs::write(d.join("tb_cpu.sv"), "module tb_cpu; cpu dut(.clk(1'b0)); initial $readmemh(\"../far.hex\", x); endmodule\n").unwrap();
-        std::fs::write(d.join("pins.xdc"), "# pins\n").unwrap();
-        std::fs::write(d.join("old.xdc"), "# old pins\n").unwrap();
-        std::fs::write(d.join("mem").join("prog.hex"), "00\n01\n").unwrap();
+        crate::fsx::create_dir_all(d.join("mem")).unwrap();
+        crate::fsx::write(d.join("similera.proj"), "format=1\nname=lab 3\ntop=cpu\npart=xc7a50tcsg324-1\nconstraints=pins.xdc\nsim_top=tb_cpu\n").unwrap();
+        crate::fsx::write(d.join("cpu.sv"), "module cpu(input logic clk); logic [7:0] m [0:3];\ninitial $readmemh(\"mem/prog.hex\", m); // load\nendmodule\n").unwrap();
+        crate::fsx::write(d.join("alu.v"), "module alu; endmodule\n").unwrap();
+        crate::fsx::write(d.join("defs.vh"), "`define W 8\n").unwrap();
+        crate::fsx::write(d.join("tb_cpu.sv"), "module tb_cpu; cpu dut(.clk(1'b0)); initial $readmemh(\"../far.hex\", x); endmodule\n").unwrap();
+        crate::fsx::write(d.join("pins.xdc"), "# pins\n").unwrap();
+        crate::fsx::write(d.join("old.xdc"), "# old pins\n").unwrap();
+        crate::fsx::write(d.join("mem").join("prog.hex"), "00\n01\n").unwrap();
         Project::load(d).unwrap()
     }
 
@@ -216,7 +217,7 @@ mod tests {
         assert_eq!((pl.top.as_str(), pl.sim_top.as_deref(), pl.part.as_str(), pl.name.as_str()), ("cpu", Some("tb_cpu"), "xc7a50tcsg324-1", "lab_3"));
         assert!(pl.left_out.contains(&("old.xdc".into(), "not the project's constraint file".into())), "{:?}", pl.left_out);
         assert!(pl.left_out.iter().any(|(f, _)| f == "../far.hex"), "{:?}", pl.left_out);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
@@ -237,17 +238,17 @@ mod tests {
         let out = tmp("w_out");
         let s = write(&p, &out).unwrap();
         assert_eq!(s.files, 6);
-        assert_eq!(std::fs::read(out.join("src").join("mem").join("prog.hex")).unwrap(), b"00\n01\n");
-        assert!(out.join(SCRIPT).is_file() && out.join(README).is_file() && !out.join("src").join("old.xdc").exists());
+        assert_eq!(crate::fsx::read(out.join("src").join("mem").join("prog.hex")).unwrap(), b"00\n01\n");
+        assert!(out.join(SCRIPT).fs_is_file() && out.join(README).fs_is_file() && !out.join("src").join("old.xdc").fs_exists());
         assert!(write(&p, &out).is_ok(), "an earlier export is written again");
         assert!(describe(&s).starts_with("Exported 6 file(s)"));
         let other = tmp("w_other");
-        std::fs::create_dir_all(&other).unwrap();
-        std::fs::write(other.join("notes.txt"), "mine").unwrap();
+        crate::fsx::create_dir_all(&other).unwrap();
+        crate::fsx::write(other.join("notes.txt"), "mine").unwrap();
         assert!(write(&p, &other).unwrap_err().contains("not an earlier export"));
-        assert!(write(&p, &d.join("exp")).unwrap_err().contains("inside the project folder") && !d.join("exp").exists());
-        let _ = std::fs::remove_dir_all(&d);
-        let _ = std::fs::remove_dir_all(&out);
-        let _ = std::fs::remove_dir_all(&other);
+        assert!(write(&p, &d.join("exp")).unwrap_err().contains("inside the project folder") && !d.join("exp").fs_exists());
+        let _ = crate::fsx::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&out);
+        let _ = crate::fsx::remove_dir_all(&other);
     }
 }

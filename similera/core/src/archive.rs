@@ -3,6 +3,7 @@
 // makes again (build/, generated waveforms and simulator files, older archives), with a manifest of sizes and SHA-256 sums so a marker can check that
 // the archive is complete. Run folders (runs/) are added only on request, without their waveform dumps. Writer: datapack::build::zip_of (deflate);
 // no Zip64, so the archive is refused above ARCHIVE_MAX_TOTAL.
+use crate::fsx::PathExt as _;
 use crate::datapack::build::zip_of;
 use crate::pack::sha256_hex;
 use std::path::{Path, PathBuf};
@@ -39,13 +40,13 @@ pub fn select(dir: &Path, o: Opts) -> Result<(Vec<(String, PathBuf)>, Vec<(Strin
     let mut keep = vec![];
     let mut skipped = vec![];
     fn walk(dir: &Path, rel: &str, depth: usize, o: Opts, keep: &mut Vec<(String, PathBuf)>, skipped: &mut Vec<(String, String)>) -> Result<(), String> {
-        let rd = std::fs::read_dir(dir).map_err(|e| format!("cannot read folder {}: {e}", dir.display()))?;
+        let rd = crate::fsx::read_dir(dir).map_err(|e| format!("cannot read folder {}: {e}", dir.display()))?;
         let mut ents: Vec<_> = rd.flatten().collect();
         ents.sort_by_key(|e| e.file_name());
         for e in ents {
             let name = e.file_name().to_string_lossy().to_string();
             let r = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
-            let Ok(md) = std::fs::symlink_metadata(e.path()) else { continue };
+            let Ok(md) = crate::fsx::symlink_metadata(e.path()) else { continue };
             if md.file_type().is_symlink() || crate::datapack::is_reparse_point(&md) { skipped.push((r, "a link or junction (not followed)".into())); continue; }
             if name.starts_with('.') && name != ".gitignore" { continue; }
             if md.is_dir() {
@@ -62,7 +63,7 @@ pub fn select(dir: &Path, o: Opts) -> Result<(Vec<(String, PathBuf)>, Vec<(Strin
         }
         Ok(())
     }
-    if !dir.join("similera.proj").is_file() { return Err(format!("{} is not a SIMILERA project folder (no similera.proj)", dir.display())); }
+    if !dir.join("similera.proj").fs_is_file() { return Err(format!("{} is not a SIMILERA project folder (no similera.proj)", dir.display())); }
     walk(dir, "", 0, o, &mut keep, &mut skipped)?;
     Ok((keep, skipped))
 }
@@ -88,8 +89,8 @@ pub fn read_selected(dir: &Path, o: Opts, skip: Option<&Path>) -> Result<(Vec<(S
     let mut v = vec![];
     let mut total = 0u64;
     for (rel, abs) in keep {
-        if skip.and_then(|d| d.canonicalize().ok()).zip(abs.canonicalize().ok()).map_or(false, |(a, b)| a == b) { continue; }
-        let data = std::fs::read(&abs).map_err(|e| format!("cannot read {rel}: {e}"))?;
+        if skip.and_then(|d| d.fs_canonicalize().ok()).zip(abs.fs_canonicalize().ok()).map_or(false, |(a, b)| a == b) { continue; }
+        let data = crate::fsx::read(&abs).map_err(|e| format!("cannot read {rel}: {e}"))?;
         total += data.len() as u64;
         if total > ARCHIVE_MAX_TOTAL { return Err(format!("the project is larger than {} MB: not archived", ARCHIVE_MAX_TOTAL / (1024 * 1024))); }
         v.push((rel, data));
@@ -115,11 +116,11 @@ pub fn write_data(dir: &Path, dest: &Path, o: Opts, entries: Vec<(String, Vec<u8
     let n = files.len();
     files.push((format!("{base}/{MANIFEST}"), man.into_bytes()));
     let zip = zip_of(&files, true, b"SIMILERA project archive");
-    if let Some(p) = dest.parent() { if !p.as_os_str().is_empty() { std::fs::create_dir_all(p).map_err(|e| format!("cannot create {}: {e}", p.display()))?; } }
+    if let Some(p) = dest.parent() { if !p.as_os_str().is_empty() { crate::fsx::create_dir_all(p).map_err(|e| format!("cannot create {}: {e}", p.display()))?; } }
     // write to a temporary name first, so a failed write never leaves half an archive under the final name
     let tmp = dest.with_extension("zip.part");
-    std::fs::write(&tmp, &zip).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, dest).map_err(|e| { let _ = std::fs::remove_file(&tmp); format!("cannot write {}: {e}", dest.display()) })?;
+    crate::fsx::write(&tmp, &zip).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+    crate::fsx::rename(&tmp, dest).map_err(|e| { let _ = crate::fsx::remove_file(&tmp); format!("cannot write {}: {e}", dest.display()) })?;
     Ok(Summary { path: dest.to_path_buf(), files: n, bytes: total, skipped })
 }
 
@@ -133,7 +134,7 @@ pub fn describe(s: &Summary) -> String {
 /// `similera-cli archive <project-dir> [--out <file.zip>] [--with-runs]`: exit 0 written, 1 refused or failed, 2 usage.
 pub fn cli(a: &[String]) -> i32 {
     let Some(dir) = a.first().filter(|x| !x.starts_with("--")) else { eprintln!("usage: similera-cli archive <project-dir> [--out <file.zip>] [--with-runs]"); return 2 };
-    let dir = match std::fs::canonicalize(dir) { Ok(d) => PathBuf::from(d.display().to_string().trim_start_matches(r"\\?\")), Err(e) => { eprintln!("cannot open {dir}: {e}"); return 1 } };
+    let dir = match crate::fsx::canonicalize(dir) { Ok(d) => PathBuf::from(d.display().to_string().trim_start_matches(r"\\?\")), Err(e) => { eprintln!("cannot open {dir}: {e}"); return 1 } };
     let out = a.iter().position(|x| x == "--out").and_then(|i| a.get(i + 1)).map(PathBuf::from)
         .unwrap_or_else(|| dir.parent().unwrap_or(&dir).join(default_name(&dir)));
     match write(&dir, &out, Opts { with_runs: a.iter().any(|x| x == "--with-runs") }) {
@@ -147,25 +148,25 @@ mod tests {
     use super::*;
     use crate::datapack::Source;
 
-    fn tmp(tag: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("archive_{tag}_{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); d }
+    fn tmp(tag: &str) -> PathBuf { let d = crate::fsx::temp_dir().join(format!("archive_{tag}_{}", std::process::id())); let _ = crate::fsx::remove_dir_all(&d); d }
 
     fn project(d: &Path) {
-        std::fs::create_dir_all(d.join("mem")).unwrap();
-        std::fs::create_dir_all(d.join("build")).unwrap();
-        std::fs::create_dir_all(d.join("runs").join("20261208-120000")).unwrap();
-        std::fs::create_dir_all(d.join(".git")).unwrap();
-        std::fs::write(d.join("similera.proj"), "format=1\nname=p\ntop=cnt\npart=xc7a100tcsg324-1\n").unwrap();
-        std::fs::write(d.join("cnt.sv"), "module cnt; endmodule\n").unwrap();
-        std::fs::write(d.join("tb_cnt.sv"), "module tb_cnt; endmodule\n").unwrap();
-        std::fs::write(d.join("board.xdc"), "# pins\n").unwrap();
-        std::fs::write(d.join(".gitignore"), "build/\n").unwrap();
-        std::fs::write(d.join("mem").join("prog.hex"), "00\n01\n").unwrap();
-        std::fs::write(d.join("tb.vcd"), "$date\n").unwrap();
-        std::fs::write(d.join("old-20261201-0900.zip"), "PK").unwrap();
-        std::fs::write(d.join("build").join("cnt.bit"), "bits").unwrap();
-        std::fs::write(d.join("runs").join("20261208-120000").join("run.json"), "{}").unwrap();
-        std::fs::write(d.join("runs").join("20261208-120000").join("sim.vcd"), "$date\n").unwrap();
-        std::fs::write(d.join(".git").join("HEAD"), "ref").unwrap();
+        crate::fsx::create_dir_all(d.join("mem")).unwrap();
+        crate::fsx::create_dir_all(d.join("build")).unwrap();
+        crate::fsx::create_dir_all(d.join("runs").join("20261208-120000")).unwrap();
+        crate::fsx::create_dir_all(d.join(".git")).unwrap();
+        crate::fsx::write(d.join("similera.proj"), "format=1\nname=p\ntop=cnt\npart=xc7a100tcsg324-1\n").unwrap();
+        crate::fsx::write(d.join("cnt.sv"), "module cnt; endmodule\n").unwrap();
+        crate::fsx::write(d.join("tb_cnt.sv"), "module tb_cnt; endmodule\n").unwrap();
+        crate::fsx::write(d.join("board.xdc"), "# pins\n").unwrap();
+        crate::fsx::write(d.join(".gitignore"), "build/\n").unwrap();
+        crate::fsx::write(d.join("mem").join("prog.hex"), "00\n01\n").unwrap();
+        crate::fsx::write(d.join("tb.vcd"), "$date\n").unwrap();
+        crate::fsx::write(d.join("old-20261201-0900.zip"), "PK").unwrap();
+        crate::fsx::write(d.join("build").join("cnt.bit"), "bits").unwrap();
+        crate::fsx::write(d.join("runs").join("20261208-120000").join("run.json"), "{}").unwrap();
+        crate::fsx::write(d.join("runs").join("20261208-120000").join("sim.vcd"), "$date\n").unwrap();
+        crate::fsx::write(d.join(".git").join("HEAD"), "ref").unwrap();
     }
 
     fn read_back(zip: &Path) -> Vec<(String, Vec<u8>)> {
@@ -186,47 +187,47 @@ mod tests {
         let (keep, _) = select(&d, Opts { with_runs: true }).unwrap();
         let names: Vec<&str> = keep.iter().map(|(r, _)| r.as_str()).collect();
         assert!(names.contains(&"runs/20261208-120000/run.json") && !names.iter().any(|n| n.ends_with(".vcd")), "runs on request, without dumps: {names:?}");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn the_archive_reads_back_byte_for_byte_with_a_manifest_of_sha256_sums() {
         let d = tmp("rt");
         project(&d);
-        let out = std::env::temp_dir().join(format!("archive_rt_{}.zip", std::process::id()));
+        let out = crate::fsx::temp_dir().join(format!("archive_rt_{}.zip", std::process::id()));
         let s = write(&d, &out, Opts::default()).unwrap();
         assert_eq!(s.files, 6);
         let back = read_back(&out);
         let base = d.file_name().unwrap().to_string_lossy().to_string();
         for (r, abs) in select(&d, Opts::default()).unwrap().0 {
-            let want = std::fs::read(&abs).unwrap();
+            let want = crate::fsx::read(&abs).unwrap();
             let got = back.iter().find(|(p, _)| *p == format!("{base}/{r}")).map(|(_, b)| b.clone());
             assert_eq!(got.as_deref(), Some(want.as_slice()), "{r}");
         }
         let man = back.iter().find(|(p, _)| p.ends_with(MANIFEST)).map(|(_, b)| String::from_utf8_lossy(b).to_string()).unwrap();
         assert!(man.contains(&format!("{}\tcnt.sv", sha256_hex(b"module cnt; endmodule\n"))), "{man}");
-        assert!(!out.with_extension("zip.part").exists(), "no temporary file is left");
+        assert!(!out.with_extension("zip.part").fs_exists(), "no temporary file is left");
         assert!(describe(&s).starts_with("Archived 6 file(s)"));
-        let _ = std::fs::remove_file(&out);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_file(&out);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn a_large_file_is_left_out_and_listed_and_a_non_project_folder_is_refused() {
         let d = tmp("big");
         project(&d);
-        let f = std::fs::File::create(d.join("huge.dat")).unwrap();
+        let f = crate::fsx::File::create(d.join("huge.dat")).unwrap();
         f.set_len(ARCHIVE_MAX_FILE + 1).unwrap();
-        let out = std::env::temp_dir().join(format!("archive_big_{}.zip", std::process::id()));
+        let out = crate::fsx::temp_dir().join(format!("archive_big_{}.zip", std::process::id()));
         let s = write(&d, &out, Opts::default()).unwrap();
         assert_eq!(s.skipped.len(), 1);
         assert!(s.skipped[0].0 == "huge.dat" && describe(&s).contains("left out: huge.dat"), "{:?}", s.skipped);
         let man = read_back(&out).into_iter().find(|(p, _)| p.ends_with(MANIFEST)).map(|(_, b)| String::from_utf8_lossy(&b).to_string()).unwrap();
         assert!(man.contains("left out\nhuge.dat"), "{man}");
-        let _ = std::fs::remove_file(&out);
-        std::fs::remove_file(d.join("similera.proj")).unwrap();
+        let _ = crate::fsx::remove_file(&out);
+        crate::fsx::remove_file(d.join("similera.proj")).unwrap();
         assert!(write(&d, &out, Opts::default()).unwrap_err().contains("not a SIMILERA project folder"));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]

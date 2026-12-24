@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Sajid Muhaimin Choudhury.
-// Local time without a date/time dependency: GetLocalTime on Windows, UTC elsewhere (tests on other systems).
+// Local time without a date/time dependency: GetLocalTime on Windows, the browser's local time in SIMILERA Web (plat::local_offset_s), UTC
+// elsewhere (tests on other systems).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tm { pub y: i32, pub mo: u32, pub d: u32, pub h: u32, pub mi: u32, pub s: u32 }
 
@@ -16,7 +17,11 @@ pub fn now() -> Tm {
 }
 
 #[cfg(not(windows))]
-pub fn now() -> Tm { from_epoch(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)) }
+pub fn now() -> Tm {
+    let utc = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
+    // in a browser: the browser's local time (crate::plat::local_offset_s); 0 on other systems
+    from_epoch((utc + crate::plat::local_offset_s()).max(0) as u64)
+}
 
 /// Civil date from seconds since 1970-01-01 (UTC; days-from-civil inverse, Howard Hinnant's algorithm).
 pub fn from_epoch(secs: u64) -> Tm {

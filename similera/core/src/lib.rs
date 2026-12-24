@@ -6,8 +6,13 @@
 pub const EDITION: &str = if cfg!(feature = "lab") { "lab" } else { "full" };
 /// The program's version as shown to people (DEC-118, DEC-119): the crate version, with SemVer build metadata `+lab` in the lab edition.
 pub const VERSION: &str = if cfg!(feature = "lab") { concat!(env!("CARGO_PKG_VERSION"), "+lab") } else { env!("CARGO_PKG_VERSION") };
-/// The product name as shown to people: "SIMILERA Lab" in the lab edition (window title, taskbar, About, reports), else "SIMILERA".
-pub const PRODUCT: &str = if cfg!(feature = "lab") { "SIMILERA Lab" } else { "SIMILERA" };
+/// The product name as shown to people: "SIMILERA Web" in the browser build (feature `web`, which implies `lab`: same feature set and
+/// submission codes as the lab edition), "SIMILERA Lab" in the lab edition (window title, taskbar, About, reports), else "SIMILERA".
+pub const PRODUCT: &str = if cfg!(feature = "web") { "SIMILERA Web" } else if cfg!(feature = "lab") { "SIMILERA Lab" } else { "SIMILERA" };
+/// The edition's name beside the version in the window ("Web", "Lab"; empty for the full edition).
+pub const EDITION_NAME: &str = if cfg!(feature = "web") { "Web" } else if cfg!(feature = "lab") { "Lab" } else { "" };
+/// The version as shown in the window and the About box: the browser build shows the plain version (it is not the installed lab program).
+pub const SHOWN_VERSION: &str = if cfg!(feature = "web") { env!("CARGO_PKG_VERSION") } else { VERSION };
 pub mod ascii_path;
 pub mod backend;
 pub mod board;
@@ -24,6 +29,7 @@ pub mod drivers;
 pub mod exec;
 pub mod explain;
 pub mod flow;
+pub mod fsx;
 pub mod d2xx_backend;
 pub mod hw;
 pub mod lang;
@@ -40,6 +46,7 @@ pub mod pack;
 pub mod packcheck;
 pub mod packcli;
 pub mod project;
+pub mod projzip;   // SIMILERA Web: open a project from a zip
 pub mod report;
 pub mod rundiff;
 pub mod runlog;
@@ -60,6 +67,8 @@ pub mod coverage;
 pub mod trace;
 pub mod simsch;
 pub mod steps;
+pub mod plat;   // SIMILERA Web: temp_dir and pid without a panic in a browser
+pub mod task;   // SIMILERA Web: background work without threads in a browser
 pub mod timeutil;
 pub mod vcd;
 pub mod templates;
@@ -69,3 +78,8 @@ pub mod vlt;
 pub mod wavefig;
 pub mod winerr;
 pub mod xprims;
+pub mod webproto;   // SIMILERA Web: page <-> simulation Worker <-> tool host (data and pure functions)
+#[cfg(target_arch = "wasm32")]
+pub mod webhost;    // SIMILERA Web: exec::run in the Worker (Icarus Verilog through the JavaScript host)
+#[cfg(target_arch = "wasm32")]
+pub mod webclient;  // SIMILERA Web: the page's side of a Worker run (flow::Job fed by the Worker's answer)

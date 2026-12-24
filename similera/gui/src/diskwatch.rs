@@ -6,7 +6,7 @@
 // No file-system notification library is used (no new dependency); a stamp check costs one metadata call per open file.
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime}; use web_time::Instant;
 
 /// How often the stamps are read while the window has the focus.
 pub const PERIOD: Duration = Duration::from_secs(2);
@@ -51,7 +51,7 @@ impl DiskWatch {
 
     /// True when the file's stamp differs from the one seen last. The first look only records it; a file that cannot be read is skipped.
     pub fn changed(&mut self, path: &Path) -> bool {
-        let Ok(m) = std::fs::metadata(path) else { return false };
+        let Ok(m) = similera_core::fsx::metadata(path) else { return false };
         let st: Stamp = (m.modified().ok(), m.len());
         match self.stamps.insert(path.to_path_buf(), st) { None => false, Some(old) => old != st }
     }
@@ -80,17 +80,17 @@ mod tests {
     #[test]
     fn stamps_report_a_change_once() {
         let d = std::env::temp_dir().join(format!("similera-diskwatch-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&d);
+        let _ = similera_core::fsx::create_dir_all(&d);
         let f = d.join("a.v");
-        std::fs::write(&f, "module a; endmodule\n").unwrap();
+        similera_core::fsx::write(&f, "module a; endmodule\n").unwrap();
         let mut w = DiskWatch::default();
         assert!(!w.changed(&f), "the first look only records");
         assert!(!w.changed(&f), "unchanged");
-        std::fs::write(&f, "module a; wire x; endmodule\n").unwrap(); // another length: a change even when the clock is coarse
+        similera_core::fsx::write(&f, "module a; wire x; endmodule\n").unwrap(); // another length: a change even when the clock is coarse
         assert!(w.changed(&f));
         assert!(!w.changed(&f), "reported once");
         assert!(!w.changed(&d.join("missing.v")), "a missing file is skipped");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     #[test]

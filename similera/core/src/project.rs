@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Sajid Muhaimin Choudhury.
 // Project model: a folder of sources plus a small similera.proj file (name, top, part). Light-weight Verilog scanning for module names and ports.
+use crate::fsx::PathExt as _;
 use crate::lang::Lang;
 use std::path::{Path, PathBuf};
 
@@ -45,7 +46,7 @@ pub fn is_excluded(list: &[String], name: &str) -> bool { list.iter().any(|x| x.
 
 /// Every file of `dir` a project can hold (the names `classify` knows), sorted by name, with its kind and whether `exclude` leaves it out.
 pub fn candidates(dir: &Path, exclude: &[String]) -> Vec<(String, Kind, bool)> {
-    let mut v: Vec<(String, Kind, bool)> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.path().is_file())
+    let mut v: Vec<(String, Kind, bool)> = crate::fsx::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.path().fs_is_file())
         .filter_map(|e| { let n = e.file_name().to_string_lossy().to_string(); classify(&n).map(|(_, k)| { let x = is_excluded(exclude, &n); (n, k, x) }) }).collect();
     v.sort_by(|a, b| a.0.cmp(&b.0));
     v
@@ -62,7 +63,7 @@ pub fn xdc_backup_path(path: &Path) -> PathBuf {
 /// editor's save) first keeps the file's previous text as `<name>.xdc.bak`, when the file exists and its text changes. The `.bak` name is
 /// not a project file (`classify`), so the flow never reads it.
 fn write_doc(d: &mut Doc) -> Result<(), String> {
-    if d.kind == Kind::Constraint { write_xdc(&d.path, &d.text)?; } else { std::fs::write(&d.path, &d.text).map_err(|e| format!("cannot write {}: {e}", d.name))?; }
+    if d.kind == Kind::Constraint { write_xdc(&d.path, &d.text)?; } else { crate::fsx::write(&d.path, &d.text).map_err(|e| format!("cannot write {}: {e}", d.name))?; }
     d.saved = d.text.clone();
     Ok(())
 }
@@ -70,10 +71,10 @@ fn write_doc(d: &mut Doc) -> Result<(), String> {
 /// Writes a constraints file, first keeping its previous text as `<name>.xdc.bak` when the file exists and the text changes (U-5).
 pub fn write_xdc(path: &Path, text: &str) -> Result<(), String> {
     let name = path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
-    if let Ok(old) = std::fs::read(path) {
-        if old != text.as_bytes() { std::fs::write(xdc_backup_path(path), &old).map_err(|e| format!("cannot keep the previous {name} as .bak: {e}"))?; }
+    if let Ok(old) = crate::fsx::read(path) {
+        if old != text.as_bytes() { crate::fsx::write(xdc_backup_path(path), &old).map_err(|e| format!("cannot keep the previous {name} as .bak: {e}"))?; }
     }
-    std::fs::write(path, text).map_err(|e| format!("cannot write {name}: {e}"))
+    crate::fsx::write(path, text).map_err(|e| format!("cannot write {name}: {e}"))
 }
 
 pub fn classify(file: &str) -> Option<(Lang, Kind)> {
@@ -116,7 +117,7 @@ fn packages_of(text: &str) -> (Vec<String>, Vec<String>) {
 /// a package file after the package files it imports from; every other file keeps its place. Unreadable files and import cycles keep their
 /// given order.
 pub fn compile_order(files: Vec<String>) -> Vec<String> {
-    let info: Vec<(Vec<String>, Vec<String>)> = files.iter().map(|f| std::fs::read_to_string(f).map(|t| packages_of(&t)).unwrap_or_default()).collect();
+    let info: Vec<(Vec<String>, Vec<String>)> = files.iter().map(|f| crate::fsx::read_to_string(f).map(|t| packages_of(&t)).unwrap_or_default()).collect();
     let pkg_files: Vec<usize> = (0..files.len()).filter(|&i| !info[i].0.is_empty()).collect();
     if pkg_files.is_empty() { return files; }
     let mut done: Vec<usize> = vec![];
@@ -472,16 +473,16 @@ impl Project {
 
     pub fn load(dir: &Path) -> Result<Project, String> {
         // tools run with the project folder as working directory, so every path derived from it must be absolute
-        let abs: PathBuf = if dir.is_absolute() { dir.to_path_buf() } else { std::env::current_dir().map_err(|e| e.to_string())?.join(dir) };
+        let abs: PathBuf = if dir.is_absolute() { dir.to_path_buf() } else { crate::fsx::current_dir().map_err(|e| e.to_string())?.join(dir) };
         let dir = abs.as_path();
-        let rd = std::fs::read_dir(dir).map_err(|e| format!("cannot read folder {}: {e}", dir.display()))?;
-        let mut files: Vec<PathBuf> = rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_file()).collect();
+        let rd = crate::fsx::read_dir(dir).map_err(|e| format!("cannot read folder {}: {e}", dir.display()))?;
+        let mut files: Vec<PathBuf> = rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.fs_is_file()).collect();
         files.sort();
         let mut name = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "project".into());
         let mut top = String::new();
         let mut part = PARTS[0].to_string();
         let (mut format, mut extra) = (0u32, vec![]);
-        if let Ok(t) = std::fs::read_to_string(dir.join("similera.proj")) {
+        if let Ok(t) = crate::fsx::read_to_string(dir.join("similera.proj")) {
             for l in t.lines() {
                 let l = l.trim_end_matches('\r');
                 if l.trim().is_empty() || l.trim_start().starts_with('#') { continue; }
@@ -498,13 +499,13 @@ impl Project {
             let name = p.file_name().unwrap().to_string_lossy().to_string();
             if let Some((lang, kind)) = classify(&name) {
                 if is_excluded(&excl, &name) { skipped += 1; continue; }
-                let text = std::fs::read_to_string(&p).map_err(|e| format!("cannot read {name}: {e}"))?;
+                let text = crate::fsx::read_to_string(&p).map_err(|e| format!("cannot read {name}: {e}"))?;
                 docs.push(Doc { name, path: p, lang, kind, saved: text.clone(), text });
             }
         }
         // S21: a folder with a project file is a project even before its first source (New Project > Empty project: "add sources later"); a
         // project whose every file is left out by exclude= is still refused
-        if docs.is_empty() && (skipped > 0 || !dir.join("similera.proj").is_file()) { return Err(format!("no .v, .sv, .simsch or .xdc files in {}{}", dir.display(), if skipped > 0 { format!(" ({skipped} left out by exclude= in similera.proj)") } else { String::new() })); }
+        if docs.is_empty() && (skipped > 0 || !dir.join("similera.proj").fs_is_file()) { return Err(format!("no .v, .sv, .simsch or .xdc files in {}{}", dir.display(), if skipped > 0 { format!(" ({skipped} left out by exclude= in similera.proj)") } else { String::new() })); }
         if top.is_empty() { top = guess_top(&docs); }
         Ok(Project { name, dir: dir.to_path_buf(), part, top, docs, format, extra })
     }
@@ -534,7 +535,7 @@ impl Project {
     }
 
     pub fn save_proj_file(&self) -> Result<(), String> {
-        std::fs::write(self.dir.join("similera.proj"), self.proj_text()).map_err(|e| e.to_string())
+        crate::fsx::write(self.dir.join("similera.proj"), self.proj_text()).map_err(|e| e.to_string())
     }
 
     /// Saves document `i` only (its text to its file); the other documents keep their unsaved changes. U-5: the one write path of the
@@ -555,10 +556,10 @@ impl Project {
     pub fn create(parent: &Path, name: &str) -> Result<Project, String> {
         let id = ident(name);
         let dir = parent.join(name);
-        if dir.join("similera.proj").exists() { return Err(format!("{} already holds a project", dir.display())); }
-        std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        if dir.join("similera.proj").fs_exists() { return Err(format!("{} already holds a project", dir.display())); }
+        crate::fsx::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
         for (f, t) in [(format!("{id}.v"), LED_V), (format!("{id}.xdc"), LED_XDC), (format!("tb_{id}.sv"), LED_TB)] {
-            std::fs::write(dir.join(&f), t.replace("NAME", &id)).map_err(|e| format!("cannot write {f}: {e}"))?;
+            crate::fsx::write(dir.join(&f), t.replace("NAME", &id)).map_err(|e| format!("cannot write {f}: {e}"))?;
         }
         let mut p = Project::load(&dir)?;
         p.name = name.to_string(); p.top = id;
@@ -633,21 +634,21 @@ mod tests {
     /// S21: a folder with a project file and no source yet is an (empty) project; a folder without one is not.
     #[test]
     fn empty_project_loads_only_with_its_project_file() {
-        let d = std::env::temp_dir().join(format!("similera-empty-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-empty-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(&d).unwrap();
         assert!(Project::load(&d).is_err());
-        std::fs::write(d.join("similera.proj"), "format=1\nname=e\ntop=\npart=xc7a100tcsg324-1\n").unwrap();
+        crate::fsx::write(d.join("similera.proj"), "format=1\nname=e\ntop=\npart=xc7a100tcsg324-1\n").unwrap();
         let p = Project::load(&d).unwrap();
         assert!(p.docs.is_empty() && p.top.is_empty() && p.top_ports().is_empty());
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 }
 #[cfg(test)]
 mod tests_compile_order {
     use super::*;
-    fn dir(tag: &str) -> std::path::PathBuf { let d = std::env::temp_dir().join(format!("similera-order-{tag}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
-    fn put(d: &std::path::Path, n: &str, t: &str) -> String { let p = d.join(n); std::fs::write(&p, t).unwrap(); p.to_string_lossy().to_string() }
+    fn dir(tag: &str) -> std::path::PathBuf { let d = crate::fsx::temp_dir().join(format!("similera-order-{tag}-{}", std::process::id())); let _ = crate::fsx::remove_dir_all(&d); crate::fsx::create_dir_all(&d).unwrap(); d }
+    fn put(d: &std::path::Path, n: &str, t: &str) -> String { let p = d.join(n); crate::fsx::write(&p, t).unwrap(); p.to_string_lossy().to_string() }
     fn names(v: &[String]) -> Vec<String> { v.iter().map(|p| std::path::Path::new(p).file_name().unwrap().to_string_lossy().to_string()).collect() }
 
     #[test]

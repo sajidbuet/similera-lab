@@ -4,6 +4,7 @@
 // has them, a place for the stimulus and the checks, the result line that the G-02 summary reads, and $finish (G-01). Until the student adds a check,
 // the result line says "no checks yet", never PASS. Ports come from `project::parse_ports` (ANSI or non-ANSI headers); widths are numbers from the parameter
 // defaults.
+use crate::fsx::PathExt as _;
 use crate::project::{parse_ports, Port};
 
 /// The clock: a one-bit input named clk, clock, clk_i, i_clk or ending in _clk.
@@ -142,10 +143,10 @@ pub fn cli(a: &[String]) -> i32 {
     let p = match crate::project::Project::load(std::path::Path::new(dir)) { Ok(p) => p, Err(e) => { eprintln!("Error: {e}"); return 1 } };
     let module = a.iter().position(|x| x == "--module").and_then(|i| a.get(i + 1)).cloned().unwrap_or_else(|| p.top.clone());
     let Some(doc) = p.docs.iter().find(|d| crate::project::module_names(&d.text).iter().any(|m| *m == module)) else { eprintln!("Error: no source of the project defines module {module}"); return 1 };
-    let name = file_name(&module, &|n| p.dir.join(n).exists());
+    let name = file_name(&module, &|n| p.dir.join(n).fs_exists());
     let stem = name.trim_end_matches(".sv").to_string();
     match skeleton(&doc.text, &module, &stem, 10.0) {
-        Ok(t) => match std::fs::write(p.dir.join(&name), t) { Ok(()) => { println!("wrote {} (testbench of {module})", p.dir.join(&name).display()); 0 } Err(e) => { eprintln!("Error: cannot write {name}: {e}"); 1 } },
+        Ok(t) => match crate::fsx::write(p.dir.join(&name), t) { Ok(()) => { println!("wrote {} (testbench of {module})", p.dir.join(&name).display()); 0 } Err(e) => { eprintln!("Error: cannot write {name}: {e}"); 1 } },
         Err(e) => { eprintln!("Error: {e}"); 1 }
     }
 }

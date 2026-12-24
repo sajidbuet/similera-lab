@@ -13,9 +13,12 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = (git -C $PSScriptRoot rev-parse --show-toplevel); if ($LASTEXITCODE -ne 0) { throw 'not in a git repository' }
 if (Test-Path $Out) { if (Get-ChildItem -Force $Out | Select-Object -First 1) { throw "$Out is not empty: refusing to overwrite" } } else { New-Item -ItemType Directory $Out | Out-Null }
-$paths = @('similera', 'licenses', 'docs/user', 'LICENSE', 'NOTICE', 'NOTICES.md', 'SOURCE-OFFER.md', 'THIRD_PARTY.md', 'THIRD_PARTY_LICENSES.txt', 'CHANGELOG.md', '.gitattributes')
+$paths = @('similera', 'licenses', 'docs/user', 'LICENSE', 'NOTICE', 'NOTICES.md', 'SOURCE-OFFER.md', 'THIRD_PARTY.md', 'THIRD_PARTY_LICENSES.txt', 'CHANGELOG.md', '.gitattributes', 'CITATION.cff')
+# the logo files that tools/build-web.ps1 reads (the web edition's loading screen)
+$paths += @('assets/logo/README.md', 'assets/logo/similera-logo-animated-dark.svg', 'assets/logo/tools')
 # the licence evidence and the build recipes referred to by the licence files (published, author's decision 2026-12-16)
 $evidence = @(
+  'docs/research/measurements/web-plan/s1-icarus',
   'docs/research/measurements/licence',
   'docs/research/measurements/v2-toolchain/nextpnr-xadc',
   'docs/research/measurements/v2-toolchain/README.txt',

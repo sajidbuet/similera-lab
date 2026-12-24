@@ -9,6 +9,7 @@
 // P3 (author's go 2026-12-13) adds the notebook cells text, answer, file, question and check (core/src/notebook.rs keeps the answers and
 // writes the report).
 // Messages: LAB-010 (the file cannot be read), LAB-011 (a duplicate id), LAB-017 (a step names a step that does not exist).
+use crate::fsx::PathExt as _;
 use crate::runlog::RunSummary;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -26,7 +27,7 @@ pub fn sha256(bytes: &[u8]) -> String { crate::pack::sha256_hex(bytes) }
 /// The lab files of a project folder: `lab.simlab` first, then any other `*.simlab`, by name (the TA hands one to the students, who put it
 /// in the project folder).
 pub fn project_labs(dir: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.is_file() && p.extension().map_or(false, |e| e.eq_ignore_ascii_case("simlab"))).collect()).unwrap_or_default();
+    let mut v: Vec<PathBuf> = crate::fsx::read_dir(dir).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.fs_is_file() && p.extension().map_or(false, |e| e.eq_ignore_ascii_case("simlab"))).collect()).unwrap_or_default();
     v.sort_by_key(|p| (p.file_name().map_or(true, |n| !n.eq_ignore_ascii_case(PROJECT_LAB)), p.file_name().map(|n| n.to_string_lossy().to_lowercase())));
     v
 }
@@ -239,9 +240,9 @@ pub fn submission_zip(dir: &Path, student: &str, lab_id: &str) -> PathBuf { dir.
 pub fn make_submission(dir: &Path, i: &SubmissionInfo, replace: bool) -> Result<(PathBuf, String, String), String> {
     let student = ids_for(i.lab, i.student)?;
     let out = submission_zip(dir, &student, &i.lab.id);
-    if out.exists() && !replace { return Err(format!("{} exists: replace it, or move it away first", out.display())); }
+    if out.fs_exists() && !replace { return Err(format!("{} exists: replace it, or move it away first", out.display())); }
     let o = crate::archive::Opts { with_runs: false };
-    let made = crate::timeutil::from_epoch(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)).iso() + "Z";
+    let made = crate::timeutil::from_epoch(web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)).iso() + "Z";
     // the notebook report, made again from the project as it is now (P3); it is not in the fingerprint (made from the other files)
     let vlab = with_variant(i.lab, &variant_of(i.lab, &student));
     crate::notebook::write_report(&crate::notebook::ReportIn { dir, lab: &vlab, lab_file: i.lab_file, lab_hash: i.lab_hash, student: &student, ticked: i.progress, made_utc: &made })?;
@@ -250,19 +251,19 @@ pub fn make_submission(dir: &Path, i: &SubmissionInfo, replace: bool) -> Result<
     let fp = design_fingerprint(&files);
     let code = submission_code_keyed(i.key, &student, &i.lab.id, i.lab_hash, &fp, crate::EDITION);
     let txt = submission_text_with_history(dir, &SubmissionInfo { student: &student, ..*i }, &files, &made);
-    std::fs::write(dir.join(SUBMISSION_TXT), &txt).map_err(|e| format!("cannot write {SUBMISSION_TXT}: {e}"))?;
+    crate::fsx::write(dir.join(SUBMISSION_TXT), &txt).map_err(|e| format!("cannot write {SUBMISSION_TXT}: {e}"))?;
     entries.retain(|(r, _)| !r.eq_ignore_ascii_case(SUBMISSION_TXT));
     entries.push((SUBMISSION_TXT.to_string(), txt.into_bytes()));
     entries.sort_by(|a, b| a.0.cmp(&b.0));
     let s = crate::archive::write_data(dir, &out, o, entries, skipped)?;
-    let zip_hash = sha256(&std::fs::read(&s.path).map_err(|e| format!("cannot read {}: {e}", s.path.display()))?);
+    let zip_hash = sha256(&crate::fsx::read(&s.path).map_err(|e| format!("cannot read {}: {e}", s.path.display()))?);
     Ok((s.path, zip_hash, code))
 }
 
 /// The lab file a submission names in SUBMISSION.txt (`lab file:`), else the first lab file of the folder.
 pub fn submitted_lab_file(dir: &Path) -> Option<PathBuf> {
-    let named = std::fs::read_to_string(dir.join(SUBMISSION_TXT)).ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("lab file: ").map(|s| s.trim().to_string())));
-    named.map(|n| dir.join(n)).filter(|p| p.is_file()).or_else(|| project_labs(dir).into_iter().next())
+    let named = crate::fsx::read_to_string(dir.join(SUBMISSION_TXT)).ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("lab file: ").map(|s| s.trim().to_string())));
+    named.map(|n| dir.join(n)).filter(|p| p.fs_is_file()).or_else(|| project_labs(dir).into_iter().next())
 }
 
 /// The newest file format this program reads.
@@ -612,8 +613,8 @@ pub fn is_manual(s: &Step) -> bool { s.check.iter().all(|c| *c == Check::Manual)
 #[derive(Clone, Debug)]
 pub struct Facts { pub dir: PathBuf, pub top: String, pub constraints: Option<PathBuf>, pub runs: Vec<RunSummary>, pub bit_fresh: bool, /** the saved Check Lab results (`labrun::practice_results`) */ pub practice: Vec<crate::labrun::Practice> }
 
-fn mtime(p: &Path) -> Option<SystemTime> { std::fs::metadata(p).and_then(|m| m.modified()).ok() }
-fn read(p: &Path) -> String { std::fs::read_to_string(p).unwrap_or_default() }
+fn mtime(p: &Path) -> Option<SystemTime> { crate::fsx::metadata(p).and_then(|m| m.modified()).ok() }
+fn read(p: &Path) -> String { crate::fsx::read_to_string(p).unwrap_or_default() }
 fn no_comments(t: &str) -> impl Iterator<Item = &str> { t.lines().map(|l| l.split("//").next().unwrap_or("")) }
 fn run_time(r: &RunSummary) -> Option<SystemTime> { mtime(&r.dir.join("run.json")) }
 fn newer(r: &RunSummary, files: &[PathBuf]) -> bool { match run_time(r) { Some(t) => files.iter().all(|f| mtime(f).map_or(true, |m| t >= m)), None => false } }
@@ -663,7 +664,7 @@ pub fn check_holds(l: &Lab, c: &Check, f: &Facts) -> bool {
 fn sim(f: &Facts) -> Option<&RunSummary> { f.runs.iter().find(|r| r.target == "Run Simulation") }
 
 /// Whether the lab's project is open: its top module and files.
-pub fn is_lab_project(l: &Lab, f: &Facts) -> bool { f.top == l.project.top && l.project.files.iter().all(|n| f.dir.join(n).is_file()) }
+pub fn is_lab_project(l: &Lab, f: &Facts) -> bool { f.top == l.project.top && l.project.files.iter().all(|n| f.dir.join(n).fs_is_file()) }
 
 /// Whether a step is done now by its checks: the lab's project is open, every step it requires is done (`done`), and every check holds.
 /// A manual step is never done by checks.
@@ -699,7 +700,7 @@ pub fn hint(c: &Check) -> String {
 pub fn lab_cli(a: &[String]) -> i32 {
     let opt = |k: &str| a.iter().position(|x| x == k).and_then(|i| a.get(i + 1)).cloned();
     match (a.first().map(String::as_str), a.get(1)) {
-        (Some("validate"), Some(f)) => match std::fs::read(f) {
+        (Some("validate"), Some(f)) => match crate::fsx::read(f) {
             Err(e) => { eprintln!("Error: [LAB-010] cannot read {f}: {e}"); 1 }
             Ok(b) => match parse(&String::from_utf8_lossy(&b)) {
                 Err(e) => { eprintln!("Error: {e}"); 1 }
@@ -722,33 +723,33 @@ pub fn lab_cli(a: &[String]) -> i32 {
         // the notebook report of a project folder (an unzipped submission): with the lab file it names, the student id it holds or --student
         (Some("report"), Some(dir)) => {
             let dir = Path::new(dir);
-            let student = opt("--student").or_else(|| std::fs::read_to_string(dir.join(STUDENT_FILE)).ok()).as_deref().and_then(student_norm).unwrap_or_default();
+            let student = opt("--student").or_else(|| crate::fsx::read_to_string(dir.join(STUDENT_FILE)).ok()).as_deref().and_then(student_norm).unwrap_or_default();
             let Some(f) = submitted_lab_file(dir) else { eprintln!("Error: [LAB-010] no .simlab file in {}", dir.display()); return 1 };
-            let (lab, bytes) = match std::fs::read(&f).map_err(|e| e.to_string()).and_then(|b| parse(&String::from_utf8_lossy(&b)).map(|l| (l, b)).map_err(|e| e.to_string())) { Ok(x) => x, Err(e) => { eprintln!("Error: {e}"); return 1 } };
+            let (lab, bytes) = match crate::fsx::read(&f).map_err(|e| e.to_string()).and_then(|b| parse(&String::from_utf8_lossy(&b)).map(|l| (l, b)).map_err(|e| e.to_string())) { Ok(x) => x, Err(e) => { eprintln!("Error: {e}"); return 1 } };
             let vlab = with_variant(&lab, &variant_of(&lab, &student));
             let ticked: Vec<String> = opt("--ticked").map(|t| t.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default();
-            let made = crate::timeutil::from_epoch(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)).iso() + "Z";
+            let made = crate::timeutil::from_epoch(web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)).iso() + "Z";
             let name = f.file_name().map_or(String::new(), |n| n.to_string_lossy().to_string());
             let r = crate::notebook::ReportIn { dir, lab: &vlab, lab_file: &name, lab_hash: &lab_file_hash(&bytes), student: &student, ticked: &ticked, made_utc: &made };
             match opt("--out") {
-                Some(o) => match std::fs::write(&o, crate::notebook::report_html(&r)) { Ok(_) => { println!("{o}"); 0 } Err(e) => { eprintln!("Error: cannot write {o}: {e}"); 1 } },
+                Some(o) => match crate::fsx::write(&o, crate::notebook::report_html(&r)) { Ok(_) => { println!("{o}"); 0 } Err(e) => { eprintln!("Error: cannot write {o}: {e}"); 1 } },
                 None => match crate::notebook::write_report(&r) { Ok(p) => { println!("{}", p.display()); 0 } Err(e) => { eprintln!("Error: {e}"); 1 } },
             }
         }
         // the variant of a student or team, and the plusargs for the marking testbench
         (Some("variant"), Some(f)) => {
             let Some(ids) = opt("--student").as_deref().and_then(student_norm) else { eprintln!("usage: similera-cli lab variant <lab.simlab> --student <id>[+<id>...]"); return 2 };
-            match std::fs::read(f).map_err(|e| e.to_string()).and_then(|b| parse(&String::from_utf8_lossy(&b)).map_err(|e| e.to_string())) {
+            match crate::fsx::read(f).map_err(|e| e.to_string()).and_then(|b| parse(&String::from_utf8_lossy(&b)).map_err(|e| e.to_string())) {
                 Err(e) => { eprintln!("Error: {e}"); 1 }
                 Ok(l) => { let v = variant_of(&l, &ids); println!("student: {ids}\nvariant: {}\nplusargs: {}", variant_line(&v), v.iter().map(|(k, x)| format!("+{k}={x}")).collect::<Vec<_>>().join(" ")); 0 }
             }
         }
         (Some(cmd @ ("code" | "submit")), Some(dir)) => {
             let dir = Path::new(dir);
-            let typed = opt("--student").or_else(|| std::fs::read_to_string(dir.join(STUDENT_FILE)).ok());
+            let typed = opt("--student").or_else(|| crate::fsx::read_to_string(dir.join(STUDENT_FILE)).ok());
             let Some(student) = typed.as_deref().and_then(student_norm) else { eprintln!("usage: similera-cli lab {cmd} <project-dir> --student <id> (letters, digits, _ and -)"); return 2 };
             let (lab, file, bytes) = match submitted_lab_file(dir) {
-                Some(f) => match std::fs::read(&f) { Ok(b) => match parse(&String::from_utf8_lossy(&b)) { Ok(l) => (l, f.file_name().map_or(String::new(), |n| n.to_string_lossy().to_string()), b), Err(e) => { eprintln!("Error: {e}"); return 1 } }, Err(e) => { eprintln!("Error: [LAB-010] {e}"); return 1 } },
+                Some(f) => match crate::fsx::read(&f) { Ok(b) => match parse(&String::from_utf8_lossy(&b)) { Ok(l) => (l, f.file_name().map_or(String::new(), |n| n.to_string_lossy().to_string()), b), Err(e) => { eprintln!("Error: {e}"); return 1 } }, Err(e) => { eprintln!("Error: [LAB-010] {e}"); return 1 } },
                 None => (parse(LAB1).expect("built-in"), "built-in Lab 1".into(), LAB1.as_bytes().to_vec()),
             };
             let lab_hash = lab_file_hash(&bytes);
@@ -761,7 +762,7 @@ pub fn lab_cli(a: &[String]) -> i32 {
                 };
             }
             let published = match (opt("--published"), opt("--lab-sha256")) {
-                (Some(p), _) => match std::fs::read(&p) { Ok(b) => Some(lab_file_hash(&b)), Err(e) => { eprintln!("Error: cannot read {p}: {e}"); return 2 } },
+                (Some(p), _) => match crate::fsx::read(&p) { Ok(b) => Some(lab_file_hash(&b)), Err(e) => { eprintln!("Error: cannot read {p}: {e}"); return 2 } },
                 (None, Some(h)) => Some(h.trim().to_ascii_lowercase()),
                 _ => None,
             };
@@ -805,7 +806,7 @@ mod tests {
     use super::*;
     use crate::runlog::StepSummary;
 
-    fn tmp(name: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("similera-lab-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
+    fn tmp(name: &str) -> PathBuf { let d = crate::fsx::temp_dir().join(format!("similera-lab-{name}-{}", std::process::id())); let _ = crate::fsx::remove_dir_all(&d); crate::fsx::create_dir_all(&d).unwrap(); d }
 
     /// P1: the built-in Lab 1 reads, with the 16 steps of G-05 and their labels A1..A9, B1..B7.
     #[test]
@@ -835,8 +836,8 @@ mod tests {
         let c = s.check.iter().find(|c| matches!(c, Check::Groups { .. })).unwrap();
         assert!(hint(c).contains("count, hold"), "{}", hint(c));
         let d = tmp("groups");
-        std::fs::write(d.join("similera.proj"), "format=1\nname=led4\ntop=led4\n").unwrap();
-        std::fs::write(d.join("led4.v"), "module led4; endmodule\n").unwrap();
+        crate::fsx::write(d.join("similera.proj"), "format=1\nname=led4\ntop=led4\n").unwrap();
+        crate::fsx::write(d.join("led4.v"), "module led4; endmodule\n").unwrap();
         let fp = design_fingerprint(&project_files(&d).unwrap());
         let pr = |groups: &[(&str, &str)], flags: &[&str], fp: &str| crate::labrun::Practice { tb: "tb_led4_practice.sv".into(), fingerprint: fp.into(), when: String::new(), status: "ok".into(),
             groups: groups.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(), flags: flags.iter().map(|x| x.to_string()).collect(), compile_errors: vec![] };
@@ -849,9 +850,9 @@ mod tests {
         f.practice = vec![pr(&[("count", "PASS"), ("hold", "PASS")], &["untrusted(led4.v:3:$display)"], &fp)];
         assert!(!check_holds(&l, c, &f), "a flag");
         f.practice = vec![pr(&[("count", "PASS"), ("hold", "PASS")], &[], &fp)];
-        std::fs::write(d.join("led4.v"), "module led4; wire x; endmodule\n").unwrap();
+        crate::fsx::write(d.join("led4.v"), "module led4; wire x; endmodule\n").unwrap();
         assert!(!check_holds(&l, c, &f), "the files changed after the run");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     /// P1: strict reading: an unknown key anywhere, a newer format, a duplicate id, an unknown required step, an unknown action or a path
@@ -880,14 +881,14 @@ mod tests {
     fn ta_lab_files_and_hash() {
         let d = tmp("files");
         assert!(project_labs(&d).is_empty());
-        for n in ["b.simlab", "c.SIMLAB", "a.simlab", "notes.txt"] { std::fs::write(d.join(n), "{}").unwrap(); }
-        std::fs::write(d.join(PROJECT_LAB), "{}").unwrap();
+        for n in ["b.simlab", "c.SIMLAB", "a.simlab", "notes.txt"] { crate::fsx::write(d.join(n), "{}").unwrap(); }
+        crate::fsx::write(d.join(PROJECT_LAB), "{}").unwrap();
         let names: Vec<String> = project_labs(&d).iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect();
         assert_eq!(names.first().map(String::as_str), Some(PROJECT_LAB));
         assert_eq!(names.len(), 4, "{names:?}");
         assert!(!names.iter().any(|n| n.ends_with(".txt")));
         assert_eq!(sha256(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     /// Make Submission (report 76 fix a, b, e, h): the zip beside the project with SUBMISSION.txt; the code is computed from the bytes in
@@ -899,19 +900,19 @@ mod tests {
         let base = tmp("submit");
         let dir = base.join("led4");
         crate::newproject::create(&crate::newproject::NewSpec::new(dir.clone(), "led4")).unwrap();
-        std::fs::create_dir_all(dir.join("mem")).unwrap();
-        std::fs::write(dir.join("mem").join("rom.hex"), "00\n01\n").unwrap();
+        crate::fsx::create_dir_all(dir.join("mem")).unwrap();
+        crate::fsx::write(dir.join("mem").join("rom.hex"), "00\n01\n").unwrap();
         let lab = parse(LAB1).unwrap();
         let lh = lab_file_hash(LAB1.as_bytes());
         let info = SubmissionInfo { student: " u2006001 ", lab: &lab, lab_file: "built-in Lab 1", lab_hash: &lh, progress: &["a1".into()], key: None };
         let (zip, zh, code) = make_submission(&dir, &info, false).unwrap();
         assert_eq!(zip, base.join("U2006001-lab1.zip"), "the id trimmed and upper-case");
-        assert_eq!(zh, sha256(&std::fs::read(&zip).unwrap()));
+        assert_eq!(zh, sha256(&crate::fsx::read(&zip).unwrap()));
         assert_eq!(code_norm(&code).as_deref(), Some(code.as_str()), "{code}");
         assert_eq!(code.len(), 25);
         assert!(make_submission(&dir, &info, false).is_err(), "an existing zip is not overwritten");
         assert!(make_submission(&dir, &info, true).is_ok());
-        let txt = std::fs::read_to_string(dir.join(SUBMISSION_TXT)).unwrap();
+        let txt = crate::fsx::read_to_string(dir.join(SUBMISSION_TXT)).unwrap();
         assert!(txt.contains(&format!("submission code: {code}")) && txt.contains("student: U2006001") && txt.contains("mem/rom.hex") && txt.contains("similera.proj"));
         assert!(txt.contains("made (UTC): ") && txt.lines().any(|l| l.starts_with("made (UTC): ") && l.ends_with('Z')));
         // the same code from the zip's own files
@@ -930,19 +931,19 @@ mod tests {
         // DEC-120: the lab edition's code differs from the full edition's for the same inputs; the full one is the code of before
         assert_ne!(submission_code("U2006001", "lab1", &lh, &fp, "lab"), submission_code("U2006001", "lab1", &lh, &fp, "full"), "lab and full editions give different codes");
         // files that do not count, and files that do
-        std::fs::write(dir.join(STUDENT_FILE), "U2006001\n").unwrap();
-        std::fs::write(dir.join("other.simlab"), "{}").unwrap();
+        crate::fsx::write(dir.join(STUDENT_FILE), "U2006001\n").unwrap();
+        crate::fsx::write(dir.join("other.simlab"), "{}").unwrap();
         assert_eq!(design_fingerprint(&project_files(&dir).unwrap()), fp);
-        std::fs::write(dir.join("mem").join("rom.hex"), "00\n02\n").unwrap();
+        crate::fsx::write(dir.join("mem").join("rom.hex"), "00\n02\n").unwrap();
         assert_ne!(design_fingerprint(&project_files(&dir).unwrap()), fp, "a memory file in a subfolder counts");
-        std::fs::write(dir.join("mem").join("rom.hex"), "00\r\n01\r\n").unwrap();
+        crate::fsx::write(dir.join("mem").join("rom.hex"), "00\r\n01\r\n").unwrap();
         assert_eq!(design_fingerprint(&project_files(&dir).unwrap()), fp, "line endings do not count");
         let p = dir.join("similera.proj");
-        let pt = std::fs::read_to_string(&p).unwrap();
-        std::fs::write(&p, format!("{pt}exclude=led4.v\n")).unwrap();
+        let pt = crate::fsx::read_to_string(&p).unwrap();
+        crate::fsx::write(&p, format!("{pt}exclude=led4.v\n")).unwrap();
         assert_ne!(design_fingerprint(&project_files(&dir).unwrap()), fp, "similera.proj counts");
         assert!(make_submission(&dir, &SubmissionInfo { student: "a b", ..info }, true).is_err(), "two ids in an individual lab");
-        let _ = std::fs::remove_dir_all(&base);
+        let _ = crate::fsx::remove_dir_all(&base);
     }
 
     /// Variants: the same ids give the same values, the text and checks take them, SUBMISSION.txt records them; an unknown {v:...} is
@@ -1009,9 +1010,9 @@ mod tests {
 
     fn run(dir: &Path, id: &str, target: &str, tools: &[(&str, i32)], vvp: Option<&str>) -> RunSummary {
         let rd = dir.join("runs").join(id);
-        std::fs::create_dir_all(rd.join("steps")).unwrap();
-        if let Some(t) = vvp { std::fs::write(rd.join("02-vvp.log"), t).unwrap(); }
-        std::fs::write(rd.join("run.json"), "{}").unwrap();
+        crate::fsx::create_dir_all(rd.join("steps")).unwrap();
+        if let Some(t) = vvp { crate::fsx::write(rd.join("02-vvp.log"), t).unwrap(); }
+        crate::fsx::write(rd.join("run.json"), "{}").unwrap();
         let steps = tools.iter().enumerate().map(|(n, (t, rc))| StepSummary { n: n as u32 + 1, tool: t.to_string(), log: format!("{:02}-{t}.log", n + 1), rc: Some(*rc), secs: 0.1, lines: 0, dropped: 0 }).collect();
         RunSummary { id: id.into(), dir: rd, target: target.into(), top: "led4".into(), status: "ok".into(), started: String::new(), secs: 0.1, steps, verbosity: "normal".into() }
     }
@@ -1030,7 +1031,7 @@ mod tests {
         let runs = crate::runlog::list_runs(&d);
         assert_eq!(runs.len(), 1);
         assert_eq!(verdict(&runs[0]), Some(true), "log file {:?}", runs[0].steps.iter().map(|s| s.log.clone()).collect::<Vec<_>>());
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     /// P1: the G-05 behaviour of every Lab 1 step, now from the data file (the former `g05_checks_from_the_project`).
@@ -1045,8 +1046,8 @@ mod tests {
         let ms = || std::thread::sleep(std::time::Duration::from_millis(30));
         let sim = |id: &str, out: &str| run(&d, id, "Run Simulation", &[("iverilog", 0), ("vvp", 0)], Some(out));
         assert!(!met(0, &fx(&d, "led4", vec![], false, None)), "no led4 files yet");
-        std::fs::write(d.join("led4.v"), "module led4 (input wire clk, output wire [3:0] led);\nendmodule\n").unwrap();
-        std::fs::write(d.join("tb_led4.sv"), "led4 #(.W(6)) dut (.clk(clk), .led(led));\n").unwrap();
+        crate::fsx::write(d.join("led4.v"), "module led4 (input wire clk, output wire [3:0] led);\nendmodule\n").unwrap();
+        crate::fsx::write(d.join("tb_led4.sv"), "led4 #(.W(6)) dut (.clk(clk), .led(led));\n").unwrap();
         let other = fx(&d, "mini_cpu", vec![], true, None);
         assert!(!met(0, &other) && !met(6, &other), "another top is not the lab");
         let f0 = fx(&d, "led4", vec![], false, None);
@@ -1057,21 +1058,21 @@ mod tests {
         assert!(met(2, &f) && !met(10, &f), "A3 pass; B2 needs the sw0 edit");
         assert!(!met(2, &fx(&d, "led4", vec![sim("r2", "TB RESULT: FAIL (184 errors)\n")], false, None)));
         ms();
-        std::fs::write(d.join("led4.v"), "module led4 (\n  input wire clk,\n  input wire sw0,\n  output wire [3:0] led);\nendmodule\n").unwrap();
+        crate::fsx::write(d.join("led4.v"), "module led4 (\n  input wire clk,\n  input wire sw0,\n  output wire [3:0] led);\nendmodule\n").unwrap();
         let f = fx(&d, "led4", vec![pass], false, None);
         assert!(met(9, &f) && !met(10, &f), "B1 yes; B2 needs a newer simulation");
         ms();
         let f = fx(&d, "led4", vec![sim("r3", "TB RESULT: FAIL (184 errors)\n")], false, None);
         assert!(met(10, &f) && !met(11, &f), "B2 yes (any result); B3 no");
         assert!(!step_met(&l, st[10], &f, &none), "B2 requires B1 done");
-        std::fs::write(d.join("tb_led4.sv"), "led4 #(.W(6)) dut (.clk(clk), .sw0(1'b0), .led(led));\n").unwrap();
+        crate::fsx::write(d.join("tb_led4.sv"), "led4 #(.W(6)) dut (.clk(clk), .sw0(1'b0), .led(led));\n").unwrap();
         ms();
         assert!(met(11, &fx(&d, "led4", vec![sim("r4", "TB RESULT: PASS (199 checks)\n")], false, None)));
         let x = d.join("led4.xdc");
-        std::fs::write(&x, "set_property PACKAGE_PIN J15 [get_ports sw0]\n").unwrap();
+        crate::fsx::write(&x, "set_property PACKAGE_PIN J15 [get_ports sw0]\n").unwrap();
         assert!(met(12, &fx(&d, "led4", vec![], false, Some(x.clone()))));
-        std::fs::create_dir_all(d.join("build")).unwrap();
-        std::fs::write(d.join("build").join("led4.bit"), "bit").unwrap();
+        crate::fsx::create_dir_all(d.join("build")).unwrap();
+        crate::fsx::write(d.join("build").join("led4.bit"), "bit").unwrap();
         ms();
         let hw = vec![run(&d, "r6", "Program Device", &[("ofl", 0), ("ofl", 0)], None), run(&d, "r5", "Detect Board", &[("ofl", 0)], None)];
         let f = fx(&d, "led4", hw.clone(), true, None);
@@ -1081,6 +1082,6 @@ mod tests {
         assert!(!met(8, &fx(&d, "led4", hw, false, None)), "an out-of-date bitstream is not the lab's");
         let bad = fx(&d, "led4", vec![run(&d, "r7", "Program Device", &[("ofl", 0), ("ofl", 1)], None)], true, None);
         assert!(!met(8, &bad) && !met(7, &bad), "a failed load is neither");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 }

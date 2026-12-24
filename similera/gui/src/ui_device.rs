@@ -66,12 +66,14 @@ impl State {
     /// and the tile grid of the part (read once per device).
     pub fn start(&mut self, ctx: &egui::Context, project: PathBuf, top: String, part: String, xray_db: PathBuf, nextpnr: PathBuf) {
         if self.job.is_some() { return; }
+        // SIMILERA Web (EW-4): the placed design comes from nextpnr, which a browser does not have (the view says why)
+        if crate::web::WEB { self.err = Some(crate::web::text(crate::web::Need::Device)); return; }
         let (tx, rx) = mpsc::channel();
         let device = floorplan::device_of(&part);
         let cached = self.grid_cache.clone().filter(|g| g.device == device);
         let c = ctx.clone();
-        std::thread::spawn(move || {
-            let t0 = std::time::Instant::now();
+        similera_core::task::spawn(move || {
+            let t0 = web_time::Instant::now();
             let r = (|| -> Result<Loaded, String> {
                 if top.trim().is_empty() { return Err("the project has no top module".into()); }
                 let (_, rerun) = floorplan::ensure_placed(&project, &top, &nextpnr)?;

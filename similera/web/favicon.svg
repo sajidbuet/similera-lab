@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" aria-label="SIMILERA Web">
+<!-- Copyright (c) 2026 Sajid Muhaimin Choudhury. SIMILERA icon concept A (draft, 2026-12). Artwork: all rights reserved, not under Apache-2.0. -->
+<rect width="16" height="16" rx="3.5" fill="#122953"/>
+<rect x="0.5" y="0.5" width="15" height="15" rx="3" fill="none" stroke="#3B5F96" stroke-width="1"/>
+<polygon points="2,4 4,2 6,2 6,11 14,11 14,14 2,14" fill="#ECF0F6"/>
+<polygon points="6,8 4,11 8,11" fill="#4ADE80"/>
+<rect x="7" y="2" width="3" height="3" rx="0.5" fill="#4C78B8"/>
+<rect x="11" y="2" width="3" height="3" rx="0.5" fill="#4C78B8"/>
+<rect x="7" y="6" width="3" height="3" rx="0.5" fill="#4C78B8"/>
+<rect x="11" y="6" width="3" height="3" rx="0.5" fill="#4C78B8"/>
+<rect x="6" y="5" width="8" height="1" fill="#63A1DE"/>
+<rect x="11" y="11" width="3" height="3" fill="#4ADE80"/>
+</svg>

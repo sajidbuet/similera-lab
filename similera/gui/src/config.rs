@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Sajid Muhaimin Choudhury.
 // Settings that persist between runs: a plain key=value file (no serde needed) in %APPDATA%\similera\ (override: SIMILERA_CONFIG_DIR).
+use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx
 use std::path::{Path, PathBuf};
 
 pub const TOOLS: [&str; 6] = ["yosys", "iverilog", "vvp", "nextpnr", "fpga-as", "openFPGALoader"];
@@ -98,7 +99,7 @@ impl Config {
     pub fn load() -> Config {
         let mut c = Config::default();
         similera_core::datapack::migrate_legacy_settings(&dir());
-        let Ok(text) = std::fs::read_to_string(dir().join("gui.cfg")) else { return c };
+        let Ok(text) = similera_core::fsx::read_to_string(dir().join("gui.cfg")) else { return c };
         let mut has_theme = false;
         for l in text.lines() {
             let Some((k, v)) = l.split_once('=') else { continue };
@@ -162,7 +163,7 @@ impl Config {
 
     pub fn save(&self) {
         let d = dir();
-        let _ = std::fs::create_dir_all(&d);
+        let _ = similera_core::fsx::create_dir_all(&d);
         let mut s = format!("dark={}\nui_scale={}\neditor_pt={}\nbundle={}\nlast={}\nfull_menu={}\nbar={}\nribbon_collapsed={}\nanimate_logo={}\nwave_grid={}\nwave_cursors={}\ntheme={}\npin_top={}\nanimations={}\nlint_auto={}\nfirst_run_done={}\nverbosity={}\neditor_font={}\neditor_font_path={}\nlog_follow={}\nsplit_view={}\nsync_scroll={}\nschem_detail={}\nschem_wheel_scroll={}\nschem_all_wires={}\nschem_cluster_cap={}\nlive_refresh={}\nlive_low_prio={}\nboard_keys={}\nboard_engine={}\nboard_all_parts={}\nboard_strip={}\nboard_arrows_ps2={}\nboard_wave_coarse={}\nsim_timeout_s={}\nlive_check={}\nloader_backend={}\n", self.dark as u8, self.ui_scale, self.editor_pt, self.bundle, self.last, self.full_menu as u8, self.bar, self.ribbon_collapsed as u8, self.animate_logo as u8, self.wave_grid, self.wave_cursors, self.theme, self.pin_top as u8, self.animations as u8, self.lint_auto as u8, self.first_run_done as u8, self.verbosity, one_line(&self.editor_font), one_line(&self.editor_font_path), self.log_follow as u8, self.split_view as u8, self.sync_scroll as u8, self.schem_detail, self.schem_wheel_scroll as u8, self.schem_all_wires as u8, self.schem_cluster_cap, self.live_refresh, self.live_low_prio as u8, self.board_keys as u8, self.board_engine, self.board_all_parts as u8, self.board_strip as u8, self.board_arrows_ps2 as u8, self.board_wave_coarse as u8, self.sim_timeout_s, self.live_check as u8, self.backend().as_str());
         for (i, t) in TOOLS.iter().enumerate() { if !self.tools[i].is_empty() { s.push_str(&format!("tool.{t}={}\n", self.tools[i])); } }
         for r in self.recent.iter().take(8) { s.push_str(&format!("recent={r}\n")); }
@@ -173,7 +174,7 @@ impl Config {
             if !v.trim().is_empty() { s.push_str(&format!("{k}={}\n", one_line(v))); }
         }
         for (k, v) in &self.np.limits { s.push_str(&format!("np_limit.{k}={v}\n")); }
-        let _ = std::fs::write(d.join("gui.cfg"), s);
+        let _ = similera_core::fsx::write(d.join("gui.cfg"), s);
     }
 
     /// The loader backend choice (an unknown text means `auto`).
@@ -193,8 +194,10 @@ impl Config {
     /// Bundle folder: settings, then SIMILERA_BUNDLE, then folders next to the executable, else the program's own folder (B2-08: no
     /// developer-PC path is built in; a missing bundle is then reported by Check Environment and by "not found at <program folder>").
     pub fn bundle_dir(&self) -> PathBuf {
-        let has = |p: &Path| p.join("xilinx").join("nextpnr-himbaechel.exe").exists();
+        let has = |p: &Path| p.join("xilinx").join("nextpnr-himbaechel.exe").fs_exists();
         if !self.bundle.is_empty() { return PathBuf::from(&self.bundle); }
+        // SIMILERA Web: the samples, templates, packs and boards are pre-loaded under a fixed folder of the virtual file system
+        if cfg!(target_arch = "wasm32") { return PathBuf::from(similera_core::fsx::mem::BUNDLE); }
         if let Ok(b) = std::env::var("SIMILERA_BUNDLE") { return PathBuf::from(b); }
         if let Ok(exe) = std::env::current_exe() {
             if let Some(d) = exe.parent() {
@@ -231,19 +234,19 @@ pub(crate) mod tests {
     fn u3_default_bar_is_ribbon_for_a_new_gui_cfg() {
         let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("similera-cfg-u3-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
         std::env::set_var("SIMILERA_CONFIG_DIR", &d);
         assert_eq!(Config::default().bar, 2);
         assert_eq!(Config::load().bar, 2, "no gui.cfg: the ribbon");
-        std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("gui.cfg"), "first_run_done=1\n").unwrap();
+        similera_core::fsx::create_dir_all(&d).unwrap();
+        similera_core::fsx::write(d.join("gui.cfg"), "first_run_done=1\n").unwrap();
         assert_eq!(Config::load().bar, 2, "a gui.cfg without bar=");
-        std::fs::write(d.join("gui.cfg"), "bar=1\n").unwrap();
+        similera_core::fsx::write(d.join("gui.cfg"), "bar=1\n").unwrap();
         assert_eq!(Config::load().bar, 1, "a saved toolbar choice stays");
-        std::fs::write(d.join("gui.cfg"), "bar=x\n").unwrap();
+        similera_core::fsx::write(d.join("gui.cfg"), "bar=x\n").unwrap();
         assert_eq!(Config::load().bar, 2, "unreadable: the ribbon");
         std::env::remove_var("SIMILERA_CONFIG_DIR");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     /// U-4b: the New project defaults are saved as np_* keys and read back; unset values are not written; unknown starter or constraints
@@ -252,7 +255,7 @@ pub(crate) mod tests {
     fn u4_defaults_round_trip_in_gui_cfg() {
         let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("similera-cfg-u4b-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
         std::env::set_var("SIMILERA_CONFIG_DIR", &d);
         let fresh = Config::load();
         assert_eq!(fresh.np, NewDefaults::default(), "a new gui.cfg: the built-in choices");
@@ -260,15 +263,15 @@ pub(crate) mod tests {
         c.np = NewDefaults { location: "C:\\Courses\\EEE 304".into(), board: "nexys_a7_50".into(), starter: "template".into(), example: "led4".into(), template: "fsm".into(), constraints: "none".into(), limits: vec![] };
         c.np.set_limit("runs_keep", Some(7)); c.np.set_limit("sim_vcd_cap_mb", Some(50)); c.np.set_limit("runs_keep", Some(9));
         c.save();
-        let text = std::fs::read_to_string(d.join("gui.cfg")).unwrap();
+        let text = similera_core::fsx::read_to_string(d.join("gui.cfg")).unwrap();
         assert!(text.contains("np_location=C:\\Courses\\EEE 304\n") && text.contains("np_limit.runs_keep=9\n") && !text.contains("np_limit.board_vcd_cap_mb"), "{text}");
         assert_eq!(Config::load().np, c.np);
         // unreadable values: the built-in choice
-        std::fs::write(d.join("gui.cfg"), "np_starter=blank\nnp_constraints=all\nnp_limit.runs_keep=lots\n").unwrap();
+        similera_core::fsx::write(d.join("gui.cfg"), "np_starter=blank\nnp_constraints=all\nnp_limit.runs_keep=lots\n").unwrap();
         let l = Config::load().np;
         assert!(l.starter.is_empty() && l.constraints.is_empty() && l.limit("runs_keep").is_none());
         std::env::remove_var("SIMILERA_CONFIG_DIR");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     /// "Pin on top" follows the saved choice across restarts: default off, saved as pin_top=1, read back, and switched off again by the next save.
@@ -277,20 +280,20 @@ pub(crate) mod tests {
     fn pin_on_top_is_saved_and_restored() {
         let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("similera-cfg-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
         std::env::set_var("SIMILERA_CONFIG_DIR", &d);
         assert!(!Config::load().pin_top, "default is off");
         let mut c = Config::load();
         c.pin_top = true;
         c.save();
-        assert!(std::fs::read_to_string(d.join("gui.cfg")).unwrap().contains("pin_top=1"));
+        assert!(similera_core::fsx::read_to_string(d.join("gui.cfg")).unwrap().contains("pin_top=1"));
         assert!(Config::load().pin_top, "restored after a restart");
         let mut c = Config::load();
         c.pin_top = false;
         c.save();
         assert!(!Config::load().pin_top, "off again");
         std::env::remove_var("SIMILERA_CONFIG_DIR");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     /// GS-1 / GS-12 settings: the first-run page is shown until `first_run_done` is saved; the verbosity level is normal by default, saved, and an
@@ -299,21 +302,21 @@ pub(crate) mod tests {
     fn first_run_and_verbosity_persist() {
         let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("similera-cfg-gs1-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
         std::env::set_var("SIMILERA_CONFIG_DIR", &d);
         let c0 = Config::load();
         assert!(!c0.first_run_done && c0.verbosity == "normal" && c0.level() == similera_core::verbosity::Level::Normal);
         let mut c = Config::load();
         c.first_run_done = true; c.verbosity = "verbose".into();
         c.save();
-        let t = std::fs::read_to_string(d.join("gui.cfg")).unwrap();
+        let t = similera_core::fsx::read_to_string(d.join("gui.cfg")).unwrap();
         assert!(t.contains("first_run_done=1") && t.contains("verbosity=verbose"));
         let c2 = Config::load();
         assert!(c2.first_run_done && c2.level() == similera_core::verbosity::Level::Verbose);
-        std::fs::write(d.join("gui.cfg"), "verbosity=loud\n").unwrap();
+        similera_core::fsx::write(d.join("gui.cfg"), "verbosity=loud\n").unwrap();
         assert_eq!(Config::load().level(), similera_core::verbosity::Level::Normal, "unknown text means normal");
         std::env::remove_var("SIMILERA_CONFIG_DIR");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     /// Loader backend (DEC-103/105): default auto; an old file without the key, an unknown value and each choice behave; the choice round-trips.
@@ -322,24 +325,24 @@ pub(crate) mod tests {
         use similera_core::backend::Choice;
         let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("similera-cfg-backend-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let _ = similera_core::fsx::remove_dir_all(&d);
+        similera_core::fsx::create_dir_all(&d).unwrap();
         std::env::set_var("SIMILERA_CONFIG_DIR", &d);
         assert_eq!(Config::load().backend(), Choice::Auto, "no file: auto");
-        std::fs::write(d.join("gui.cfg"), "dark=1\nverbosity=normal\n").unwrap();
+        similera_core::fsx::write(d.join("gui.cfg"), "dark=1\nverbosity=normal\n").unwrap();
         assert_eq!(Config::load().backend(), Choice::Auto, "a settings file from before this setting: auto");
         for c in Choice::ALL {
             let mut cfg = Config::load();
             cfg.loader_backend = c.as_str().into();
             cfg.save();
-            assert!(std::fs::read_to_string(d.join("gui.cfg")).unwrap().contains(&format!("loader_backend={}", c.as_str())));
+            assert!(similera_core::fsx::read_to_string(d.join("gui.cfg")).unwrap().contains(&format!("loader_backend={}", c.as_str())));
             assert_eq!(Config::load().backend(), c);
         }
-        std::fs::write(d.join("gui.cfg"), "loader_backend=banana\n").unwrap();
+        similera_core::fsx::write(d.join("gui.cfg"), "loader_backend=banana\n").unwrap();
         assert_eq!(Config::load().backend(), Choice::Auto, "unknown value: auto");
         assert_eq!(Config::load().loader_backend, "auto");
         std::env::remove_var("SIMILERA_CONFIG_DIR");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     /// GS-16 (1): editor size, family and font file survive a save and a load; 30 pt is not clamped to 28 (the old loader defect), and the loader
@@ -348,14 +351,14 @@ pub(crate) mod tests {
     fn editor_font_settings_round_trip_and_the_clamp_is_8_to_40() {
         let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("similera-cfg-gs16-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
         std::env::set_var("SIMILERA_CONFIG_DIR", &d);
         let c0 = Config::load();
         assert!(c0.editor_font.is_empty() && c0.editor_font_path.is_empty() && !c0.log_follow && c0.editor_pt == 14.0, "defaults");
         let mut c = Config::load();
         c.editor_pt = 30.0; c.editor_font = "Consolas".into(); c.editor_font_path = "C:\\Windows\\Fonts\\consola.ttf".into(); c.log_follow = true;
         c.save();
-        let t = std::fs::read_to_string(d.join("gui.cfg")).unwrap();
+        let t = similera_core::fsx::read_to_string(d.join("gui.cfg")).unwrap();
         assert!(t.contains("editor_pt=30") && t.contains("editor_font=Consolas") && t.contains("editor_font_path=C:\\Windows\\Fonts\\consola.ttf") && t.contains("log_follow=1"), "{t}");
         let c2 = Config::load();
         assert_eq!(c2.editor_pt, 30.0, "30 pt is not clamped to 28");
@@ -368,11 +371,11 @@ pub(crate) mod tests {
         assert_eq!(c3.editor_font_path, "D:\\My Fonts\\a b.ttf log_follow=0");
         assert!(c3.log_follow, "the injected line did not become a key");
         for (txt, want) in [("3", 8.0), ("8", 8.0), ("40", 40.0), ("99", 40.0), ("27.5", 27.5), ("nan", 14.0), ("inf", 14.0)] {
-            std::fs::write(d.join("gui.cfg"), format!("editor_pt={txt}\n")).unwrap();
+            similera_core::fsx::write(d.join("gui.cfg"), format!("editor_pt={txt}\n")).unwrap();
             assert_eq!(Config::load().editor_pt, want, "editor_pt={txt}");
         }
         std::env::remove_var("SIMILERA_CONFIG_DIR");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     /// G-01: the simulation time limit is 60 s by default, 0 means no limit, and the saved value comes back after a restart.
@@ -380,16 +383,16 @@ pub(crate) mod tests {
     fn sim_timeout_defaults_to_60_s_and_persists() {
         let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("similera-cfg-simto-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
         std::env::set_var("SIMILERA_CONFIG_DIR", &d);
         assert_eq!(Config::load().sim_timeout_s, 60);
         let mut c = Config::load();
         c.sim_timeout_s = 0;
         c.save();
-        assert!(std::fs::read_to_string(d.join("gui.cfg")).unwrap().contains("sim_timeout_s=0"));
+        assert!(similera_core::fsx::read_to_string(d.join("gui.cfg")).unwrap().contains("sim_timeout_s=0"));
         assert_eq!(Config::load().sim_timeout_s, 0, "0 = no limit is kept");
         std::env::remove_var("SIMILERA_CONFIG_DIR");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     /// The Pmod strip of Board Simulation is shown by default; folding it is saved (author 2026-12-11).
@@ -397,14 +400,14 @@ pub(crate) mod tests {
     fn board_strip_is_shown_by_default_and_folding_persists() {
         let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("similera-cfg-strip-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
         std::env::set_var("SIMILERA_CONFIG_DIR", &d);
         assert!(Config::load().board_strip, "default is shown");
         let mut c = Config::load(); c.board_strip = false; c.save();
-        assert!(std::fs::read_to_string(d.join("gui.cfg")).unwrap().contains("board_strip=0"));
+        assert!(similera_core::fsx::read_to_string(d.join("gui.cfg")).unwrap().contains("board_strip=0"));
         assert!(!Config::load().board_strip, "restored after a restart");
         std::env::remove_var("SIMILERA_CONFIG_DIR");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     /// "Run lint automatically before synthesis" is a setting that is off by default and follows the saved choice.
@@ -412,20 +415,20 @@ pub(crate) mod tests {
     fn lint_auto_is_off_by_default_and_persists() {
         let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("similera-cfg-lint-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
         std::env::set_var("SIMILERA_CONFIG_DIR", &d);
         assert!(!Config::load().lint_auto, "default is off");
         let mut c = Config::load();
         c.lint_auto = true;
         c.save();
-        assert!(std::fs::read_to_string(d.join("gui.cfg")).unwrap().contains("lint_auto=1"));
+        assert!(similera_core::fsx::read_to_string(d.join("gui.cfg")).unwrap().contains("lint_auto=1"));
         assert!(Config::load().lint_auto, "restored after a restart");
         let mut c = Config::load();
         c.lint_auto = false;
         c.save();
-        assert!(std::fs::read_to_string(d.join("gui.cfg")).unwrap().contains("lint_auto=0") && !Config::load().lint_auto, "off again");
+        assert!(similera_core::fsx::read_to_string(d.join("gui.cfg")).unwrap().contains("lint_auto=0") && !Config::load().lint_auto, "off again");
         std::env::remove_var("SIMILERA_CONFIG_DIR");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     /// GS-15: split view is on by default (the flag of the spec is off by default; see GS15-NOTES.md), sync scrolling is off by default; both follow the saved choice.
@@ -433,41 +436,41 @@ pub(crate) mod tests {
     fn msgs_keep_defaults_off_and_persists() {
         let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("similera-cfg-msgs-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
         std::env::set_var("SIMILERA_CONFIG_DIR", &d);
         assert!(!Config::load().msgs_keep, "default: a new run replaces the step's earlier messages");
         assert!(!Config::load().lab_instructor, "default: the Lab panel hides the instructor's tools");
         let mut c = Config::load(); c.msgs_keep = true; c.save();
-        assert!(std::fs::read_to_string(d.join("gui.cfg")).unwrap().contains("msgs_keep=1"));
+        assert!(similera_core::fsx::read_to_string(d.join("gui.cfg")).unwrap().contains("msgs_keep=1"));
         assert!(Config::load().msgs_keep, "restored after a restart");
         std::env::remove_var("SIMILERA_CONFIG_DIR");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn split_view_and_sync_scroll_persist() {
         let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("similera-cfg-split-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
         std::env::set_var("SIMILERA_CONFIG_DIR", &d);
         let c0 = Config::load();
         assert!(c0.split_view && !c0.sync_scroll, "defaults: split view on, sync scrolling off");
         let mut c = Config::load();
         c.split_view = false; c.sync_scroll = true;
         c.save();
-        let t = std::fs::read_to_string(d.join("gui.cfg")).unwrap();
+        let t = similera_core::fsx::read_to_string(d.join("gui.cfg")).unwrap();
         assert!(t.contains("split_view=0") && t.contains("sync_scroll=1"));
         let c2 = Config::load();
         assert!(!c2.split_view && c2.sync_scroll, "restored after a restart");
         std::env::remove_var("SIMILERA_CONFIG_DIR");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn the_schematic_settings_round_trip_and_bad_values_are_ignored() {
         let d = std::env::temp_dir().join(format!("similera-cfg-schem-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let _ = similera_core::fsx::remove_dir_all(&d);
+        similera_core::fsx::create_dir_all(&d).unwrap();
         let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var("SIMILERA_CONFIG_DIR", &d);
         let c0 = Config::load();
@@ -478,9 +481,9 @@ pub(crate) mod tests {
         let c1 = Config::load();
         assert_eq!((c1.schem_detail.as_str(), c1.schem_wheel_scroll, c1.schem_all_wires, c1.schem_cluster_cap), ("clusters", true, true, 90));
         // a hand-edited file with nonsense keeps the defaults of those keys; the cap is clamped
-        std::fs::write(d.join("gui.cfg"), "schem_detail=sideways\nschem_cluster_cap=9999\nschem_wheel_scroll=maybe\n").unwrap();
+        similera_core::fsx::write(d.join("gui.cfg"), "schem_detail=sideways\nschem_cluster_cap=9999\nschem_wheel_scroll=maybe\n").unwrap();
         let c2 = Config::load();
         assert_eq!((c2.schem_detail.as_str(), c2.schem_cluster_cap, c2.schem_wheel_scroll), ("auto", 300, false));
         std::env::remove_var("SIMILERA_CONFIG_DIR");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }}

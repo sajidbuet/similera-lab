@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use SIMILERA, please cite it."
+title: "SIMILERA: SIMulation and Implementation Lab for Education on Reconfigurable Arrays"
+abstract: "Free FPGA lab software for university courses, using open-source tools: a Windows application (SIMILERA Lab) and a browser edition (SIMILERA Web) for editing and simulation."
+type: software
+authors:
+  - family-names: "Choudhury"
+    given-names: "Sajid Muhaimin"
+version: "1.0.0"
+license: Apache-2.0
+repository-code: "https://github.com/sajidbuet/similera-lab"
+url: "https://sajidlab.org/similera/"
+keywords:
+  - FPGA
+  - Verilog
+  - SystemVerilog
+  - "digital design education"

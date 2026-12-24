@@ -5,6 +5,7 @@
 //   * name matching between the schematic and the waveform (the hierarchy separator, bit ranges) for the cross-probing in both directions;
 //   * the order of the boxes for keyboard navigation, and a size cap for the Yosys JSON.
 // No GUI types.
+#[cfg(test)] use crate::fsx::PathExt as _;
 use crate::schem::{Detail, Graph, Node, NodeKind};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -33,7 +34,7 @@ impl SrcCache {
         if let Some(v) = m.get(file) { return v.clone(); }
         let p = Path::new(file);
         let full = if p.is_absolute() || self.dir.as_os_str().is_empty() { p.to_path_buf() } else { self.dir.join(p) };
-        let v = std::fs::read(&full).ok().map(|b| Arc::new(String::from_utf8_lossy(&b).lines().map(|l| l.to_string()).collect::<Vec<String>>()));
+        let v = crate::fsx::read(&full).ok().map(|b| Arc::new(String::from_utf8_lossy(&b).lines().map(|l| l.to_string()).collect::<Vec<String>>()));
         m.insert(file.to_string(), v.clone());
         v
     }
@@ -196,7 +197,7 @@ pub fn pos_path(dir: &Path, module: &str, level: &str) -> PathBuf { dir.join(".s
 pub fn load_positions(dir: &Path, module: &str, level: &str) -> Result<Positions, String> {
     let p = pos_path(dir, module, level);
     let empty = Positions { module: module.to_string(), level: level.to_string(), pos: BTreeMap::new() };
-    let text = match std::fs::read_to_string(&p) { Ok(t) => t, Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(empty), Err(e) => return Err(format!("{}: {e}", p.display())) };
+    let text = match crate::fsx::read_to_string(&p) { Ok(t) => t, Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(empty), Err(e) => return Err(format!("{}: {e}", p.display())) };
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("{} is not valid JSON ({e})", p.display()))?;
     let ver = v.get("version").and_then(|x| x.as_u64()).ok_or_else(|| format!("{} has no version", p.display()))?;
     if ver > POS_VERSION { return Err(format!("{} was made by a newer SIMILERA (version {ver})", p.display())); }
@@ -213,13 +214,13 @@ pub fn load_positions(dir: &Path, module: &str, level: &str) -> Result<Positions
 /// Writes the positions (an empty set removes the file).
 pub fn save_positions(dir: &Path, p: &Positions) -> Result<(), String> {
     let path = pos_path(dir, &p.module, &p.level);
-    if p.pos.is_empty() { let _ = std::fs::remove_file(&path); return Ok(()); }
-    if let Some(d) = path.parent() { std::fs::create_dir_all(d).map_err(|e| format!("cannot create {}: {e}", d.display()))?; }
+    if p.pos.is_empty() { let _ = crate::fsx::remove_file(&path); return Ok(()); }
+    if let Some(d) = path.parent() { crate::fsx::create_dir_all(d).map_err(|e| format!("cannot create {}: {e}", d.display()))?; }
     let pos: serde_json::Map<String, Value> = p.pos.iter().map(|(k, (x, y))| (k.clone(), json!([(*x * 10.0).round() / 10.0, (*y * 10.0).round() / 10.0]))).collect();
     let doc = json!({ "version": POS_VERSION, "module": p.module, "level": p.level, "positions": pos });
     let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_string_pretty(&doc).unwrap_or_default()).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, &path).map_err(|e| format!("cannot write {}: {e}", path.display()))
+    crate::fsx::write(&tmp, serde_json::to_string_pretty(&doc).unwrap_or_default()).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+    crate::fsx::rename(&tmp, &path).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
 /// The route of an edge whose boxes were moved: straight out of the right side of the source box and into the left side of the sink box, or over the
@@ -283,11 +284,11 @@ pub const MAX_JSON_MIB: u64 = 256;
 
 /// Reads a Yosys JSON file unless it is larger than the cap (`mib`).
 pub fn read_json_capped(path: &Path, mib: u64) -> Result<String, String> {
-    let len = std::fs::metadata(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?.len();
+    let len = crate::fsx::metadata(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?.len();
     if len > mib * 1024 * 1024 {
         return Err(format!("the Yosys JSON {} is {:.0} MiB, more than the {mib} MiB the schematic reads: draw a smaller design (fewer files) or open one module at a time", path.display(), len as f64 / 1048576.0));
     }
-    std::fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
+    crate::fsx::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
 }
 
 #[cfg(test)]
@@ -325,15 +326,15 @@ mod tests {
 
     #[test]
     fn a_source_cache_reads_a_file_once_and_remembers_a_missing_one() {
-        let d = std::env::temp_dir().join(format!("similera-srccache-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("a.sv"), "assign y = a;\n").unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-srccache-{}", std::process::id()));
+        crate::fsx::create_dir_all(&d).unwrap();
+        crate::fsx::write(d.join("a.sv"), "assign y = a;\n").unwrap();
         let c = SrcCache::new(&d);
         assert_eq!(c.lines("a.sv").unwrap().len(), 1);
-        std::fs::remove_file(d.join("a.sv")).unwrap();
+        crate::fsx::remove_file(d.join("a.sv")).unwrap();
         assert!(c.lines("a.sv").is_some(), "the second read comes from the cache");
         assert!(c.lines("missing.sv").is_none());
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
@@ -421,9 +422,9 @@ mod tests {
 
     #[test]
     fn positions_round_trip_and_a_moved_box_reroutes_its_edges() {
-        let d = std::env::temp_dir().join(format!("similera-pos-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-pos-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(&d).unwrap();
         let mut g = mini_graph();
         let id = g.nodes.iter().position(|n| !matches!(n.kind, NodeKind::PortIn | NodeKind::PortOut)).unwrap();
         let before = g.nodes[id].x;
@@ -439,7 +440,7 @@ mod tests {
         // save, load, apply to a fresh graph
         let p = Positions { module: "mini_board_top".into(), level: "modules".into(), pos: [(node_key(&g.nodes[id]), (g.nodes[id].x, g.nodes[id].y))].into_iter().collect() };
         save_positions(&d, &p).unwrap();
-        assert!(pos_path(&d, "mini_board_top", "modules").exists());
+        assert!(pos_path(&d, "mini_board_top", "modules").fs_exists());
         let back = load_positions(&d, "mini_board_top", "modules").unwrap();
         assert_eq!(back.pos.len(), 1);
         let mut g2 = mini_graph();
@@ -447,38 +448,38 @@ mod tests {
         assert_eq!((g2.nodes[id].x, g2.nodes[id].y), (before + 300.0, 40.0));
         // an empty set removes the file
         save_positions(&d, &Positions { module: "mini_board_top".into(), level: "modules".into(), pos: BTreeMap::new() }).unwrap();
-        assert!(!pos_path(&d, "mini_board_top", "modules").exists());
-        let _ = std::fs::remove_dir_all(&d);
+        assert!(!pos_path(&d, "mini_board_top", "modules").fs_exists());
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn a_bad_positions_file_is_an_error_a_missing_one_is_empty_and_unknown_keys_are_ignored() {
-        let d = std::env::temp_dir().join(format!("similera-pos2-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let d = crate::fsx::temp_dir().join(format!("similera-pos2-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
         assert!(load_positions(&d, "m", "lines").unwrap().pos.is_empty(), "no file: empty");
         let path = pos_path(&d, "m", "lines");
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, "{ not json").unwrap();
+        crate::fsx::create_dir_all(path.parent().unwrap()).unwrap();
+        crate::fsx::write(&path, "{ not json").unwrap();
         assert!(load_positions(&d, "m", "lines").unwrap_err().contains("not valid JSON"));
-        std::fs::write(&path, r#"{"version":9,"module":"m","level":"lines","positions":{}}"#).unwrap();
+        crate::fsx::write(&path, r#"{"version":9,"module":"m","level":"lines","positions":{}}"#).unwrap();
         assert!(load_positions(&d, "m", "lines").unwrap_err().contains("newer"));
-        std::fs::write(&path, r#"{"version":1,"module":"other","level":"lines","positions":{}}"#).unwrap();
+        crate::fsx::write(&path, r#"{"version":1,"module":"other","level":"lines","positions":{}}"#).unwrap();
         assert!(load_positions(&d, "m", "lines").unwrap_err().contains("another module"));
-        std::fs::write(&path, r#"{"version":1,"module":"m","level":"lines","future_key":[1,2],"positions":{"in|a":[10,20],"bad":"x","box|f|1|0|":[1.5,2.5]}}"#).unwrap();
+        crate::fsx::write(&path, r#"{"version":1,"module":"m","level":"lines","future_key":[1,2],"positions":{"in|a":[10,20],"bad":"x","box|f|1|0|":[1.5,2.5]}}"#).unwrap();
         let p = load_positions(&d, "m", "lines").unwrap();
         assert_eq!(p.pos.len(), 2, "unknown keys and malformed entries are ignored: {:?}", p.pos);
         assert_eq!(p.pos["in|a"], (10.0, 20.0));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn a_json_over_the_cap_is_refused_with_a_message() {
-        let f = std::env::temp_dir().join(format!("similera-big-{}.json", std::process::id()));
-        std::fs::write(&f, vec![b' '; 3 * 1024 * 1024]).unwrap();
+        let f = crate::fsx::temp_dir().join(format!("similera-big-{}.json", std::process::id()));
+        crate::fsx::write(&f, vec![b' '; 3 * 1024 * 1024]).unwrap();
         let e = read_json_capped(&f, 2).unwrap_err();
         assert!(e.contains("more than the 2 MiB"), "{e}");
         assert!(read_json_capped(&f, 4).is_ok());
-        let _ = std::fs::remove_file(&f);
+        let _ = crate::fsx::remove_file(&f);
         assert!(read_json_capped(&f, 4).unwrap_err().contains("cannot read"));
     }
 }

@@ -112,7 +112,7 @@ impl Side {
         let (tx, rx) = channel();
         let stop = Arc::new(AtomicBool::new(false));
         let st2 = stop.clone();
-        std::thread::spawn(move || { let _ = tx.send(audio::play(&v, audio::RATE, Some(&st2))); });
+        similera_core::task::spawn(move || { let _ = tx.send(audio::play(&v, audio::RATE, Some(&st2))); });
         self.play = Some((rx, stop));
         self.plays += 1;
         self.status = "Playing the run's sound on the PC's speakers ...".into();
@@ -306,7 +306,7 @@ fn sections(ui: &mut Ui, p: &Palette, sim: &mut Sim, side: &mut Side, map: &Boar
                         if before != 1 && !matches!(sim.timeline.mic, Mic::Wav { .. }) { sim.timeline.mic = Mic::Silence; }
                         if ui.button("Open...").on_hover_text("Choose a WAV file: PCM 8, 16, 24 or 32 bits, or float 32 bits; 8 000 to 192 000 samples a second; the channels are averaged. It is the microphone's sound from 0 s.").clicked() {
                             let dir = sim.proj_dir.clone();
-                            if let Some(f) = rfd::FileDialog::new().add_filter("WAV sound", &["wav"]).set_directory(&dir).pick_file() {
+                            if let Some(f) = crate::dlgutil::FileDialog::new().add_filter("WAV sound", &["wav"]).set_directory(&dir).pick_file() {
                                 // inside the project: kept relative to it
                                 let path = f.strip_prefix(&dir).map(|r| r.display().to_string()).unwrap_or_else(|_| f.display().to_string());
                                 sim.timeline.mic = Mic::Wav { path };
@@ -557,7 +557,7 @@ fn sd_section(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: &BoardMap, t: u64) {
                 let r = ui.add(egui::TextEdit::singleline(&mut sim.sd_path_txt).desired_width(120.0).hint_text(if k == 1 { "folder" } else { "image file (.img)" }));
                 let mut apply = r.lost_focus() && !sim.sd_path_txt.trim().is_empty();
                 if ui.button("Browse...").clicked() {
-                    let d = rfd::FileDialog::new().set_directory(&sim.proj_dir);
+                    let d = crate::dlgutil::FileDialog::new().set_directory(&sim.proj_dir);
                     let pick = if k == 1 { d.pick_folder() } else { d.add_filter("Card image", &["img", "bin"]).pick_file() };
                     if let Some(x) = pick { sim.sd_path_txt = x.display().to_string(); apply = true; }
                 }
@@ -592,7 +592,7 @@ fn sd_section(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: &BoardMap, t: u64) {
     });
     ui.horizontal(|ui| {
         if ui.add_enabled(sim.sd_build.is_some(), egui::Button::new("Save card image...")).on_hover_text("The card's source with the blocks the design wrote, as an image file (in Live up to the last block written)").clicked() {
-            if let Some(out) = rfd::FileDialog::new().add_filter("Card image", &["img"]).set_file_name("card.img").save_file() { sim.status = sim.sd_save(&out); }
+            if let Some(out) = crate::dlgutil::FileDialog::new().add_filter("Card image", &["img"]).set_file_name("card.img").save_file() { sim.status = sim.sd_save(&out); }
         }
         if ui.add_enabled(sim.sd_build.is_some(), egui::Button::new("Open build folder")).on_hover_text("The card's log, journal and folder image are in the project's build folder").clicked() {
             if let Some(b) = &sim.sd_build { let _ = std::process::Command::new("explorer.exe").arg(b).spawn(); }
@@ -639,7 +639,7 @@ fn qspi_section(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: &BoardMap, t: u64)
             let r = ui.add(egui::TextEdit::singleline(&mut sim.qspi_file_txt).desired_width(120.0).hint_text("0x400000=file.bin"));
             let mut add = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !sim.qspi_file_txt.trim().is_empty();
             if ui.button("Browse...").on_hover_text("Choose a file; it goes at the offset written before `=` (0 if none)").clicked() {
-                if let Some(x) = rfd::FileDialog::new().set_directory(&sim.proj_dir).pick_file() {
+                if let Some(x) = crate::dlgutil::FileDialog::new().set_directory(&sim.proj_dir).pick_file() {
                     let off = sim.qspi_file_txt.split_once('=').map_or("0".to_string(), |x| x.0.trim().to_string());
                     sim.qspi_file_txt = format!("{}={}", if off.is_empty() { "0" } else { &off }, x.display());
                     add = true;
@@ -705,7 +705,7 @@ fn qspi_section(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: &BoardMap, t: u64)
     });
     ui.horizontal(|ui| {
         if ui.add_enabled(sim.qspi_build.is_some(), egui::Button::new("Save flash image...")).on_hover_text("The 16 MiB of the flash as at the cursor (the run's start with the design's programs and erases up to the cursor)").clicked() {
-            if let Some(out) = rfd::FileDialog::new().add_filter("Flash image", &["bin"]).set_file_name("flash.bin").save_file() { sim.status = sim.qspi_save(&out, false); }
+            if let Some(out) = crate::dlgutil::FileDialog::new().add_filter("Flash image", &["bin"]).set_file_name("flash.bin").save_file() { sim.status = sim.qspi_save(&out, false); }
         }
         if ui.add_enabled(sim.qspi_build.is_some(), egui::Button::new("Open build folder")).on_hover_text("The flash's log, journal and the run's base image are in the project's build folder").clicked() {
             if let Some(b) = &sim.qspi_build { let _ = std::process::Command::new("explorer.exe").arg(b).spawn(); }
@@ -806,7 +806,7 @@ fn eth_section(ui: &mut Ui, p: &Palette, sim: &mut Sim, _map: &BoardMap, t: u64)
             ui.add(egui::TextEdit::singleline(&mut sim.eth_args).desired_width(110.0).hint_text(ETH_KINDS[k].2)).on_hover_text(ETH_KINDS[k].2);
         }
         if ETH_KINDS[k].0 == "pcap" && ui.button("Browse...").clicked() {
-            if let Some(x) = rfd::FileDialog::new().add_filter("Capture", &["pcap"]).set_directory(&sim.proj_dir).pick_file() { sim.eth_args = x.display().to_string(); }
+            if let Some(x) = crate::dlgutil::FileDialog::new().add_filter("Capture", &["pcap"]).set_directory(&sim.proj_dir).pick_file() { sim.eth_args = x.display().to_string(); }
         }
     });
     ui.horizontal(|ui| {
@@ -865,7 +865,7 @@ fn eth_section(ui: &mut Ui, p: &Palette, sim: &mut Sim, _map: &BoardMap, t: u64)
     }
     ui.horizontal(|ui| {
         if ui.add_enabled(sim.eth_build.is_some(), egui::Button::new("Save capture...")).on_hover_text("The frames up to the cursor as a pcap file (nanosecond times, the FCS kept), for Wireshark or a later Send of a pcap file").clicked() {
-            if let Some(out) = rfd::FileDialog::new().add_filter("Capture", &["pcap"]).set_file_name("board.pcap").save_file() { sim.status = sim.eth_save(&out); }
+            if let Some(out) = crate::dlgutil::FileDialog::new().add_filter("Capture", &["pcap"]).set_file_name("board.pcap").save_file() { sim.status = sim.eth_save(&out); }
         }
         if ui.add_enabled(sim.eth_build.is_some(), egui::Button::new("Open build folder")).on_hover_text("The PHY's log, its frame journal and the RX file of the PC's frames are in the project's build folder").clicked() {
             if let Some(b) = &sim.eth_build { let _ = std::process::Command::new("explorer.exe").arg(b).spawn(); }
@@ -934,10 +934,10 @@ impl XadcRows {
     /// Reads what the file `f` has gained since the last call (all of it after a change of file, or when it got shorter: a new run).
     pub fn update_from(&mut self, f: &std::path::Path) {
         use std::io::{Read, Seek, SeekFrom};
-        let len = std::fs::metadata(f).map_or(0, |m| m.len());
+        let len = similera_core::fsx::metadata(f).map_or(0, |m| m.len());
         if self.path != f || len < self.read { *self = XadcRows { path: f.to_path_buf(), ..Default::default() }; }
         if len == self.read { return; }
-        let Ok(mut h) = std::fs::File::open(f) else { return };
+        let Ok(mut h) = similera_core::fsx::File::open(f) else { return };
         if h.seek(SeekFrom::Start(self.read)).is_err() { return; }
         let mut buf = vec![];
         if h.take(len - self.read).read_to_end(&mut buf).is_err() { return; }

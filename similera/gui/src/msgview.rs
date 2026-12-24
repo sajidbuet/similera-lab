@@ -218,7 +218,7 @@ pub fn explain_window(ctx: &egui::Context, p: &Palette, mv: &mut MsgView) {
     let mut open = true;
     let mut goto: Option<(String, String)> = None;
     let max_h = (ctx.content_rect().height() - 24.0).max(160.0);
-    let shown = egui::Window::new(title).open(&mut open).collapsible(false).resizable(true).default_width(560.0).max_height(max_h)
+    let shown = egui::Window::new(title).open(&mut open).collapsible(false).resizable(true).default_width(560.0f32.min(crate::web::fit_w(ctx))).max_width(crate::web::fit_w(ctx)).max_height(max_h)
         .constrain_to(ctx.content_rect().shrink(8.0)).vscroll(true).show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(&e.id).monospace().color(p.accent).size(14.0));

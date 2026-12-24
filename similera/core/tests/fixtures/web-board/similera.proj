@@ -1,0 +1,5 @@
+format=1
+name=web-board
+top=web_board
+part=xc7a100tcsg324-1
+constraints=web_board.xdc

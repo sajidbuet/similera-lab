@@ -2,6 +2,7 @@
 // A folder as a microSD card image (report 65 section 3.2): an MBR with one FAT16 partition (type 0x0E, LBA) from sector 2048, two FATs, 512
 // root entries, long names (VFAT) with 8.3 aliases and subfolders. Every time stamp is 2026-01-01 00:00 and the entries are in name order, so a
 // folder gives the same image every time. SIMILERA's own code, no dependency; checked with 7-Zip (report 65 acceptance 4).
+use crate::fsx::PathExt as _;
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
@@ -25,13 +26,13 @@ pub struct FatImage { pub path: PathBuf, pub bytes: u64, pub notes: Vec<String>,
 /// The folder's listing: (path relative to the folder, size, modification time), sorted, and the notes (links skipped).
 fn scan(dir: &Path, rel: &str, out: &mut Vec<(String, u64, u128)>, notes: &mut Vec<String>) -> Result<Vec<Node>, String> {
     let mut v: Vec<Node> = vec![];
-    let rd = std::fs::read_dir(dir).map_err(|e| format!("cannot read the folder {}: {e}", dir.display()))?;
-    let mut ents: Vec<std::fs::DirEntry> = rd.filter_map(|e| e.ok()).collect();
+    let rd = crate::fsx::read_dir(dir).map_err(|e| format!("cannot read the folder {}: {e}", dir.display()))?;
+    let mut ents: Vec<crate::fsx::DirEntry> = rd.filter_map(|e| e.ok()).collect();
     ents.sort_by_key(|e| (e.file_name().to_string_lossy().to_lowercase(), e.file_name().to_string_lossy().to_string()));
     for e in ents {
         let name = e.file_name().to_string_lossy().to_string();
         let r = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
-        let md = std::fs::symlink_metadata(e.path()).map_err(|x| format!("{}: {x}", e.path().display()))?;
+        let md = crate::fsx::symlink_metadata(e.path()).map_err(|x| format!("{}: {x}", e.path().display()))?;
         if md.file_type().is_symlink() || is_reparse(&md) { notes.push(format!("{r} is a link and is left out of the card")); continue; }
         let mt = md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
         if md.is_dir() {
@@ -46,9 +47,9 @@ fn scan(dir: &Path, rel: &str, out: &mut Vec<(String, u64, u128)>, notes: &mut V
     Ok(v)
 }
 #[cfg(windows)]
-fn is_reparse(md: &std::fs::Metadata) -> bool { use std::os::windows::fs::MetadataExt; md.file_attributes() & 0x400 != 0 }
+fn is_reparse(md: &crate::fsx::Metadata) -> bool { use std::os::windows::fs::MetadataExt; md.file_attributes() & 0x400 != 0 }
 #[cfg(not(windows))]
-fn is_reparse(_: &std::fs::Metadata) -> bool { false }
+fn is_reparse(_: &crate::fsx::Metadata) -> bool { false }
 
 /// The image's size for files of `files` bytes: the smallest multiple of 16 MiB that is at least the larger of 32 MiB and 1.25 x the files + 4 MiB.
 pub fn image_size(files: u64) -> u64 {
@@ -128,7 +129,7 @@ fn short_entry(sn: &[u8; 11], attr: u8, cluster: u16, size: u32) -> [u8; 32] {
     e
 }
 
-struct Builder { f: std::fs::File, fat: Vec<u16>, next: u32, spc: u64, data0: u64 }
+struct Builder { f: crate::fsx::File, fat: Vec<u16>, next: u32, spc: u64, data0: u64 }
 impl Builder {
     /// Byte offset of cluster `c` in the image.
     fn at(&self, c: u32) -> u64 { (PART_START + self.data0 + (c as u64 - 2) * self.spc) * 512 }
@@ -163,7 +164,7 @@ impl Builder {
                 Node::File { name, path, size } => {
                     let c = self.alloc(*size)?;
                     if c != 0 {
-                        let data = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+                        let data = crate::fsx::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
                         if data.len() as u64 != *size { return Err(format!("{} changed while the card image was made", path.display())); }
                         let off = self.at(c);
                         self.write(off, &data)?;
@@ -188,7 +189,7 @@ impl Builder {
 /// The card image of `folder` in `out` (rebuilt only when the folder's listing changed: names, sizes, modification times, kept in `out` with
 /// the extension `.key`).
 pub fn folder_image(folder: &Path, out: &Path) -> Result<FatImage, String> {
-    if !folder.is_dir() { return Err(format!("{} is not a folder", folder.display())); }
+    if !folder.fs_is_dir() { return Err(format!("{} is not a folder", folder.display())); }
     let (mut list, mut notes) = (vec![], vec![]);
     let tree = scan(folder, "", &mut list, &mut notes)?;
     let files: u64 = list.iter().map(|x| x.1).sum();
@@ -196,11 +197,11 @@ pub fn folder_image(folder: &Path, out: &Path) -> Result<FatImage, String> {
     let bytes = image_size(files);
     let key: String = format!("fat16 v1\n{}", list.iter().map(|(p, s, t)| format!("{p}\t{s}\t{t}\n")).collect::<String>());
     let key_file = out.with_extension("key");
-    if out.is_file() && std::fs::read_to_string(&key_file).ok().as_deref() == Some(key.as_str()) && std::fs::metadata(out).map(|m| m.len()).ok() == Some(bytes) {
+    if out.fs_is_file() && crate::fsx::read_to_string(&key_file).ok().as_deref() == Some(key.as_str()) && crate::fsx::metadata(out).map(|m| m.len()).ok() == Some(bytes) {
         return Ok(FatImage { path: out.to_path_buf(), bytes, notes, rebuilt: false });
     }
-    let _ = std::fs::remove_file(&key_file);
-    let f = std::fs::File::create(out).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
+    let _ = crate::fsx::remove_file(&key_file);
+    let f = crate::fsx::File::create(out).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
     f.set_len(bytes).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
     let sectors = bytes / 512 - PART_START;
     let (spc, fat_s, n) = layout(sectors)?;
@@ -243,7 +244,7 @@ pub fn folder_image(folder: &Path, out: &Path) -> Result<FatImage, String> {
     b.write((PART_START + 1 + 2 * fat_s) * 512, &root)?;
     b.f.flush().map_err(|e| format!("cannot write {}: {e}", out.display()))?;
     drop(b);
-    std::fs::write(&key_file, key).map_err(|e| format!("cannot write {}: {e}", key_file.display()))?;
+    crate::fsx::write(&key_file, key).map_err(|e| format!("cannot write {}: {e}", key_file.display()))?;
     Ok(FatImage { path: out.to_path_buf(), bytes, notes, rebuilt: true })
 }
 

@@ -5,12 +5,17 @@
 #![windows_subsystem = "windows"]
 #[path = "../config.rs"]
 mod config;
+#[path = "../dlgutil.rs"]
+mod dlgutil;   // the file dialogs (SIMILERA Web: rfd on the desktop)
 #[path = "../fonts.rs"]
 mod fonts;
 #[path = "../theme.rs"]
 mod theme;
 #[path = "../ui_schem.rs"]
 mod ui_schem;
+#[path = "../web.rs"]
+#[allow(dead_code)]
+mod web;       // SIMILERA Web: ui_schem asks whether it runs in a browser
 use eframe::egui::{self, Margin};
 use similera_core::bundle::{self, Tools};
 use std::path::PathBuf;
@@ -52,10 +57,15 @@ impl eframe::App for App {
         });
         let _ = &self.detail;
         // a measurement hook: the state and the frame times go to a file (SCHEM_STATS) so that a check can read them without a screen capture
-        if let Ok(f) = std::env::var("SCHEM_STATS") { let _ = std::fs::write(f, format!("{}\n{}\n", self.st.debug(), self.toast)); }
+        if let Ok(f) = std::env::var("SCHEM_STATS") { let _ = similera_core::fsx::write(f, format!("{}\n{}\n", self.st.debug(), self.toast)); }
     }
 }
 
+/// Desktop only: no stand-alone viewer in a browser build.
+#[cfg(target_arch = "wasm32")]
+fn main() {}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
     let dir = std::env::args().nth(1).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
     let id = std::env::var("SCHEM_THEME").unwrap_or_else(|_| "dark".into());
@@ -72,7 +82,7 @@ fn main() -> eframe::Result {
         // module, SCHEM_DETAIL the level, SCHEM_DEPTH the focus depth, SCHEM_FOCUS the box to focus on
         if let Ok(jf) = std::env::var("SCHEM_JSON") {
             let docs: Vec<String> = similera_core::project::Project::load(&dir).map(|p| p.docs.iter().filter(|d| d.kind == similera_core::project::Kind::Design).map(|d| d.name.clone()).collect()).unwrap_or_default();
-            if let Ok(nl) = std::fs::read_to_string(&jf).map_err(|e| e.to_string()).and_then(|t| similera_core::schem::parse_netlist(&t, &docs)) {
+            if let Ok(nl) = similera_core::fsx::read_to_string(&jf).map_err(|e| e.to_string()).and_then(|t| similera_core::schem::parse_netlist(&t, &docs)) {
                 let hint = similera_core::project::Project::load(&dir).map(|p| p.top).unwrap_or_default();
                 let top = nl.top(&hint).map(|m| m.name.clone()).unwrap_or(hint);
                 st.load(nl, top, &std::env::var("SCHEM_MODULE").unwrap_or_default(), "read_verilog");

@@ -2,6 +2,7 @@
 // Device packs and boards in the GUI (spec 5.1.7, GS-13): the discovered packs (valid ones, and refused ones greyed with their reasons), what the
 // choosers of a project offer (`choices`: device pack, part, board; drawn on the Board page of Edit Project, U-5) and "Rescan". The registry is read once, installed for the other choosers (the New
 // Project wizard reads the installed boards) and read again by Rescan. The packs are the shipped read-only folders (no per-user folder: DEC-21).
+#[cfg(test)] use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx (used by the tests)
 use crate::theme::Palette;
 use eframe::egui::{self, RichText, Ui};
 use similera_core::bundle::Tools;
@@ -115,17 +116,17 @@ mod tests {
     #[test]
     fn page_runs_headless_and_lists_refused_packs_greyed() {
         let t = std::env::temp_dir().join(format!("similera-ui-packs-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&t);
+        let _ = similera_core::fsx::remove_dir_all(&t);
         let (packs, boards) = (t.join("packs"), t.join("boards"));
         for (src, dst) in [("packs-test/dummy", "packs/dummy"), ("packs-broken/pck-006-unknown-tool", "packs/broken")] {
             let (s, d) = (fixtures().join(src), t.join(dst));
-            std::fs::create_dir_all(d.join("chipdb")).unwrap();
-            for e in std::fs::read_dir(&s).unwrap().filter_map(|e| e.ok()) {
-                if e.path().is_file() { std::fs::copy(e.path(), d.join(e.file_name())).unwrap(); }
+            similera_core::fsx::create_dir_all(d.join("chipdb")).unwrap();
+            for e in similera_core::fsx::read_dir(&s).unwrap().filter_map(|e| e.ok()) {
+                if e.path().fs_is_file() { similera_core::fsx::copy(e.path(), d.join(e.file_name())).unwrap(); }
             }
-            if let Ok(rd) = std::fs::read_dir(s.join("chipdb")) { for e in rd.filter_map(|e| e.ok()) { std::fs::copy(e.path(), d.join("chipdb").join(e.file_name())).unwrap(); } }
+            if let Ok(rd) = similera_core::fsx::read_dir(s.join("chipdb")) { for e in rd.filter_map(|e| e.ok()) { similera_core::fsx::copy(e.path(), d.join("chipdb").join(e.file_name())).unwrap(); } }
         }
-        std::fs::create_dir_all(&boards).unwrap();
+        similera_core::fsx::create_dir_all(&boards).unwrap();
         let tools = Tools::from_bundle(Path::new("C:\\similera fake bundle"));
         let mut st = State::default();
         st.reload_from(&packs, &boards, &tools);

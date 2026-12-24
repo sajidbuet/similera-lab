@@ -310,7 +310,7 @@ mod tests {
     use super::*;
 
     fn run(name: &str, top: &str, xdc: Option<&str>) -> Vec<Msg> {
-        let j = std::fs::read_to_string(format!("{}/tests/fixtures/lint-clk/{name}.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let j = crate::fsx::read_to_string(format!("{}/tests/fixtures/lint-clk/{name}.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
         analyse(&j, top, xdc.map(|x| ("pins.xdc", x)))
     }
     fn ids(v: &[Msg]) -> Vec<(String, Option<(String, usize)>)> { v.iter().map(|m| (m.id.clone(), m.loc.clone())).collect() }

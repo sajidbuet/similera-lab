@@ -16,7 +16,7 @@ use similera_loader::sim::{SimCfg, SimFpga};
 use similera_loader::LdrError;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant};
+use std::time::Duration; use web_time::Instant;
 
 enum Source {
     /// the real chip through `ftd2xx.dll`, opened for every run and closed after it
@@ -153,11 +153,11 @@ mod tests {
     use similera_loader::bitfile as bf;
 
     fn temp_bit(tag: &str, part: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("similera-d2xx-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-d2xx-{tag}-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(&d).unwrap();
         let p = d.join("t.bit");
-        std::fs::write(&p, bf::build("t", part, "d", "t", &bf::fake_config_data(3000))).unwrap();
+        crate::fsx::write(&p, bf::build("t", part, "d", "t", &bf::fake_config_data(3000))).unwrap();
         p
     }
 

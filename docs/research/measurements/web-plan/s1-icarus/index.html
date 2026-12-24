@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Icarus Verilog in WebAssembly - spike S-1</title></head>
+<body>
+<pre id="out">running...</pre>
+<script type="module">
+const w = new Worker('worker.js', { type: 'module' });
+w.onmessage = async (e) => {
+  document.getElementById('out').textContent = JSON.stringify({ ...e.data, vcd: e.data.vcd ? `(${e.data.vcd.length} chars)` : null }, null, 2);
+  await fetch('/result', { method: 'POST', body: JSON.stringify(e.data) });
+};
+w.onerror = async (e) => { await fetch('/result', { method: 'POST', body: JSON.stringify({ ok: false, error: e.message }) }); };
+w.postMessage({ dir: new URLSearchParams(location.search).get('dir') || '../out' });
+</script>
+</body></html>

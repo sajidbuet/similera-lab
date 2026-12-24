@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 Sajid Muhaimin Choudhury. Licensed under the Apache License, Version 2.0. -->
+<!-- Browser test of SIMILERA Web's simulation Worker (served by serve.mjs): runs Run Simulation on fixtures through FlowClient (the same
+     client and Worker the GUI uses) and POSTs a summary to /result. Fixtures: ?f=mini-cpu,web-readmem -->
+<html lang="en"><head><meta charset="utf-8"><title>SIMILERA Web simulation Worker test</title></head>
+<body><pre id="log">running...</pre>
+<script type="module">
+import { FlowClient } from '../flow/flow-client.js';
+import { pack, unpack } from '../flow/pack.js';
+const log = (s) => { document.getElementById('log').textContent += '\n' + s; };
+const fixtures = (new URLSearchParams(location.search).get('f') || 'mini-cpu,web-readmem').split(',');
+const out = { ua: navigator.userAgent, runs: [] };
+try {
+  const client = new FlowClient();
+  const t0 = performance.now();
+  const ready = new Promise((r) => { client.onReady = r; });
+  client.load();
+  out.ready = await ready;
+  out.loadMs = Math.round(performance.now() - t0);
+  for (const name of fixtures) for (let k = 0; k < 2; k++) {
+    const names = await (await fetch(`/list/${name}`)).json();
+    const dir = `/home/${name}`;
+    const files = [];
+    for (const n of names) files.push([`${dir}/${n}`, new Uint8Array(await (await fetch(`/fixtures/${name}/${n}`)).arrayBuffer())]);
+    const t1 = performance.now();
+    const r = await client.run({ dir, steps: ['Sim'] }, pack(files));
+    const resp = JSON.parse(r.resp);
+    const back = unpack(r.files);
+    const vcd = back.find(([p]) => p.endsWith('.vcd'));
+    const tb = resp.events.filter((e) => e.Line && /TB RESULT/.test(e.Line.text)).map((e) => e.Line.text.trim());
+    out.runs.push({ name, warm: k > 0, ok: resp.ok, ms: Math.round(performance.now() - t1), workerMs: r.ms, calls: r.calls, tb,
+      msgs: resp.events.filter((e) => e.Msg).map((e) => `${e.Msg.id}/${e.Msg.key}`), files: back.length,
+      vcdPath: vcd && vcd[0], vcd: k === 0 && vcd ? new TextDecoder().decode(vcd[1]) : undefined });
+    log(`${name}${k ? ' (warm)' : ''}: ${resp.ok ? 'ok' : 'FAILED'} ${tb.join(' ')} ${Math.round(performance.now() - t1)} ms`);
+  }
+} catch (e) { out.error = String(e && e.stack || e); log(out.error); }
+await fetch('/result', { method: 'POST', body: JSON.stringify(out) });
+log('done');
+</script></body></html>

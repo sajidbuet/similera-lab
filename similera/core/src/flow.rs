@@ -16,11 +16,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 pub type Notify = Arc<dyn Fn() + Send + Sync>;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Step { Sim, Vwf, Synth, Impl, Bit }
 
 impl Step {
@@ -29,20 +29,22 @@ impl Step {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Sev { Error, Warning, Info }
 
 impl From<Sev> for messages::Sev {
     fn from(s: Sev) -> messages::Sev { match s { Sev::Error => messages::Sev::Error, Sev::Warning => messages::Sev::Warning, Sev::Info => messages::Sev::Info } }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Util { pub kind: String, pub used: u32, pub total: u32 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Timing { pub clock: String, pub mhz: f32, pub target: f32, pub pass: bool }
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Report { pub util: Vec<Util>, pub timing: Vec<Timing>, pub bit_bytes: Option<u64> }
 
+/// SIMILERA Web: serialised as JSON between the Worker that runs the flow and the page (webflow.rs, webclient.rs).
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Event {
     Line { tool: String, sev: Sev, text: String, promote: bool, loc: Option<(String, usize)> },
     /// A message parsed from a tool line (spec 4.2); `log_ref` points at the Build Log line.
@@ -209,23 +211,23 @@ fn say(tx: &Sender<Event>, tool: &str, sev: Sev, text: String, promote: bool) {
 /// Err: the XADC's SIM_MONITOR_FILE cannot be used (said as an error; the step stops).
 fn prim_models(c: &Cfg, tx: &Sender<Event>, with_sims: bool) -> Result<Option<std::path::PathBuf>, ()> {
     use crate::xprims::{XadcCfg, XadcSrc};
-    let texts: Vec<String> = c.designs.iter().chain(c.sims.iter().filter(|_| with_sims)).filter_map(|p| std::fs::read_to_string(p).ok()).collect();
+    let texts: Vec<String> = c.designs.iter().chain(c.sims.iter().filter(|_| with_sims)).filter_map(|p| crate::fsx::read_to_string(p).ok()).collect();
     let srcs: Vec<&str> = texts.iter().map(|t| t.as_str()).collect();
     let prims = crate::xprims::needed(&srcs);
     if prims.is_empty() { return Ok(None); }
     let f = c.build.join("similera_prims.v");
-    if std::fs::create_dir_all(&c.build).is_err() { return Ok(None); }
+    if crate::fsx::create_dir_all(&c.build).is_err() { return Ok(None); }
     // report 66 section 3.4: the XADC reads its SIM_MONITOR_FILE, converted here (errors stop the run before Icarus)
     // report 67 section 3.7: STARTUPE2 writes no CCLK in plain runs (no root); CFGMCLK is made when the sources connect it
     let mut x = XadcCfg { src: XadcSrc::Defaults, log: fwd(&c.build.join(crate::xprims::XADC_LOG_SIM)),
                           startup: crate::xprims::StartupCfg { mclk: crate::xprims::cfgmclk_used(&srcs), ..Default::default() } };
-    let _ = std::fs::remove_file(c.build.join(crate::xprims::XADC_LOG_SIM));
+    let _ = crate::fsx::remove_file(c.build.join(crate::xprims::XADC_LOG_SIM));
     if prims.contains(&"XADC") {
         let files = crate::xprims::monitor_files(&srcs);
         if files.len() > 1 { say(tx, "flow", Sev::Warning, format!("more than one SIM_MONITOR_FILE: the first ({}) is used", files[0]), false); }
         if let Some(name) = files.first() {
             let path = c.dir.join(name);
-            let text = match std::fs::read_to_string(&path) {
+            let text = match crate::fsx::read_to_string(&path) {
                 Ok(t) => t,
                 Err(e) => { say(tx, "flow", Sev::Error, format!("SIM_MONITOR_FILE {}: cannot read it ({e})", path.display()), true); return Err(()); }
             };
@@ -233,7 +235,7 @@ fn prim_models(c: &Cfg, tx: &Sender<Event>, with_sims: bool) -> Result<Option<st
                 Ok((conv, warns)) => {
                     for w in warns { say(tx, "flow", Sev::Warning, format!("SIM_MONITOR_FILE {name}: {w}"), false); }
                     let mon = c.build.join(crate::xprims::XADC_MON);
-                    if std::fs::write(&mon, conv).is_err() { return Ok(None); }
+                    if crate::fsx::write(&mon, conv).is_err() { return Ok(None); }
                     say(tx, "flow", Sev::Info, crate::xprims::MONITOR_UNITS_NOTE.to_string(), false);
                     x.src = XadcSrc::Monitor(fwd(&mon));
                 }
@@ -241,7 +243,7 @@ fn prim_models(c: &Cfg, tx: &Sender<Event>, with_sims: bool) -> Result<Option<st
             }
         }
     }
-    if std::fs::write(&f, crate::xprims::models_cfg(&prims, &x)).is_err() { return Ok(None); }
+    if crate::fsx::write(&f, crate::xprims::models_cfg(&prims, &x)).is_err() { return Ok(None); }
     say(tx, "flow", Sev::Info, format!("simulation models added for {} (SIMILERA's behavioural models, not the silicon; their notes are the SIMILERA lines of the simulator output)", prims.join(", ")), false);
     Ok(Some(f))
 }
@@ -296,17 +298,19 @@ fn run_cmd_x(cx: &mut Cx, tool: &str, exe: &Path, args: &[String], cwd: &Path, s
     let done = AtomicBool::new(false);
     let capped = AtomicBool::new(false);
     let user = cx.cancel;
-    let len = |f: &Path| std::fs::metadata(f).map_or(0, |m| m.len());
+    let len = |f: &Path| crate::fsx::metadata(f).map_or(0, |m| m.len());
     let r = std::thread::scope(|sc| {
-        sc.spawn(|| {
+        // SIMILERA Web: no threads in a browser; there the host stops the program at the cap (webproto::set_watch) and the size is checked after
+        if crate::task::THREADS { sc.spawn(|| {
             while !done.load(Ordering::Relaxed) {
                 if user.load(Ordering::Relaxed) { local.store(true, Ordering::Relaxed); }
                 if let Some((l, f)) = sim { if len(f) > l.vcd_cap { capped.store(true, Ordering::Relaxed); local.store(true, Ordering::Relaxed); } }
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
-        });
+        }); } else if let Some((l, f)) = sim { crate::webproto::set_watch(Some((fwd(f), l.vcd_cap))); }
         let x = exec::Exec { tool, exe, args, cwd, stdin, stdout_file, timeout: sim.and_then(|(l, _)| l.timeout), cancel: Some(&local), low_priority: false, env: &[] };
         let r = exec::run(&mut *cx.run, &x, &make);
+        if !crate::task::THREADS { if let Some((l, f)) = sim { if len(f) > l.vcd_cap { capped.store(true, Ordering::Relaxed); } } }
         done.store(true, Ordering::Relaxed);
         r
     });
@@ -339,7 +343,7 @@ pub const NO_TESTBENCH: &str = "No simulation source: no testbench was found. Ad
 
 /// (file name, text) of each readable file.
 fn named_texts<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Vec<(String, String)> {
-    paths.filter_map(|p| std::fs::read_to_string(p).ok().map(|t| (p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), t))).collect()
+    paths.filter_map(|p| crate::fsx::read_to_string(p).ok().map(|t| (p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), t))).collect()
 }
 
 /// The project key `sim_wall`: `1`, `true`, `yes` or `on` turn `-Wall` on for Run Simulation (B2-06).
@@ -438,8 +442,8 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
     let cancel = Arc::new(AtomicBool::new(false));
     let c2 = cancel.clone();
     let total = steps.len();
-    std::thread::spawn(move || {
-        let _ = std::fs::create_dir_all(&c.build);
+    crate::task::spawn(move || {
+        let _ = crate::fsx::create_dir_all(&c.build);
         let mut all_ok = true;
         let mut rep = Report::default();
         let s = |p: &Path| p.display().to_string();
@@ -478,13 +482,13 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                     let Some(top) = c.sim_top.clone() else { say(&tx, "flow", Sev::Error, NO_TESTBENCH.into(), true); break 'a false };
                     let dump = c.build.join("similera_dump.v");
                     // the files that may hold the testbench: the simulation sources, and the design files (S24: a testbench found by its content)
-                    let bench_texts: Vec<String> = c.sims.iter().chain(c.designs.iter()).filter_map(|p| std::fs::read_to_string(p).ok()).collect();
+                    let bench_texts: Vec<String> = c.sims.iter().chain(c.designs.iter()).filter_map(|p| crate::fsx::read_to_string(p).ok()).collect();
                     // a testbench that already dumps its own VCD would clash with ours (two $dumpvars calls), so ours is added only otherwise
                     let tb_dumps = bench_texts.iter().any(|t| crate::simnet::strip_comments(t).contains("$dumpvars"));
                     // B2-06: the helper modules carry a `timescale only when the project's files do, so they add no timescale warning of their own
                     let ts = helper_timescale(&bench_texts);
-                    let _ = std::fs::write(&dump, format!("{ts}module similera_dump;\n    initial begin $dumpfile(\"{}\"); $dumpvars(0, {top}); end\nendmodule\n", fwd(&c.build.join("sim.vcd"))));
-                    let _ = std::fs::remove_file(c.build.join("sim.vcd"));
+                    let _ = crate::fsx::write(&dump, format!("{ts}module similera_dump;\n    initial begin $dumpfile(\"{}\"); $dumpvars(0, {top}); end\nendmodule\n", fwd(&c.build.join("sim.vcd"))));
+                    let _ = crate::fsx::remove_file(c.build.join("sim.vcd"));
                     // G-03: memory files named in the sources that the simulator (run in the project folder) will not find
                     let srcs: Vec<PathBuf> = c.sims.iter().chain(c.designs.iter()).cloned().collect();
                     for m in simcheck::readmem_precheck(&c.dir, &srcs, &timeutil::now().hms()) { let _ = tx.send(Event::Msg(m)); }
@@ -503,7 +507,7 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                     // N-09: the words of the design's memories in the same VCD (Memory tab), by a second top-level module; not when the testbench opens its
                     // dump after a delay (the extra $dumpvars would open a file of its own first)
                     {
-                        let named = |p: &PathBuf| std::fs::read_to_string(p).ok().map(|t| (p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), t));
+                        let named = |p: &PathBuf| crate::fsx::read_to_string(p).ok().map(|t| (p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), t));
                         let designs: Vec<(String, String)> = c.designs.iter().filter_map(named).collect();
                         let docs: Vec<(String, String)> = c.designs.iter().chain(c.sims.iter()).filter_map(named).collect();
                         let mems = crate::memview::placed(&designs, &docs, &top);
@@ -515,7 +519,7 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                                 let (text, n, left) = crate::memview::dump_module(&mems, crate::memview::MAX_WORDS);
                                 let mf = c.build.join("similera_memdump.v");
                                 let text = if ts.is_empty() { text.replace("`timescale 1ns/1ps\n", "") } else { text };
-                                if n > 0 && std::fs::write(&mf, text).is_ok() {
+                                if n > 0 && crate::fsx::write(&mf, text).is_ok() {
                                     extra_tops.push("similera_memdump"); extra_files.push(s(&mf));
                                     say(&tx, "flow", Sev::Info, format!("Memory tab: {n} word(s) of {} memory(ies) are written to the waveform file", mems.len() - left.len()), true);
                                 }
@@ -537,7 +541,7 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                 Step::Vwf => 'a: {
                     let Some(tb) = c.vwf_tb.clone() else { say(&tx, "flow", Sev::Error, "No waveform testbench was generated.".into(), true); break 'a false };
                     if let Some(r) = cx.run.as_ref() { r.save_input(&tb, None); }
-                    let _ = std::fs::remove_file(c.build.join("vwf.vcd"));
+                    let _ = crate::fsx::remove_file(c.build.join("vwf.vcd"));
                     let mut a: Vec<String> = verbosity::args("iverilog", c.verbosity);
                     a.extend(["-g2012".to_string(), "-s".into(), "vwf_tb".into(), "-o".into(), s(&c.build.join("vwf.vvp")), s(&tb)]);
                     a.extend(c.designs.iter().map(|p| s(p)));
@@ -549,11 +553,11 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                 Step::Synth => 'a: {
                     if c.designs.is_empty() || c.top.is_empty() { say(&tx, "flow", Sev::Error, "No design source or no top module: choose one with Set as Top.".into(), true); break 'a false; }
                     let Some(rf) = c.pack.clone() else { say_pack_missing(&tx, &c); break 'a false };
-                    let _ = std::fs::write(c.build.join("synth.ys"), &rf.synth_script);
+                    let _ = crate::fsx::write(c.build.join("synth.ys"), &rf.synth_script);
                     // N-07: a Xilinx primitive instantiated in a .sv file stops the SystemVerilog reader ("unknown module"): the reason and the way out at its line
                     if c.designs.iter().any(|p| p.extension().map_or(false, |e| e.eq_ignore_ascii_case("sv"))) {
                         for p in c.designs.iter().filter(|p| p.extension().map_or(false, |e| e.eq_ignore_ascii_case("sv"))) {
-                            let Ok(text) = std::fs::read_to_string(p) else { continue };
+                            let Ok(text) = crate::fsx::read_to_string(p) else { continue };
                             let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                             for (line, prim) in crate::timingcons::primitives_in(&text) {
                                 let (key, sev) = crate::timingcons::TIM_ROWS.iter().find(|r| r.0 == "TIM-008").map(|r| (r.1, r.2)).unwrap_or(("primitive-in-sv", messages::Sev::Error));
@@ -563,7 +567,7 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                     }
                     if let Some(r) = cx.run.as_ref() { r.save_input(&c.build.join("synth.ys"), None); }
                     let ok = run_cmd(&mut cx, "yosys", &c.yosys, &rf.synth.args, &c.dir, rf.synth.stdin.as_deref(), rf.synth.stdout.as_deref()).ok;
-                    if let Ok(t) = std::fs::read_to_string(c.build.join("stat.txt")) { let _ = tx.send(Event::Cells(parse_stat(&t))); }
+                    if let Ok(t) = crate::fsx::read_to_string(c.build.join("stat.txt")) { let _ = tx.send(Event::Cells(parse_stat(&t))); }
                     ok
                 }
                 Step::Impl => 'a: {
@@ -572,7 +576,7 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                     if let Some(r) = cx.run.as_ref() { r.save_input(&xdc, None); }
                     // N-07: what the open flow does with each timing command of the constraints file, at its line; a command that would stop nextpnr
                     // (create_clock on get_pins, no period) stops the step here with the reason instead
-                    if let Ok(text) = std::fs::read_to_string(&xdc) {
+                    if let Ok(text) = crate::fsx::read_to_string(&xdc) {
                         let ports: Vec<String> = crate::project::Project::load(&c.dir).map(|p| p.top_ports().into_iter().map(|x| x.name).collect()).unwrap_or_default();
                         let items = crate::timingcons::check(&text, &ports);
                         let file = xdc.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -584,7 +588,7 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                     // nextpnr reads a pull only as PULLTYPE (report 67 section 7.1): `PULLUP true` and the like go to it rewritten, in a copy;
                     // S15: create_clock's -add, -name and -waveform (checked above) are left out of that copy, so nextpnr does not warn about them
                     let mut args = rf.place_route.args.clone();
-                    let xdc_text = std::fs::read_to_string(&xdc).ok();
+                    let xdc_text = crate::fsx::read_to_string(&xdc).ok();
                     let pulls = xdc_text.as_deref().and_then(crate::board::xdc_for_nextpnr);
                     let base = pulls.as_ref().map(|(t, _)| t.clone()).or_else(|| xdc_text.clone());
                     let clocks = base.as_deref().and_then(crate::timingcons::xdc_for_nextpnr);
@@ -592,7 +596,7 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                         let name = xdc.file_name().map_or_else(|| "constraints.xdc".into(), |x| x.to_string_lossy().to_string());
                         let copy = c.build.join(format!("{}.pnr.xdc", xdc.file_stem().map_or_else(|| "constraints".into(), |x| x.to_string_lossy().to_string())));
                         let from = xdc.to_string_lossy().to_string();
-                        if std::fs::create_dir_all(&c.build).and_then(|_| std::fs::write(&copy, t)).is_ok() && args.iter().any(|a| a.contains(&from)) {
+                        if crate::fsx::create_dir_all(&c.build).and_then(|_| crate::fsx::write(&copy, t)).is_ok() && args.iter().any(|a| a.contains(&from)) {
                             for a in args.iter_mut() { *a = a.replace(&from, &copy.to_string_lossy()); }
                             if let Some((_, n)) = pulls { say(&tx, "flow", Sev::Warning, format!("{n} line(s) of {name} set a pull as PULLUP/PULLDOWN/KEEPER true, which nextpnr ignores: they go to it as PULLTYPE in {} (write `set_property PULLTYPE PULLUP [get_ports ...]` to avoid the copy)", copy.display()), false); }
                             if let Some((_, n)) = clocks { say(&tx, "flow", Sev::Info, format!("{n} create_clock line(s) of {name} go to nextpnr without -add, -name and -waveform, which it does not read (in {})", copy.display()), false); }
@@ -601,7 +605,7 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                     // S29: nextpnr runs with --timing-allow-fail (pack.json), so a clock that misses its target no longer ends it with exit code 1
                     // ("Program finished normally." and no bitstream); what a failing clock means is decided here
                     let mut ok = run_cmd(&mut cx, "nextpnr", &c.nextpnr, &args, &c.dir, rf.place_route.stdin.as_deref(), rf.place_route.stdout.as_deref()).ok;
-                    if let Ok(log) = std::fs::read_to_string(c.build.join("pnr.log")) {
+                    if let Ok(log) = crate::fsx::read_to_string(c.build.join("pnr.log")) {
                         rep = parse_pnr(&log, c.freq);
                         if !ok && log.contains("dedicated analog routing") { say(&tx, "flow", Sev::Error, XADC_ANALOG_TEXT.into(), true); }
                         // N-07: clocks that had no create_clock were timed at nextpnr's default
@@ -627,7 +631,7 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                     let fasm = rf.bitstream.stdin.clone().unwrap_or_else(|| c.build.join(format!("{}.fasm", c.top)));
                     if let Some(r) = cx.run.as_ref() { r.save_input(&fasm, Some(40)); }
                     let ok = run_cmd(&mut cx, "fpga-as", &c.fpga_as, &rf.bitstream.args, &c.dir, Some(&fasm), Some(&bit)).ok;
-                    rep.bit_bytes = std::fs::metadata(&bit).ok().map(|m| m.len());
+                    rep.bit_bytes = crate::fsx::metadata(&bit).ok().map(|m| m.len());
                     ok
                 }
             };

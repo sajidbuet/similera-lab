@@ -44,7 +44,7 @@ impl State {
         s.vendor = self.vendor.trim().to_string();
         s.clock_port = Some(self.clock_port.trim().to_string()).filter(|c| !c.is_empty());
         s.clock_mhz = self.clock_mhz.trim().parse().ok();
-        s.svg = std::fs::read_to_string(self.svg_path.trim()).ok().filter(|_| !self.svg_path.trim().is_empty());
+        s.svg = similera_core::fsx::read_to_string(self.svg_path.trim()).ok().filter(|_| !self.svg_path.trim().is_empty());
         s
     }
 
@@ -54,7 +54,7 @@ impl State {
         self.preview.clear();
         self.notes.clear();
         let p = self.xdc_path.trim().to_string();
-        match std::fs::read(&p) {
+        match similera_core::fsx::read(&p) {
             Err(e) => { self.read_err = format!("cannot read the file: {e}"); self.xdc_text.clear(); }
             Ok(b) => {
                 let t = String::from_utf8_lossy(&b).to_string();
@@ -98,7 +98,7 @@ pub fn show(ctx: &egui::Context, st: &mut State, p: &Palette) {
         row(ui, "Pin file (.xdc, .csv)", |ui| {
             let w = (ui.available_width() - 90.0).clamp(140.0, 340.0);
             if ui.add(egui::TextEdit::singleline(&mut st.xdc_path).desired_width(w).hint_text("path of an XDC file or a CSV name,pin,standard")).lost_focus() { reread = true; }
-            if ui.button("Browse...").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { if let Some(f) = rfd::FileDialog::new().add_filter("Pin files", &["xdc", "csv"]).pick_file() { st.xdc_path = f.display().to_string(); reread = true; } }
+            if ui.button("Browse...").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { if let Some(f) = crate::dlgutil::FileDialog::new().add_filter("Pin files", &["xdc", "csv"]).pick_file() { st.xdc_path = f.display().to_string(); reread = true; } }
         });
         if reread { st.read(); }
         if !st.read_err.is_empty() { ui.label(RichText::new(&st.read_err).color(p.err).size(12.5)); }
@@ -127,12 +127,12 @@ pub fn show(ctx: &egui::Context, st: &mut State, p: &Palette) {
         row(ui, "Drawing (.svg)", |ui| {
             let w = (ui.available_width() - 90.0).clamp(140.0, 300.0);
             ui.add(egui::TextEdit::singleline(&mut st.svg_path).desired_width(w).hint_text("optional: your own artwork, no photos"));
-            if ui.button("Browse...").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { if let Some(f) = rfd::FileDialog::new().add_filter("SVG", &["svg"]).pick_file() { st.svg_path = f.display().to_string(); } }
+            if ui.button("Browse...").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { if let Some(f) = crate::dlgutil::FileDialog::new().add_filter("SVG", &["svg"]).pick_file() { st.svg_path = f.display().to_string(); } }
         });
         row(ui, "Output folder", |ui| {
             let w = (ui.available_width() - 90.0).clamp(140.0, 340.0);
             ui.add(egui::TextEdit::singleline(&mut st.out).desired_width(w).hint_text("a new or empty folder"));
-            if ui.button("Browse...").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { if let Some(f) = rfd::FileDialog::new().pick_folder() { st.out = f.display().to_string(); } }
+            if ui.button("Browse...").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { if let Some(f) = crate::dlgutil::FileDialog::new().pick_folder() { st.out = f.display().to_string(); } }
         });
         });
         ui.separator();
@@ -166,10 +166,10 @@ mod tests {
     #[test]
     fn create_from_the_state_writes_a_valid_pack() {
         let t = std::env::temp_dir().join(format!("similera-ui-nb-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&t);
-        std::fs::create_dir_all(&t).unwrap();
+        let _ = similera_core::fsx::remove_dir_all(&t);
+        similera_core::fsx::create_dir_all(&t).unwrap();
         let xdc = t.join("b.xdc");
-        std::fs::write(&xdc, "set_property PACKAGE_PIN E3 [get_ports clk]\nset_property IOSTANDARD LVCMOS33 [get_ports clk]\ncreate_clock -period 10.000 [get_ports clk]\nset_property PACKAGE_PIN H17 [get_ports {led[0]}]\n").unwrap();
+        similera_core::fsx::write(&xdc, "set_property PACKAGE_PIN E3 [get_ports clk]\nset_property IOSTANDARD LVCMOS33 [get_ports clk]\ncreate_clock -period 10.000 [get_ports clk]\nset_property PACKAGE_PIN H17 [get_ports {led[0]}]\n").unwrap();
         let mut st = State::default();
         st.open();
         st.xdc_path = xdc.display().to_string();

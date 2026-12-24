@@ -84,10 +84,10 @@ pub fn parse(id: &str, text: &str) -> Option<Template> {
 
 /// Loads every `*.tpl` of a folder, sorted by id. Several folders can be merged by the caller (a later id overrides an earlier one).
 pub fn load_dir(dir: &Path) -> Vec<Template> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    let Ok(rd) = crate::fsx::read_dir(dir) else { return vec![] };
     let mut v: Vec<Template> = rd.filter_map(|e| e.ok()).map(|e| e.path())
         .filter(|p| p.extension().map_or(false, |x| x == "tpl"))
-        .filter_map(|p| { let id = p.file_stem()?.to_string_lossy().to_string(); parse(&id, &std::fs::read_to_string(&p).ok()?) })
+        .filter_map(|p| { let id = p.file_stem()?.to_string_lossy().to_string(); parse(&id, &crate::fsx::read_to_string(&p).ok()?) })
         .collect();
     v.sort_by(|a, b| a.id.cmp(&b.id));
     v
@@ -284,14 +284,14 @@ mod tests {
 
     #[test]
     fn user_templates_override_by_id() {
-        let d = std::env::temp_dir().join(format!("similera-tpl-user-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("counter.tpl"), "# name: My counter\n# description: mine\n# top: counter\n---\nmodule counter; endmodule\n").unwrap();
-        std::fs::write(d.join("extra.tpl"), "# name: Extra\n# description: e\n# top: e\n---\nmodule e; endmodule\n").unwrap();
-        std::fs::write(d.join("junk.txt"), "ignored").unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-tpl-user-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d); crate::fsx::create_dir_all(&d).unwrap();
+        crate::fsx::write(d.join("counter.tpl"), "# name: My counter\n# description: mine\n# top: counter\n---\nmodule counter; endmodule\n").unwrap();
+        crate::fsx::write(d.join("extra.tpl"), "# name: Extra\n# description: e\n# top: e\n---\nmodule e; endmodule\n").unwrap();
+        crate::fsx::write(d.join("junk.txt"), "ignored").unwrap();
         let v = all(None, Some(&d));
         assert_eq!(v.iter().find(|t| t.id == "counter").unwrap().name, "My counter");
         assert!(v.iter().any(|t| t.id == "extra") && v.len() == BUILTIN.len() + 1);
-        std::fs::remove_dir_all(&d).unwrap();
+        crate::fsx::remove_dir_all(&d).unwrap();
     }
 }

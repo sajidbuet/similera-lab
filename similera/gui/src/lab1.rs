@@ -9,6 +9,7 @@
 // JSON): the project's own `lab.simlab` when it has one, else the built-in Lab 1 (`core/labs/lab1.simlab`). A TA edits the file and the
 // panel reads it again within a few seconds; no rebuild. Ticks are kept per lab id and project folder (`lab-progress.txt` in the settings
 // folder), by step id; the G-05 file `lab1-progress.txt` (bits by step order) is read once for Lab 1.
+use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx
 use crate::icons::{self, Icon};
 use crate::theme::Palette;
 use eframe::egui::{self, vec2, Align2, CornerRadius, FontId, RichText, Sense, Stroke, Ui};
@@ -17,7 +18,7 @@ use similera_core::labkey::SessionKey;
 use similera_core::labrun::Practice;
 use similera_core::notebook::{self, Answers};
 use std::path::{Path, PathBuf};
-use std::time::{Instant, SystemTime};
+use std::time::SystemTime; use web_time::Instant;
 
 /// Where the shown lab came from.
 #[derive(Clone, Debug, PartialEq)]
@@ -59,8 +60,8 @@ impl Default for State {
 
 pub fn builtin() -> Lab { lab::parse(lab::LAB1).expect("the built-in Lab 1 reads (tested)") }
 
-fn mtime(p: &Path) -> Option<SystemTime> { std::fs::metadata(p).and_then(|m| m.modified()).ok() }
-fn read(p: &Path) -> String { std::fs::read_to_string(p).unwrap_or_default() }
+fn mtime(p: &Path) -> Option<SystemTime> { similera_core::fsx::metadata(p).and_then(|m| m.modified()).ok() }
+fn read(p: &Path) -> String { similera_core::fsx::read_to_string(p).unwrap_or_default() }
 
 /// The lab of a project folder: the chosen lab file if it is still there, else the first (`lab::project_labs`: lab.simlab first), else the
 /// built-in Lab 1; with the SHA-256 of the shown file's bytes. A file that cannot be read falls back to the built-in Lab 1 (the error is
@@ -69,7 +70,7 @@ pub fn load_lab(dir: &Path, chosen: Option<&Path>) -> (Lab, Source, Option<LabEr
     let files = lab::project_labs(dir);
     let f = chosen.filter(|c| files.iter().any(|x| x == c)).map(Path::to_path_buf).or_else(|| files.first().cloned());
     let Some(f) = f else { return (builtin(), Source::Builtin, None, lab::lab_file_hash(lab::LAB1.as_bytes())) };
-    let bytes = std::fs::read(&f).unwrap_or_default();
+    let bytes = similera_core::fsx::read(&f).unwrap_or_default();
     let hash = lab::lab_file_hash(&bytes);
     let src = Source::Project(f.clone(), mtime(&f));
     match lab::parse(&String::from_utf8_lossy(&bytes)) { Ok(l) => (l, src, None, hash), Err(e) => (builtin(), src, Some(e), hash) }
@@ -81,7 +82,7 @@ pub fn forget(dir: &Path) {
     let k = key(dir);
     let f = progress_file();
     let lines: Vec<String> = read(&f).lines().filter(|x| x.split('\t').nth(1) != Some(k.as_str())).map(String::from).collect();
-    if f.is_file() { let _ = std::fs::write(&f, lines.join("\n") + "\n"); }
+    if f.fs_is_file() { let _ = similera_core::fsx::write(&f, lines.join("\n") + "\n"); }
 }
 fn old_progress_file() -> PathBuf { crate::config::dir().join("lab1-progress.txt") }
 fn key(dir: &Path) -> String { dir.to_string_lossy().to_lowercase() }
@@ -114,8 +115,8 @@ pub fn save(file: &Path, lab_id: &str, dir: &Path, hash: &str, ids: &[String]) {
     let k = key(dir);
     let mut lines: Vec<String> = read(file).lines().filter(|x| { let mut it = x.splitn(4, '\t'); !(it.next() == Some(lab_id) && it.next() == Some(k.as_str())) }).map(String::from).collect();
     lines.push(format!("{lab_id}\t{k}\t{hash}\t{}", ids.join(",")));
-    if let Some(p) = file.parent() { let _ = std::fs::create_dir_all(p); }
-    let _ = std::fs::write(file, lines.join("\n") + "\n");
+    if let Some(p) = file.parent() { let _ = similera_core::fsx::create_dir_all(p); }
+    let _ = similera_core::fsx::write(file, lines.join("\n") + "\n");
 }
 
 impl State {
@@ -126,14 +127,14 @@ impl State {
     /// The lab files of the folder changed (one added or removed), or the shown file was saved.
     fn file_changed(&self, dir: &Path) -> bool {
         if lab::project_labs(dir) != self.files { return true; }
-        match &self.source { Source::Builtin => false, Source::Project(p, t) => !p.is_file() || mtime(p) != *t }
+        match &self.source { Source::Builtin => false, Source::Project(p, t) => !p.fs_is_file() || mtime(p) != *t }
     }
     /// Reads the lab again when the project or its lab file changed, then sets the steps found done.
     pub fn refresh(&mut self, f: &Facts) {
         if !self.loaded || self.dir != f.dir || self.file_changed(&f.dir) {
             if self.dir != f.dir {
                 let c = read(&f.dir.join(CHOICE_FILE)).trim().to_string();
-                self.chosen = (!c.is_empty()).then(|| f.dir.join(c)).filter(|p| p.is_file());
+                self.chosen = (!c.is_empty()).then(|| f.dir.join(c)).filter(|p| p.fs_is_file());
                 self.sub = Submit { student: lab::student_norm(&read(&f.dir.join(STUDENT_FILE))).unwrap_or_default(), ..Submit::default() };
                 self.reset_note = None;
             }
@@ -198,7 +199,7 @@ impl State {
         self.nb.files.clear();
         for c in &self.lab.cells {
             if let Cell::File(fc) = c {
-                let t = similera_core::datapack::check_rel_path(&fc.file).ok().and_then(|_| std::fs::read(self.dir.join(&fc.file)).ok()).map(|b| { let t = String::from_utf8_lossy(&b).to_string(); let n = t.lines().count(); (t, n) });
+                let t = similera_core::datapack::check_rel_path(&fc.file).ok().and_then(|_| similera_core::fsx::read(self.dir.join(&fc.file)).ok()).map(|b| { let t = String::from_utf8_lossy(&b).to_string(); let n = t.lines().count(); (t, n) });
                 self.nb.files.insert(fc.file.clone(), t);
             }
         }
@@ -225,7 +226,7 @@ impl State {
     /// Make Report: the answers written, then `lab-report.html` in the project folder.
     pub fn make_report(&mut self) {
         self.flush_answers();
-        let made = similera_core::timeutil::from_epoch(SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)).iso() + "Z";
+        let made = similera_core::timeutil::from_epoch(web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)).iso() + "Z";
         let file = self.source.name();
         self.nb.report = Some(notebook::write_report(&notebook::ReportIn { dir: &self.dir, lab: &self.lab, lab_file: &file, lab_hash: &self.hash, student: &self.sub.student, ticked: &self.done, made_utc: &made }));
     }
@@ -241,12 +242,14 @@ impl State {
     }
     /// Remembers the student's choice of lab file in the project folder.
     fn choose(&mut self, f: PathBuf) {
-        if let Some(n) = f.file_name() { let _ = std::fs::write(self.dir.join(CHOICE_FILE), format!("{}\n", n.to_string_lossy())); }
+        if let Some(n) = f.file_name() { let _ = similera_core::fsx::write(self.dir.join(CHOICE_FILE), format!("{}\n", n.to_string_lossy())); }
         self.chosen = Some(f); self.loaded = false; self.poke();
     }
     /// Check Lab asked for this testbench and groups: the files are saved first (the shell), then the run starts (`poll_checklab`).
     pub fn check_lab(&mut self, tb: &str, groups: Vec<String>) {
         if self.checklab.is_some() { return; }
+        // SIMILERA Web: the practice run needs the simulator outside the simulation worker: the WEB-001 words instead of "simulator not found" (ew9)
+        if crate::web::WEB { self.checklab_err = Some(crate::web::text(crate::web::Need::CheckLab)); return; }
         self.checklab_err = None;
         if self.unsaved { self.checklab_save = true; }
         self.checklab = Some(CheckLab { tb: tb.to_string(), groups, rx: None });
@@ -259,7 +262,7 @@ impl State {
             let Some((iv, vvp)) = self.sim_tools.clone() else { self.checklab = None; self.checklab_err = Some("no simulator found: see Settings > Tools".into()); return };
             let (tx, rx) = std::sync::mpsc::channel();
             let (dir, l, student, tb, groups, ctx2) = (self.dir.clone(), self.base.clone(), self.sub.student.clone(), c.tb.clone(), c.groups.clone(), ctx.clone());
-            std::thread::spawn(move || { let _ = tx.send(similera_core::labrun::practice(&dir, &l, &student, &tb, &groups, &iv, &vvp)); ctx2.request_repaint(); });
+            similera_core::task::spawn(move || { let _ = tx.send(similera_core::labrun::practice(&dir, &l, &student, &tb, &groups, &iv, &vvp)); ctx2.request_repaint(); });
             c.rx = Some(rx);
             return;
         }
@@ -337,7 +340,7 @@ pub fn panel(ui: &mut Ui, p: &Palette, st: &mut State, top: Option<&str>, instru
                 if ui.small_button("Start again").on_hover_text("Clear every tick of this lab in this project; the ticks set from the project come back at the next check").clicked() { st.reset(); }
                 if instructor && top.is_some() && st.source == Source::Builtin && ui.small_button("Edit a copy").on_hover_text(format!("Write the built-in Lab 1 into this project as {}: edit it in any text editor and this panel reads it again (check it with similera-cli lab validate)", lab::PROJECT_LAB)).clicked() {
                     let f = st.dir.join(lab::PROJECT_LAB);
-                    out = Out::Info(match std::fs::write(&f, lab::LAB1) { Ok(()) => { st.poke(); format!("Wrote {}: edit it in a text editor; the Lab panel reads it again", f.display()) } Err(e) => format!("Could not write {}: {e}", f.display()) });
+                    out = Out::Info(match similera_core::fsx::write(&f, lab::LAB1) { Ok(()) => { st.poke(); format!("Wrote {}: edit it in a text editor; the Lab panel reads it again", f.display()) } Err(e) => format!("Could not write {}: {e}", f.display()) });
                 }
             });
             for part in st.lab.parts.clone() {
@@ -374,7 +377,7 @@ fn student_row(ui: &mut Ui, p: &Palette, st: &mut State, project: bool) {
     if !project { return; }
     // Lab PC mode: the session's ids become the project's when it has none; a project of other students is named
     if !st.session.is_empty() && st.sub.student.is_empty() && !st.dir.as_os_str().is_empty() {
-        if lab::ids_for(&st.lab, &st.session).is_ok() { let _ = std::fs::write(st.dir.join(STUDENT_FILE), format!("{}\n", st.session)); st.sub.student = st.session.clone(); st.poke(); }
+        if lab::ids_for(&st.lab, &st.session).is_ok() { let _ = similera_core::fsx::write(st.dir.join(STUDENT_FILE), format!("{}\n", st.session)); st.sub.student = st.session.clone(); st.poke(); }
     }
     if !st.session.is_empty() && !st.sub.student.is_empty() && !similera_core::labsave::shares_member(&st.session, &st.sub.student) {
         ui.label(RichText::new(format!("This project belongs to {}; the people at this PC are {}.", st.sub.student.replace('+', ", "), st.session.replace('+', ", "))).size(11.5).color(p.err));
@@ -392,7 +395,7 @@ fn student_row(ui: &mut Ui, p: &Palette, st: &mut State, project: bool) {
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if (ui.add_enabled(ok, egui::Button::new("Save").small()).clicked() || (enter && ok)) && !st.dir.as_os_str().is_empty() {
                 let s = lab::student_norm(&st.sub.typing).unwrap_or_default();
-                let _ = std::fs::write(st.dir.join(STUDENT_FILE), format!("{s}\n"));
+                let _ = similera_core::fsx::write(st.dir.join(STUDENT_FILE), format!("{s}\n"));
                 st.sub.student = s; st.sub.editing = false; st.poke();
             }
             if let (Err(e), false) = (&checked, st.sub.typing.trim().is_empty()) { ui.label(RichText::new(e.as_str()).size(11.0).color(p.warn)); }
@@ -489,8 +492,13 @@ fn qr_window(ctx: &egui::Context, p: &Palette, st: &mut State) {
 /// is not kept on a shared lab PC once the window is closed; otherwise the default browser (not private: the note says so). Returns the note
 /// for the panel. The link is passed as one argument, without a shell.
 pub fn open_private(url: &str) -> Result<String, String> {
+    // SIMILERA Web (EW-4): the form opens in a new tab of this browser (a page cannot start Edge InPrivate)
+    if crate::web::WEB {
+        if crate::web::open_tab(url) { return Ok("The form opened in a new tab of this browser (not a private window): after submitting, sign out of your account if this is a shared computer.".into()); }
+        return Err("the browser did not open a new tab (allow pop-ups for this page)".into());
+    }
     let edge = ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"].iter().filter_map(|v| std::env::var(v).ok())
-        .map(|d| PathBuf::from(d).join("Microsoft").join("Edge").join("Application").join("msedge.exe")).find(|p| p.is_file());
+        .map(|d| PathBuf::from(d).join("Microsoft").join("Edge").join("Application").join("msedge.exe")).find(|p| p.fs_is_file());
     if let Some(e) = edge {
         std::process::Command::new(&e).arg("--inprivate").arg(url).spawn().map_err(|x| format!("could not start Edge: {x}"))?;
         return Ok("The form opened in an Edge InPrivate window. Sign in with your own account, choose your section, check the code, submit, then close the window.".into());
@@ -543,7 +551,7 @@ fn save_later_row(ui: &mut Ui, p: &Palette, st: &mut State) {
         Some(Ok(f)) => {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(format!("Saved: {}", f.display())).size(11.5).color(p.ok));
-                if ui.small_button("Show in folder").clicked() { let _ = std::process::Command::new("explorer").arg(format!("/select,{}", f.display())).spawn(); }
+                if !crate::web::WEB && ui.small_button("Show in folder").clicked() { let _ = std::process::Command::new("explorer").arg(format!("/select,{}", f.display())).spawn(); }
             });
             ui.checkbox(&mut st.sub.saved_uploaded, "I uploaded this file to my own OneDrive");
             ui.horizontal_wrapped(|ui| {
@@ -569,7 +577,7 @@ fn submit_row(ui: &mut Ui, p: &Palette, st: &mut State) {
     let label = if st.sub.confirm { format!("Replace {}", zip.file_name().map_or(String::new(), |n| n.to_string_lossy().to_string())) } else { "Make Submission".to_string() };
     let b = ui.add_enabled(can, egui::Button::new(label)).on_disabled_hover_text("Enter your student ID at the top of this panel first (and use a lab file that reads)");
     if b.clicked() {
-        if zip.exists() && !st.sub.confirm { st.sub.confirm = true; } else { st.sub.save_then = Some(st.sub.confirm); }
+        if zip.fs_exists() && !st.sub.confirm { st.sub.confirm = true; } else { st.sub.save_then = Some(st.sub.confirm); }
     }
     if st.sub.confirm {
         ui.horizontal_wrapped(|ui| {
@@ -639,11 +647,11 @@ fn register_images(ctx: &egui::Context, st: &mut State) {
     if let Some(a) = st.nb.answers.as_ref() { texts.extend(a.answers.values().cloned()); }
     let mut found: Vec<(String, PathBuf)> = texts.iter().flat_map(|t| notebook::image_refs(t)).filter_map(|r| notebook::project_image(&st.dir, &r).map(|(_, p)| (r, p))).collect();
     found.sort(); found.dedup();
-    let sig: String = found.iter().map(|(r, p)| { let m = std::fs::metadata(p).ok(); format!("{r}|{:?}|{:?};", m.as_ref().map(|m| m.len()), m.and_then(|m| m.modified().ok())) }).collect::<String>() + &st.dir.to_string_lossy();
+    let sig: String = found.iter().map(|(r, p)| { let m = similera_core::fsx::metadata(p).ok(); format!("{r}|{:?}|{:?};", m.as_ref().map(|m| m.len()), m.and_then(|m| m.modified().ok())) }).collect::<String>() + &st.dir.to_string_lossy();
     if sig == st.nb.img_sig { return; }
     st.nb.img_sig = sig;
     st.nb.img_gen += 1;
-    for (r, p) in found { if let Ok(b) = std::fs::read(&p) { ctx.include_bytes(format!("bytes://simlab/{}/{r}", st.nb.img_gen), b); } }
+    for (r, p) in found { if let Ok(b) = similera_core::fsx::read(&p) { ctx.include_bytes(format!("bytes://simlab/{}/{r}", st.nb.img_gen), b); } }
 }
 
 /// A link in the notebook's text: shown, and opened only on the student's yes; http, https and mailto only.
@@ -759,7 +767,7 @@ fn report_row(ui: &mut Ui, p: &Palette, st: &mut State) {
     ui.horizontal_wrapped(|ui| {
         if ui.button("Make Report").clicked() { st.make_report(); }
         if let Some(Ok(f)) = &st.nb.report {
-            if ui.small_button("Open").on_hover_text("Open the report in your web browser").clicked() { let _ = std::process::Command::new("explorer.exe").arg(f).spawn(); }
+            if !crate::web::WEB && ui.small_button("Open").on_hover_text("Open the report in your web browser").clicked() { let _ = std::process::Command::new("explorer.exe").arg(f).spawn(); }
         }
     });
     match &st.nb.report {
@@ -886,7 +894,7 @@ pub fn page(ui: &mut Ui, p: &Palette, l: &Lab) {
 mod tests {
     use super::*;
 
-    fn tmp(name: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("similera-lab1-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
+    fn tmp(name: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("similera-lab1-{name}-{}", std::process::id())); let _ = similera_core::fsx::remove_dir_all(&d); similera_core::fsx::create_dir_all(&d).unwrap(); d }
 
     /// P1: the progress file keeps one line per lab and folder, by step id; saving one keeps the others; nothing done removes the line;
     /// for Lab 1 the G-05 bits file is read once (bit i = the i-th step).
@@ -898,7 +906,7 @@ mod tests {
         let h = lab::lab_file_hash(lab::LAB1.as_bytes());
         let (a, b) = (d.join("A"), d.join("B"));
         assert!(load(&f, &old, &l, &a, &h).0.is_empty());
-        std::fs::write(&old, format!("{}\t{}\n", 1u64 | (1 << 9), key(&a))).unwrap();
+        similera_core::fsx::write(&old, format!("{}\t{}\n", 1u64 | (1 << 9), key(&a))).unwrap();
         assert_eq!(load(&f, &old, &l, &a, &h).0, vec!["a1".to_string(), "b1".to_string()], "G-05 bits 0 and 9");
         assert!(load(&f, &old, &l, &a, "other-hash").0.is_empty(), "the G-05 file is only for the built-in Lab 1");
         save(&f, "lab1", &a, &h, &["a1".into(), "a2".into()]); save(&f, "lab1", &b, &h, &["a1".into()]); save(&f, "other", &a, "x", &["x".into()]);
@@ -914,9 +922,9 @@ mod tests {
         save(&f, "lab1", &b, &h, &[]);
         assert_eq!(load(&f, &old, &l, &b, &h), (vec![], None), "an empty line keeps the hash");
         // a line from before the hash (lab id, folder, ids) keeps its ticks once
-        std::fs::write(&f, format!("lab1\t{}\ta1,a2\n", key(&a))).unwrap();
+        similera_core::fsx::write(&f, format!("lab1\t{}\ta1,a2\n", key(&a))).unwrap();
         assert_eq!(load(&f, &old, &l, &a, &h), (vec!["a1".to_string(), "a2".to_string()], None));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     /// P1: a project's own lab.simlab is shown; a broken one falls back to the built-in Lab 1 with its message id.
@@ -927,17 +935,17 @@ mod tests {
         assert_eq!((l.id.as_str(), s, e), ("lab1", Source::Builtin, None));
         assert_eq!(h, lab::lab_file_hash(lab::LAB1.as_bytes()));
         let ta = lab::LAB1.replace("\"Lab 1: from source to board\"", "\"Lab 3 (TA edition)\"");
-        std::fs::write(d.join("lab3.simlab"), &ta).unwrap();
+        similera_core::fsx::write(d.join("lab3.simlab"), &ta).unwrap();
         let (l, s, e, h) = load_lab(&d, None);
         assert_eq!(l.title, "Lab 3 (TA edition)"); assert_eq!(s.name(), "lab3.simlab"); assert!(e.is_none());
         assert_eq!(h, lab::lab_file_hash(ta.as_bytes()), "the hash of the file's bytes");
-        std::fs::write(d.join("lab4.simlab"), lab::LAB1.replace("\"Lab 1: from source to board\"", "\"Lab 4\"")).unwrap();
+        similera_core::fsx::write(d.join("lab4.simlab"), lab::LAB1.replace("\"Lab 1: from source to board\"", "\"Lab 4\"")).unwrap();
         assert_eq!(load_lab(&d, None).0.title, "Lab 3 (TA edition)", "several: the first by name");
         assert_eq!(load_lab(&d, Some(&d.join("lab4.simlab"))).0.title, "Lab 4", "the student's choice");
-        std::fs::write(d.join(lab::PROJECT_LAB), "{ \"format\": 1, ").unwrap();
+        similera_core::fsx::write(d.join(lab::PROJECT_LAB), "{ \"format\": 1, ").unwrap();
         let (l, s, e, _) = load_lab(&d, None);
         assert_eq!(l.title, "Lab 1: from source to board"); assert_eq!(s.name(), lab::PROJECT_LAB); assert_eq!(e.map(|e| e.id), Some("LAB-010"));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     /// G-05/P1: the panel and the page draw every step (the panel's open step its text) in a plain context.
@@ -962,10 +970,10 @@ mod tests {
     fn session_key_in_panel() {
         let base = tmp("key");
         let d = base.join("led4");
-        std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("similera.proj"), "format=1\nname=led4\ntop=led4\n").unwrap();
-        std::fs::write(d.join("led4.v"), "module led4; endmodule\n").unwrap();
-        std::fs::write(d.join(STUDENT_FILE), "2006001\n").unwrap();
+        similera_core::fsx::create_dir_all(&d).unwrap();
+        similera_core::fsx::write(d.join("similera.proj"), "format=1\nname=led4\ntop=led4\n").unwrap();
+        similera_core::fsx::write(d.join("led4.v"), "module led4; endmodule\n").unwrap();
+        similera_core::fsx::write(d.join(STUDENT_FILE), "2006001\n").unwrap();
         let f = Facts { dir: d.clone(), top: "led4".into(), constraints: None, runs: vec![], bit_fresh: true, practice: vec![] };
         let mut st = State::default();
         st.refresh(&f);
@@ -986,18 +994,18 @@ mod tests {
         st.submit(true);
         let (zip, _, code) = st.sub.last.clone().unwrap().unwrap();
         assert_eq!(code, st.sub.code);
-        let txt = std::fs::read_to_string(d.join(lab::SUBMISSION_TXT)).unwrap();
+        let txt = similera_core::fsx::read_to_string(d.join(lab::SUBMISSION_TXT)).unwrap();
         assert!(txt.contains(&format!("key_id: {} ", k.id())) && !txt.to_uppercase().contains("7K3M"), "{txt}");
         // a project change keeps the key (the shell keeps it across Finish and clear as well)
         let d2 = tmp("key2");
-        std::fs::write(d2.join("similera.proj"), "format=1\nname=led4\ntop=led4\n").unwrap();
+        similera_core::fsx::write(d2.join("similera.proj"), "format=1\nname=led4\ntop=led4\n").unwrap();
         st.refresh(&Facts { dir: d2.clone(), ..f.clone() });
         assert!(st.key.is_some());
         st.clear_key();
         st.refresh(&f);
         assert_eq!(st.sub.code, unkeyed);
         assert!(zip.starts_with(&base));
-        let _ = std::fs::remove_dir_all(&base); let _ = std::fs::remove_dir_all(&d2);
+        let _ = similera_core::fsx::remove_dir_all(&base); let _ = similera_core::fsx::remove_dir_all(&d2);
     }
 
     /// P3: a notebook lab draws (text, answer, question, file and check cells); a typed answer is written to the answers file with the lab's
@@ -1005,8 +1013,8 @@ mod tests {
     #[test]
     fn p3_notebook_panel() {
         let d = tmp("nb");
-        std::fs::write(d.join("similera.proj"), "format=1\nname=led4\ntop=led4\n").unwrap();
-        std::fs::write(d.join("led4.v"), "module led4; endmodule\n").unwrap();
+        similera_core::fsx::write(d.join("similera.proj"), "format=1\nname=led4\ntop=led4\n").unwrap();
+        similera_core::fsx::write(d.join("led4.v"), "module led4; endmodule\n").unwrap();
         let lab_text = r#"{ "format": 1, "id": "nb", "version": "1", "title": "Notebook", "project": { "top": "led4", "files": ["led4.v"] },
           "parts": [ { "id": "a", "title": "Part A" } ],
           "cells": [
@@ -1017,7 +1025,7 @@ mod tests {
             { "kind": "file", "id": "f1", "part": "a", "file": "led4.v" },
             { "kind": "check", "id": "c1", "part": "a", "title": "Check", "tb": "tb_p.sv", "groups": { "count": 10 } }
           ] }"#;
-        std::fs::write(d.join(lab::PROJECT_LAB), lab_text).unwrap();
+        similera_core::fsx::write(d.join(lab::PROJECT_LAB), lab_text).unwrap();
         let f = Facts { dir: d.clone(), top: "led4".into(), constraints: None, runs: vec![], bit_fresh: false, practice: vec![] };
         let mut st = State::default();
         st.refresh(&f);
@@ -1037,13 +1045,13 @@ mod tests {
         assert_eq!((a.lab.as_str(), a.lab_sha256.as_str(), a.get("w1"), a.get("q1")), ("nb", st.hash.as_str(), "It counts **up**.", "rising"));
         assert!(!a.answers.contains_key("q2"), "empty answers are left out");
         st.make_report();
-        let r = std::fs::read_to_string(d.join(notebook::REPORT_FILE)).unwrap();
+        let r = similera_core::fsx::read_to_string(d.join(notebook::REPORT_FILE)).unwrap();
         assert!(r.contains("<strong>up</strong>") && r.contains("&#9745; rising"));
         st.nb.link_ask = Some("javascript:alert(1)".into());
         frame(&mut st);
         assert!(st.nb.link_ask.is_some(), "the link waits for a yes");
         let opened = ctx.output(|o| o.commands.iter().any(|c| matches!(c, egui::OutputCommand::OpenUrl(_))));
         assert!(!opened, "nothing opened without the student's yes");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 }

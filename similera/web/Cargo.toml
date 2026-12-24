@@ -1,0 +1,24 @@
+[package]
+name = "similera-web"
+version = "1.0.0"   # DEC-118: SemVer; one version for every crate of the workspace
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+description = "SIMILERA Web: the SIMILERA GUI (lab edition) in a web browser (egui on a canvas, WebAssembly; report 78)"
+
+[lib]
+name = "similera_web"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+# Everything is for the browser build only: on the desktop this crate is empty, so `cargo test --workspace` neither builds the GUI with the
+# `lab` feature nor changes the desktop crates' features (resolver 2 leaves target-specific dependencies of other targets out).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+similera = { path = "../gui", features = ["web"] }
+similera-core = { path = "../core" }   # the virtual file system (fsx): pre-load and browser storage
+js-sys = "=0.3.107"   # arrays for the IndexedDB store, Date.now (THIRD_PARTY.md, 2026-12-23)
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow"] }
+log = "0.4.35"   # eframe's WebLogger takes a log::LevelFilter (THIRD_PARTY.md, 2026-12-23)
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "=0.4.80"
+web-sys = { version = "=0.3.107", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement"] }

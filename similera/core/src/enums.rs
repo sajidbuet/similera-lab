@@ -242,8 +242,8 @@ mod tests {
     #[test]
     fn mini_cpu_state_names_come_from_its_sources() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mini-cpu");
-        let texts: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path())
-            .filter(|p| p.extension().map_or(false, |x| x == "sv" || x == "svh")).map(|p| std::fs::read_to_string(p).unwrap()).collect();
+        let texts: Vec<String> = crate::fsx::read_dir(&dir).unwrap().flatten().map(|e| e.path())
+            .filter(|p| p.extension().map_or(false, |x| x == "sv" || x == "svh")).map(|p| crate::fsx::read_to_string(p).unwrap()).collect();
         let e = scan(&texts.iter().map(|s| s.as_str()).collect::<Vec<_>>());
         let t = e.table("tb_mini_cpu.dut.u_ctrl", "state").expect("tb_mini_cpu -> dut (mini_cpu) -> u_ctrl (mini_ctrl)");
         assert_eq!(t.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>(), vec!["S_FETCH", "S_DECODE", "S_EXEC", "S_HALT"]);

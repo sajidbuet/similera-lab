@@ -12,6 +12,7 @@
 //   t1.sv:12: $finish called at 10 (1s)              ($finish: ticks of the simulation precision shown in brackets)
 // A run with stdin closed treats `$stop` as a pause and continues; a run that never calls `$finish` and keeps an event scheduled (a free
 // running clock) never ends by itself, and its dump file grows (a 1-counter design wrote 144 MB of VCD in 10 s, measured).
+use crate::fsx::PathExt as _;
 use crate::messages::{find_loc, Msg, Sev};
 use crate::project::Project;
 use std::path::{Path, PathBuf};
@@ -240,11 +241,11 @@ pub fn readmem_refs(text: &str) -> Vec<(usize, String)> {
 /// Files under `root` named `name` (case-insensitive), skipping `build`, `runs` and hidden folders, at most 4 levels deep; paths relative to `root`.
 fn find_named(root: &Path, name: &str) -> Vec<PathBuf> {
     fn walk(root: &Path, d: &Path, name: &str, depth: usize, out: &mut Vec<PathBuf>) {
-        let Ok(rd) = std::fs::read_dir(d) else { return };
+        let Ok(rd) = crate::fsx::read_dir(d) else { return };
         for e in rd.flatten() {
             let p = e.path();
             let fname = e.file_name().to_string_lossy().to_string();
-            if p.is_dir() {
+            if p.fs_is_dir() {
                 if depth < 4 && !fname.starts_with('.') && !["build", "runs"].iter().any(|x| fname.eq_ignore_ascii_case(x)) { walk(root, &p, name, depth + 1, out); }
             } else if fname.eq_ignore_ascii_case(name) {
                 if let Ok(r) = p.strip_prefix(root) { out.push(r.to_path_buf()); }
@@ -262,12 +263,12 @@ fn find_named(root: &Path, name: &str) -> Vec<PathBuf> {
 pub fn readmem_precheck(dir: &Path, sources: &[PathBuf], t: &str) -> Vec<Msg> {
     let mut out = vec![];
     for src in sources {
-        let Ok(text) = std::fs::read_to_string(src) else { continue };
+        let Ok(text) = crate::fsx::read_to_string(src) else { continue };
         let sname = src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         for (line, name) in readmem_refs(&text) {
             let p = Path::new(&name);
             let full = if p.is_absolute() { p.to_path_buf() } else { dir.join(p) };
-            if full.is_file() { continue; }
+            if full.fs_is_file() { continue; }
             let base = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| name.clone());
             let found = find_named(dir, &base);
             let fwd = |x: &Path| x.display().to_string().replace('\\', "/");
@@ -502,39 +503,39 @@ mod tests {
 
     #[test]
     fn the_precheck_names_the_missing_file_and_where_a_file_of_that_name_is() {
-        let d = std::env::temp_dir().join(format!("simcheck_pre_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(d.join("src").join("mem")).unwrap();
-        std::fs::create_dir_all(d.join("build")).unwrap();
-        std::fs::write(d.join("src").join("mem").join("prog.hex"), "00\n").unwrap();
-        std::fs::write(d.join("build").join("ram.mem"), "00\n").unwrap();
-        std::fs::write(d.join("ok.hex"), "00\n").unwrap();
+        let d = crate::fsx::temp_dir().join(format!("simcheck_pre_{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(d.join("src").join("mem")).unwrap();
+        crate::fsx::create_dir_all(d.join("build")).unwrap();
+        crate::fsx::write(d.join("src").join("mem").join("prog.hex"), "00\n").unwrap();
+        crate::fsx::write(d.join("build").join("ram.mem"), "00\n").unwrap();
+        crate::fsx::write(d.join("ok.hex"), "00\n").unwrap();
         let src = d.join("src").join("cpu.sv");
-        std::fs::write(&src, "module cpu;\n initial $readmemh(\"prog.hex\", rom);\n initial $readmemh(\"ok.hex\", rom2);\n initial $readmemb(\"ram.mem\", ram);\nendmodule\n").unwrap();
+        crate::fsx::write(&src, "module cpu;\n initial $readmemh(\"prog.hex\", rom);\n initial $readmemh(\"ok.hex\", rom2);\n initial $readmemb(\"ram.mem\", ram);\nendmodule\n").unwrap();
         let m = readmem_precheck(&d, &[src], "00:00:00");
         assert_eq!(m.len(), 2, "ok.hex is in the project folder: {m:?}");
         assert_eq!((m[0].id.as_str(), m[0].key.as_str(), m[0].sev), ("ICV-006", "readmem-missing", Sev::Error));
         assert_eq!(m[0].loc, Some(("cpu.sv".into(), 2)));
         assert!(m[0].text.contains("\"prog.hex\"") && m[0].text.contains("src/mem/prog.hex"), "{}", m[0].text);
         assert!(m[1].text.contains("no file named ram.mem"), "build/ is not searched: {}", m[1].text);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn limits_come_from_the_project_keys() {
-        let d = std::env::temp_dir().join(format!("simcheck_lim_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("x.v"), "module x; endmodule\n").unwrap();
-        std::fs::write(d.join("similera.proj"), "format=1\nname=x\ntop=x\npart=xc7a100tcsg324-1\n").unwrap();
+        let d = crate::fsx::temp_dir().join(format!("simcheck_lim_{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(&d).unwrap();
+        crate::fsx::write(d.join("x.v"), "module x; endmodule\n").unwrap();
+        crate::fsx::write(d.join("similera.proj"), "format=1\nname=x\ntop=x\npart=xc7a100tcsg324-1\n").unwrap();
         let p = Project::load(&d).unwrap();
         assert_eq!(Limits::from_project(&p, DEFAULT_SIM_TIMEOUT_S), Limits::default());
         assert_eq!(Limits::from_project(&p, 15).timeout, Some(Duration::from_secs(15)), "the GUI setting when the project has no key");
-        std::fs::write(d.join("similera.proj"), "format=1\nname=x\ntop=x\npart=xc7a100tcsg324-1\nsim_timeout_s=0\nsim_vcd_cap_mb=10\n").unwrap();
+        crate::fsx::write(d.join("similera.proj"), "format=1\nname=x\ntop=x\npart=xc7a100tcsg324-1\nsim_timeout_s=0\nsim_vcd_cap_mb=10\n").unwrap();
         let p = Project::load(&d).unwrap();
         let l = Limits::from_project(&p, 15);
         assert_eq!((l.timeout, l.vcd_cap), (None, 10 * 1024 * 1024), "0 = no time limit; the project key wins over the setting");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]

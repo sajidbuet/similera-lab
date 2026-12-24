@@ -10,6 +10,7 @@
 //   SIMILERA refuse it when none of the owners is at the PC. Submission zips for Teams are never locked (the TA must read them).
 // - **Open** unpacks a `.simlock` or a project `.zip` (paths checked) into a new folder and appends a line to `lab-history.txt` when the
 //   people opening it are not its owners; Make Submission copies that history into SUBMISSION.txt (information only, it can be removed).
+use crate::fsx::PathExt as _;
 use crate::lab;
 use std::path::{Path, PathBuf};
 
@@ -66,8 +67,8 @@ fn keys(owners: &str) -> ([u8; 32], [u8; 32]) {
 fn nonce() -> [u8; 12] {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
-    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let h = sha(&[&t.to_le_bytes(), &std::process::id().to_le_bytes(), &N.fetch_add(1, Ordering::Relaxed).to_le_bytes()]);
+    let t = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let h = sha(&[&t.to_le_bytes(), &crate::plat::pid().to_le_bytes(), &N.fetch_add(1, Ordering::Relaxed).to_le_bytes()]);
     let mut n = [0u8; 12]; n.copy_from_slice(&h[..12]); n
 }
 /// Locks `data` for `owners` (a normalised id key, `A` or `A+B`): MAGIC, owner length (u16 LE), owners, nonce, ciphertext, HMAC-SHA256 of
@@ -118,11 +119,11 @@ pub fn save_for_later(dir: &Path, owners: &str, out_dir: &Path) -> Result<PathBu
     let files: Vec<(String, Vec<u8>)> = entries.into_iter().map(|(r, d)| (format!("{base}/{r}"), d)).collect();
     let zip = crate::datapack::build::zip_of(&files, true, b"SIMILERA saved project");
     let out = out_dir.join(format!("{owners}-{base}.{EXT}"));
-    std::fs::write(&out, lock(&owners, &zip)).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
+    crate::fsx::write(&out, lock(&owners, &zip)).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
     Ok(out)
 }
 
-pub fn utc_now() -> String { crate::timeutil::from_epoch(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)).iso() + "Z" }
+pub fn utc_now() -> String { crate::timeutil::from_epoch(web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)).iso() + "Z" }
 
 /// What opening a saved project found: the new project folder, its owners (empty when unknown) and whether the people opening it are not
 /// among them.
@@ -133,7 +134,7 @@ pub struct Opened { pub dir: PathBuf, pub owners: String, pub foreign: bool }
 /// is in the session; the project is unpacked into a new folder under `dest_parent` (`<name>`, else `<name>-2`, …), paths checked. When the
 /// session is not among the owners (a `.zip` from someone else), a line goes into `lab-history.txt`.
 pub fn open_saved(file: &Path, session: &str, dest_parent: &Path) -> Result<Opened, String> {
-    let raw = std::fs::read(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+    let raw = crate::fsx::read(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
     let (owners, zip) = match owners_of(&raw) {
         Some(_) => {
             let (o, z) = unlock(&raw)?;
@@ -143,8 +144,8 @@ pub fn open_saved(file: &Path, session: &str, dest_parent: &Path) -> Result<Open
         None => (String::new(), raw),
     };
     // unpack through the zip reader (a temporary file: the reader works on files)
-    let tmp = std::env::temp_dir().join(format!("similera-open-{}-{}.zip", std::process::id(), crate::timeutil::now().id()));
-    std::fs::write(&tmp, &zip).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+    let tmp = crate::fsx::temp_dir().join(format!("similera-open-{}-{}.zip", crate::plat::pid(), crate::timeutil::now().id()));
+    crate::fsx::write(&tmp, &zip).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
     let res = (|| -> Result<PathBuf, String> {
         let src = crate::datapack::Source::open(&tmp).map_err(|e| format!("{}: {e}", file.display()))?;
         let mut files: Vec<(String, Vec<u8>)> = vec![];
@@ -162,39 +163,39 @@ pub fn open_saved(file: &Path, session: &str, dest_parent: &Path) -> Result<Open
         let safe: String = base.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect();
         let mut dir = dest_parent.join(&safe);
         let mut k = 2;
-        while dir.exists() { dir = dest_parent.join(format!("{safe}-{k}")); k += 1; }
+        while dir.fs_exists() { dir = dest_parent.join(format!("{safe}-{k}")); k += 1; }
         for (r, d) in &files {
             let p = dir.join(r);
-            if let Some(par) = p.parent() { std::fs::create_dir_all(par).map_err(|e| format!("cannot create {}: {e}", par.display()))?; }
-            std::fs::write(&p, d).map_err(|e| format!("cannot write {}: {e}", p.display()))?;
+            if let Some(par) = p.parent() { crate::fsx::create_dir_all(par).map_err(|e| format!("cannot create {}: {e}", par.display()))?; }
+            crate::fsx::write(&p, d).map_err(|e| format!("cannot write {}: {e}", p.display()))?;
         }
         Ok(dir)
     })();
-    let _ = std::fs::remove_file(&tmp);
+    let _ = crate::fsx::remove_file(&tmp);
     let dir = res?;
     let owners = if owners.is_empty() {
-        std::fs::read_to_string(dir.join(OWNER_FILE)).ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("saved by: ").map(|s| s.trim().to_string()))).unwrap_or_default()
+        crate::fsx::read_to_string(dir.join(OWNER_FILE)).ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("saved by: ").map(|s| s.trim().to_string()))).unwrap_or_default()
     } else { owners };
     let foreign = !owners.is_empty() && !shares_member(&owners, session);
     if foreign || owners.is_empty() {
         let line = format!("{}: opened by {} from {} {}\n", utc_now(), if session.is_empty() { "-" } else { session },
             file.file_name().map_or(String::new(), |n| n.to_string_lossy().to_string()), if owners.is_empty() { "(owner unknown)".to_string() } else { format!("saved by {owners}") });
         let h = dir.join(HISTORY_FILE);
-        let old = std::fs::read_to_string(&h).unwrap_or_default();
-        let _ = std::fs::write(&h, old + &line);
+        let old = crate::fsx::read_to_string(&h).unwrap_or_default();
+        let _ = crate::fsx::write(&h, old + &line);
     }
     Ok(Opened { dir, owners, foreign })
 }
 
 /// The history lines of a project (for SUBMISSION.txt).
-pub fn history(dir: &Path) -> Vec<String> { std::fs::read_to_string(dir.join(HISTORY_FILE)).unwrap_or_default().lines().filter(|l| !l.trim().is_empty()).map(String::from).collect() }
+pub fn history(dir: &Path) -> Vec<String> { crate::fsx::read_to_string(dir.join(HISTORY_FILE)).unwrap_or_default().lines().filter(|l| !l.trim().is_empty()).map(String::from).collect() }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn hexb(s: &str) -> Vec<u8> { (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect() }
-    fn tmp(name: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("similera-save-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
+    fn tmp(name: &str) -> PathBuf { let d = crate::fsx::temp_dir().join(format!("similera-save-{name}-{}", crate::plat::pid())); let _ = crate::fsx::remove_dir_all(&d); crate::fsx::create_dir_all(&d).unwrap(); d }
 
     /// ChaCha20 against RFC 8439 section 2.3.2 (block) and 2.4.2 (encryption); HMAC-SHA256 against RFC 4231 test case 2.
     #[test]
@@ -234,11 +235,11 @@ mod tests {
         crate::newproject::create(&crate::newproject::NewSpec::new(dir.clone(), "led4")).unwrap();
         let f = save_for_later(&dir, "2006002 2006001", &base).unwrap();
         assert_eq!(f.file_name().unwrap().to_string_lossy(), "2006001+2006002-led4.simlock");
-        let dest = base.join("open"); std::fs::create_dir_all(&dest).unwrap();
+        let dest = base.join("open"); crate::fsx::create_dir_all(&dest).unwrap();
         assert!(open_saved(&f, "2007000", &dest).unwrap_err().contains("belongs to 2006001, 2006002"));
         let o = open_saved(&f, "2006001", &dest).unwrap();
         assert_eq!((o.owners.as_str(), o.foreign), ("2006001+2006002", false));
-        assert!(o.dir.join("led4.v").is_file() && o.dir.join(OWNER_FILE).is_file() && history(&o.dir).is_empty());
+        assert!(o.dir.join("led4.v").fs_is_file() && o.dir.join(OWNER_FILE).fs_is_file() && history(&o.dir).is_empty());
         let o2 = open_saved(&f, "2006002", &dest).unwrap();
         assert_ne!(o.dir, o2.dir, "a second open gets a new folder");
         // a plain zip (Archive Project) carried by another student
@@ -246,6 +247,6 @@ mod tests {
         crate::archive::write(&o.dir, &z, crate::archive::Opts { with_runs: false }).unwrap();
         let o3 = open_saved(&z, "2007000", &dest).unwrap();
         assert!(o3.foreign && history(&o3.dir)[0].contains("opened by 2007000") && history(&o3.dir)[0].contains("saved by 2006001+2006002"));
-        let _ = std::fs::remove_dir_all(&base);
+        let _ = crate::fsx::remove_dir_all(&base);
     }
 }

@@ -1,0 +1,6 @@
+{ "format": 1, "id": "web-check", "version": "1", "title": "Check Lab in the browser (web-test fixture)", "project": { "top": "led4", "files": ["led4.v"] },
+  "parts": [ { "id": "a", "title": "Part A" } ],
+  "cells": [
+    { "kind": "text", "id": "t1", "part": "a", "body": "A lab with one practice check (web-test fixture, Copyright (c) 2026 Sajid Muhaimin Choudhury, Apache-2.0)." },
+    { "kind": "check", "id": "c1", "part": "a", "title": "Check the counter", "tb": "tb_p.sv", "groups": { "count": 10 } }
+  ] }

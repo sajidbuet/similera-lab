@@ -5,6 +5,7 @@
 //
 // Pin data: Digilent `digilent-xdc` (MIT, "Copyright (c) 2017 Digilent"; notice in THIRD_PARTY.md), see `boards/tools/make-board-json.ps1`.
 // Matching a design port to a board resource uses the vendor's port name (`base`: LED, SW, BTNC, ...), not the section heading (group).
+#[cfg(test)] use crate::fsx::PathExt as _;
 use crate::messages::{Msg, Sev};
 use crate::project::{parse_ports, Kind, Port, Project};
 use serde::Deserialize;
@@ -457,7 +458,7 @@ pub fn cli(a: &[String]) -> i32 {
         "write" => {
             let x = t.write_xdc(&board);
             match a.iter().position(|v| v == "--out").and_then(|i| a.get(i + 1)) {
-                Some(f) => match std::fs::write(f, &x) { Ok(_) => { println!("wrote {f}"); 0 } Err(e) => { eprintln!("cannot write {f}: {e}"); 1 } },
+                Some(f) => match crate::fsx::write(f, &x) { Ok(_) => { println!("wrote {f}"); 0 } Err(e) => { eprintln!("cannot write {f}: {e}"); 1 } },
                 None => { print!("{x}"); 0 }
             }
         }
@@ -643,40 +644,40 @@ mod tests {
 
     #[test]
     fn u5_every_xdc_write_keeps_the_previous_text_as_bak() {
-        let d = std::env::temp_dir().join(format!("similera-xdc-bak-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-xdc-bak-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(&d).unwrap();
         let mut p = Project::create(&d, "demo").unwrap();
         let i = p.docs.iter().position(|x| x.kind == Kind::Constraint).unwrap();
         let path = p.docs[i].path.clone();
         let bak = crate::project::xdc_backup_path(&path);
         assert_eq!(bak.file_name().unwrap().to_string_lossy(), "demo.xdc.bak");
-        let first = std::fs::read_to_string(&path).unwrap();
+        let first = crate::fsx::read_to_string(&path).unwrap();
         // save_doc (Timing Constraints, Edit Project): the previous text goes to .bak
         p.docs[i].text = format!("{first}# two\n");
         p.save_doc(i).unwrap();
-        assert_eq!(std::fs::read_to_string(&bak).unwrap(), first);
+        assert_eq!(crate::fsx::read_to_string(&bak).unwrap(), first);
         // an unchanged write leaves the .bak alone
         p.save_doc(i).unwrap();
-        assert_eq!(std::fs::read_to_string(&bak).unwrap(), first);
+        assert_eq!(crate::fsx::read_to_string(&bak).unwrap(), first);
         // apply_xdc (Pin Assignment) goes through save_all: .bak now holds the second text
         apply_xdc(&mut p, "set_property PACKAGE_PIN E3 [get_ports clk]\n").unwrap();
-        assert_eq!(std::fs::read_to_string(&bak).unwrap(), format!("{first}# two\n"));
+        assert_eq!(crate::fsx::read_to_string(&bak).unwrap(), format!("{first}# two\n"));
         // a Verilog save makes no .bak, and the .bak is not a project file
         let v = p.docs.iter().position(|x| x.kind == Kind::Design).unwrap();
         p.docs[v].text.push_str("\n// edit\n");
         p.save_all().unwrap();
-        assert!(!crate::project::xdc_backup_path(&p.docs[v].path).exists());
+        assert!(!crate::project::xdc_backup_path(&p.docs[v].path).fs_exists());
         let q = Project::load(&p.dir).unwrap();
         assert!(q.docs.iter().all(|x| !x.name.ends_with(".bak")), "{:?}", q.docs.iter().map(|x| &x.name).collect::<Vec<_>>());
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn apply_xdc_replaces_or_creates_the_constraints_file() {
-        let d = std::env::temp_dir().join(format!("similera-apply-xdc-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-apply-xdc-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(&d).unwrap();
         let mut p = Project::create(&d, "demo").unwrap();
         let b = board();
         let mut t = PinTable::from_project(&p, &b);
@@ -686,7 +687,7 @@ mod tests {
         let q = Project::load(&p.dir).unwrap();
         let t2 = PinTable::from_project(&q, &b);
         assert_eq!(t2.assign.get("led[0]").map(|s| s.as_str()), Some("led7"));
-        assert!(std::fs::read_to_string(q.dir.join(&name)).unwrap().contains("set_property PACKAGE_PIN"));
+        assert!(crate::fsx::read_to_string(q.dir.join(&name)).unwrap().contains("set_property PACKAGE_PIN"));
         // a project without any constraints file gets <top>.xdc and a `constraints=` key
         let mut q2 = Project::load(&p.dir).unwrap();
         q2.docs.retain(|d| d.kind != Kind::Constraint);
@@ -694,8 +695,8 @@ mod tests {
         let n2 = apply_xdc(&mut q2, "set_property PACKAGE_PIN E3 [get_ports clk]\n").unwrap();
         assert_eq!(n2, format!("{}.xdc", q2.top));
         assert_eq!(q2.get("constraints"), Some(n2.as_str()));
-        assert!(q2.dir.join(&n2).exists());
-        let _ = std::fs::remove_dir_all(&d);
+        assert!(q2.dir.join(&n2).fs_exists());
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]

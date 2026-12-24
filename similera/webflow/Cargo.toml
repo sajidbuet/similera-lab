@@ -1,0 +1,19 @@
+[package]
+name = "similera-webflow"
+version = "1.0.0"   # DEC-118: SemVer; one version for every crate of the workspace
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+description = "SIMILERA Web: the simulation Worker's module (similera-core's flow over an in-memory file system; Icarus Verilog through the JavaScript host; report 78)"
+
+[lib]
+name = "similera_webflow"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+# Everything is for the browser build only (tools/build-webflow.ps1): on the desktop this crate is empty, so `cargo test --workspace` does not
+# change the desktop crates' features. The lab edition, as the web page (report 78, W-1).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+similera-core = { path = "../core", features = ["lab"] }
+serde_json = "1.0.154"
+wasm-bindgen = "=0.2.130"

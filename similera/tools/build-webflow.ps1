@@ -1,0 +1,43 @@
+# Copyright (c) 2026 Sajid Muhaimin Choudhury.
+# Licensed under the Apache License, Version 2.0.
+# SIMILERA Web (report 78): builds the simulation Worker into <dist>/flow (default similera/target-web/dist/flow): similera_webflow.js and
+# similera_webflow_bg.wasm (crate webflow, wasm-bindgen --target web), the JavaScript of web/js (flow-worker.js, flow-client.js, host.js,
+# icarus.js, minwasi.js, pack.js, live.js) and, through build-icarus-wasm.ps1, icarus/ivlpp.wasm, ivl.wasm, vvp.wasm. Run it after build-web.ps1
+# (which empties the dist folder). Prints the sizes (raw, gzip, brotli).
+#   pwsh -File similera\tools\build-webflow.ps1 [-Dist <folder>] [-Profile release|web] [-IcarusFrom <dir>]
+param(
+    [string]$Dist = "",
+    [string]$Profile = "web",
+    [string]$IcarusFrom = "C:\Research\similera-icarus-wasm\out\stripped"
+)
+$ErrorActionPreference = "Stop"
+$ws = Split-Path -Parent $PSScriptRoot            # similera/
+if (-not $Dist) { $Dist = Join-Path $ws "target-web\dist" }
+$out = Join-Path $Dist "flow"
+$lock = Get-Content (Join-Path $ws "Cargo.lock") -Raw
+$want = [regex]::Match($lock, 'name = "wasm-bindgen"\r?\nversion = "([^"]+)"').Groups[1].Value
+$have = (& wasm-bindgen --version 2>$null) -replace '^wasm-bindgen\s+', ''
+if ($have -ne $want) { throw "wasm-bindgen-cli $want is needed (found '$have')" }
+Push-Location $ws
+try {
+    cargo build -p similera-webflow --target wasm32-unknown-unknown --profile $Profile
+    if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+    $dir = if ($Profile -eq "dev") { "debug" } else { $Profile }
+    New-Item -ItemType Directory -Force $out | Out-Null
+    wasm-bindgen --target web --no-typescript --out-dir $out (Join-Path $ws "target\wasm32-unknown-unknown\$dir\similera_webflow.wasm")
+    if ($LASTEXITCODE -ne 0) { throw "wasm-bindgen failed" }
+    foreach ($f in "flow-worker.js", "flow-client.js", "host.js", "icarus.js", "minwasi.js", "pack.js", "live.js") { Copy-Item (Join-Path $ws "web\js\$f") $out -Force }
+    & (Join-Path $PSScriptRoot "build-icarus-wasm.ps1") -From $IcarusFrom -Out (Join-Path $out "icarus")
+    Add-Type -AssemblyName System.IO.Compression
+    function Get-Packed([byte[]]$b, [string]$kind) {
+        $ms = New-Object System.IO.MemoryStream
+        $z = if ($kind -eq "gzip") { New-Object System.IO.Compression.GZipStream($ms, [System.IO.Compression.CompressionLevel]::SmallestSize) }
+             else { New-Object System.IO.Compression.BrotliStream($ms, [System.IO.Compression.CompressionLevel]::SmallestSize) }
+        $z.Write($b, 0, $b.Length); $z.Dispose(); return $ms.ToArray().Length
+    }
+    "{0,-30} {1,12} {2,12} {3,12}" -f "file", "raw bytes", "gzip", "brotli"
+    foreach ($f in Get-ChildItem $out -File -Recurse) {
+        $b = [IO.File]::ReadAllBytes($f.FullName)
+        "{0,-30} {1,12} {2,12} {3,12}" -f $f.FullName.Substring($out.Length + 1), $b.Length, (Get-Packed $b "gzip"), (Get-Packed $b "brotli")
+    }
+} finally { Pop-Location }

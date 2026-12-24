@@ -4,6 +4,7 @@
 //
 // Every timing number is an estimate of the open place-and-route tool, never vendor timing: the stamp `STAMP` is the last line of every
 // text export and of the CLI output (rule T-1, decision DEC-25).
+use crate::fsx::PathExt as _;
 use crate::messages::{Msg, Sev};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -355,7 +356,7 @@ pub fn parse_report_json(text: &str) -> Result<(Vec<ClockTiming>, Vec<UtilRow>, 
 pub struct Inputs { pub project: PathBuf, pub run: Option<PathBuf>, pub stat: Option<PathBuf>, pub pnr_log: Option<PathBuf>, pub json: Option<PathBuf>, pub bit: Option<PathBuf> }
 
 fn newest_run(dir: &Path) -> Option<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir.join("runs")).ok()?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    let mut v: Vec<PathBuf> = crate::fsx::read_dir(dir.join("runs")).ok()?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.fs_is_dir()).collect();
     v.sort();
     v.pop()
 }
@@ -367,13 +368,13 @@ pub fn locate(path: &Path) -> Inputs {
     let run = if is_run { Some(path.to_path_buf()) } else { newest_run(&project) };
     let build = project.join("build");
     let first = |dir: &Path, pred: &dyn Fn(&str) -> bool| -> Option<PathBuf> {
-        let mut v: Vec<PathBuf> = std::fs::read_dir(dir).ok()?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_file() && p.file_name().and_then(|n| n.to_str()).map_or(false, |n| pred(n))).collect();
+        let mut v: Vec<PathBuf> = crate::fsx::read_dir(dir).ok()?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.fs_is_file() && p.file_name().and_then(|n| n.to_str()).map_or(false, |n| pred(n))).collect();
         v.sort();
         v.into_iter().next()
     };
-    let pnr_log = run.as_ref().and_then(|r| first(r, &|n| n.ends_with("-nextpnr-himbaechel.log") || n.ends_with("-nextpnr.log"))).or_else(|| Some(build.join("pnr.log")).filter(|p| p.exists()));
+    let pnr_log = run.as_ref().and_then(|r| first(r, &|n| n.ends_with("-nextpnr-himbaechel.log") || n.ends_with("-nextpnr.log"))).or_else(|| Some(build.join("pnr.log")).filter(|p| p.fs_exists()));
     Inputs {
-        stat: Some(build.join("stat.txt")).filter(|p| p.exists()),
+        stat: Some(build.join("stat.txt")).filter(|p| p.fs_exists()),
         json: first(&build, &|n| n.ends_with("report.json")),
         bit: first(&build, &|n| n.ends_with(".bit")),
         pnr_log, run, project,
@@ -392,15 +393,15 @@ pub fn load_with(path: &Path, prjxray: Option<&Path>) -> RunReport {
     let inp = locate(path);
     let mut r = RunReport { top: inp.project.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), ..Default::default() };
     if let Some(p) = &inp.stat {
-        match std::fs::read(p) { Ok(b) => { r.synth = Some(parse_stat(&String::from_utf8_lossy(&b))); r.inputs.push(format!("Yosys stat: {}", p.display())); } Err(e) => r.notes.push(format!("cannot read {}: {e}", p.display())) }
+        match crate::fsx::read(p) { Ok(b) => { r.synth = Some(parse_stat(&String::from_utf8_lossy(&b))); r.inputs.push(format!("Yosys stat: {}", p.display())); } Err(e) => r.notes.push(format!("cannot read {}: {e}", p.display())) }
     } else { r.notes.push("no Yosys statistics (run Synthesis)".into()); }
     let (mut log_clocks, mut log_util) = (vec![], vec![]);
     if let Some(p) = &inp.pnr_log {
-        match std::fs::read(p) { Ok(b) => { let (c, u) = parse_pnr_log(&String::from_utf8_lossy(&b)); log_clocks = c; log_util = u; r.inputs.push(format!("nextpnr log: {}", p.display())); } Err(e) => r.notes.push(format!("cannot read {}: {e}", p.display())) }
+        match crate::fsx::read(p) { Ok(b) => { let (c, u) = parse_pnr_log(&String::from_utf8_lossy(&b)); log_clocks = c; log_util = u; r.inputs.push(format!("nextpnr log: {}", p.display())); } Err(e) => r.notes.push(format!("cannot read {}: {e}", p.display())) }
     } else { r.notes.push("no nextpnr log (run Implementation)".into()); }
     let mut have_json = false;
     if let Some(p) = &inp.json {
-        match std::fs::read(p).map_err(|e| e.to_string()).and_then(|b| parse_report_json(&String::from_utf8_lossy(&b))) {
+        match crate::fsx::read(p).map_err(|e| e.to_string()).and_then(|b| parse_report_json(&String::from_utf8_lossy(&b))) {
             Ok((c, u, paths)) => { r.clocks = c; r.util = u; r.paths = paths; have_json = true; r.inputs.push(format!("nextpnr report: {}", p.display())); }
             Err(e) => r.notes.push(format!("{}: {e}", p.display())),
         }
@@ -412,7 +413,7 @@ pub fn load_with(path: &Path, prjxray: Option<&Path>) -> RunReport {
         // a clock the JSON lacks but the log has (never expected): keep the log's line
         for c in log_clocks { if !r.clocks.iter().any(|x| x.clock == c.clock) { r.clocks.push(c); } }
     }
-    r.bit_bytes = inp.bit.as_ref().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len());
+    r.bit_bytes = inp.bit.as_ref().and_then(|p| crate::fsx::metadata(p).ok()).map(|m| m.len());
     fill_io(&mut r, &inp.project, prjxray);
     fill_timing(&mut r, &inp);
     r
@@ -421,7 +422,7 @@ pub fn load_with(path: &Path, prjxray: Option<&Path>) -> RunReport {
 /// N-07: the TimingInfo of an implemented run (nothing before one).
 fn fill_timing(r: &mut RunReport, inp: &Inputs) {
     if r.clocks.is_empty() { return; }
-    let log = inp.pnr_log.as_ref().and_then(|p| std::fs::read(p).ok()).map(|b| String::from_utf8_lossy(&b).to_string()).unwrap_or_default();
+    let log = inp.pnr_log.as_ref().and_then(|p| crate::fsx::read(p).ok()).map(|b| String::from_utf8_lossy(&b).to_string()).unwrap_or_default();
     let mut ti = TimingInfo { derived: derived_clocks(&log, &r.clocks), default_clocks: crate::timingcons::default_clocks(&log), ..Default::default() };
     // nextpnr also "derives" the constraint of an input clock through its input buffer: a clock that has a create_clock line of its own is not derived
     for p in r.paths.iter().filter(|p| p.from_clock != p.to_clock) { ti.crossings.push((p.from_clock.clone(), p.to_clock.clone(), p.total_ns)); }
@@ -455,7 +456,7 @@ fn fill_io(r: &mut RunReport, project: &Path, prjxray: Option<&Path>) {
     let Some(xdc) = xdc else { r.notes.push("I/O banks: the project has no constraints file".into()); return };
     let Some(xr) = prjxray else { r.notes.push("I/O banks: no tool bundle found, so the X-Ray package file of the part cannot be read".into()); return };
     let csv_path = xr.join(&p.part).join("package_pins.csv");
-    let Ok(csv) = std::fs::read_to_string(&csv_path) else { r.notes.push(format!("I/O banks: {} not found (the X-Ray data of part {} is not installed)", csv_path.display(), p.part)); return };
+    let Ok(csv) = crate::fsx::read_to_string(&csv_path) else { r.notes.push(format!("I/O banks: {} not found (the X-Ray data of part {} is not installed)", csv_path.display(), p.part)); return };
     let pkg = parse_package_pins(&csv);
     if pkg.is_empty() { r.notes.push(format!("I/O banks: {} has no pin rows", csv_path.display())); return; }
     let io = io_use(&xdc.text, &pkg, &p.part);
@@ -592,7 +593,7 @@ pub fn to_csv(r: &RunReport) -> String {
 /// Takes the path of the nextpnr program. Blocks until nextpnr exits (about 6 s for MINI-CPU).
 pub fn rerun_paths(project: &Path, nextpnr: &Path) -> Result<PathBuf, String> {
     let run = newest_run(project).ok_or("no run folder: run Implementation first")?;
-    let text = std::fs::read_to_string(run.join("commands.jsonl")).map_err(|e| format!("cannot read commands.jsonl of the newest run: {e}"))?;
+    let text = crate::fsx::read_to_string(run.join("commands.jsonl")).map_err(|e| format!("cannot read commands.jsonl of the newest run: {e}"))?;
     let rec = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(|v| v.get("tool").and_then(|t| t.as_str()) == Some("nextpnr")).last()
         .ok_or("the newest run has no nextpnr command (run Implementation)")?;
     let mut args: Vec<String> = rec.get("args").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default();
@@ -610,7 +611,7 @@ pub fn rerun_paths(project: &Path, nextpnr: &Path) -> Result<PathBuf, String> {
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; cmd.creation_flags(0x0800_0000); }
     let st = cmd.status().map_err(|e| format!("cannot start {}: {e}", nextpnr.display()))?;
-    if !st.success() || !out.exists() { return Err(format!("nextpnr exited with {} and wrote no report", st.code().map_or("a signal".to_string(), |c| c.to_string()))); }
+    if !st.success() || !out.fs_exists() { return Err(format!("nextpnr exited with {} and wrote no report", st.code().map_or("a signal".to_string(), |c| c.to_string()))); }
     Ok(out)
 }
 
@@ -633,7 +634,7 @@ pub fn cli(a: &[String]) -> i32 {
         other => { eprintln!("unknown --format `{other}` (text, md, csv)"); return 2 }
     };
     match opt("--out") {
-        Some(f) => match std::fs::write(&f, &text) { Ok(_) => { println!("wrote {f}"); 0 } Err(e) => { eprintln!("cannot write {f}: {e}"); 1 } },
+        Some(f) => match crate::fsx::write(&f, &text) { Ok(_) => { println!("wrote {f}"); 0 } Err(e) => { eprintln!("cannot write {f}: {e}"); 1 } },
         None => { print!("{text}"); 0 }
     }
 }
@@ -749,11 +750,11 @@ mod tests {
 
     #[test]
     fn missing_pieces_are_notes_not_errors() {
-        let d = std::env::temp_dir().join(format!("similera-report-empty-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&d);
+        let d = crate::fsx::temp_dir().join(format!("similera-report-empty-{}", std::process::id()));
+        let _ = crate::fsx::create_dir_all(&d);
         let r = load(&d);
         assert!(r.synth.is_none() && r.clocks.is_empty() && r.notes.len() >= 2);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     // ---------------------------------------------------------------------------------------------------- GS-8: I/O banks, acceptance

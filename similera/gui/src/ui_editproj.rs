@@ -6,6 +6,7 @@
 // writes the chosen constraints file (an open one through `Project::save_doc`, the write path the Timing Constraints tab also uses) and
 // `similera.proj`, and the shell then reads the project again. Cancel, Esc or the window's close button discard, and ask first when
 // something changed. Settings > Project keeps the tuning values (the limits).
+use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx
 use crate::icons::{self, Icon};
 use crate::theme::Palette;
 use crate::ui_wizard::{button, caps, field, note};
@@ -115,8 +116,8 @@ pub fn files(p: &Project, d: &Draft) -> Vec<Entry> {
 
 /// The text of a file of the draft: the open document (unsaved changes included), else the file on disk, else the file to be added.
 fn text_of(p: &Project, e: &Entry) -> Option<String> {
-    if let Some(src) = &e.new { return std::fs::read_to_string(src).ok(); }
-    p.docs.iter().find(|d| d.name.eq_ignore_ascii_case(&e.name)).map(|d| d.text.clone()).or_else(|| std::fs::read_to_string(p.dir.join(&e.name)).ok())
+    if let Some(src) = &e.new { return similera_core::fsx::read_to_string(src).ok(); }
+    p.docs.iter().find(|d| d.name.eq_ignore_ascii_case(&e.name)).map(|d| d.text.clone()).or_else(|| similera_core::fsx::read_to_string(p.dir.join(&e.name)).ok())
 }
 
 /// The modules of the files of `kind` in the draft's project.
@@ -149,7 +150,7 @@ pub fn xdc_target(p: &Project, d: &Draft) -> Option<String> {
 
 /// The text of the constraints file the draft uses (the imported file when importing).
 fn xdc_text(p: &Project, d: &Draft) -> Option<String> {
-    if !d.import.trim().is_empty() { return std::fs::read_to_string(d.import.trim()).ok(); }
+    if !d.import.trim().is_empty() { return similera_core::fsx::read_to_string(d.import.trim()).ok(); }
     let n = xdc_target(p, d)?;
     files(p, d).into_iter().find(|e| e.name == n).and_then(|e| text_of(p, &e))
 }
@@ -172,7 +173,7 @@ pub fn plan(p: &Project, base: &Draft, d: &Draft) -> Result<Plan, String> {
     for a in &d.add {
         let Some(n) = file_name(a) else { return Err(format!("`{}` is not a file", a.display())) };
         if project::classify(&n).is_none() { return Err(format!("`{n}`: only .v, .sv, .vh, .svh, .simsch and .xdc files can be added")); }
-        if p.dir.join(&n).exists() { return Err(format!("`{n}` is already in the project folder")); }
+        if p.dir.join(&n).fs_exists() { return Err(format!("`{n}` is already in the project folder")); }
         if pl.copies.iter().any(|c| c.1.eq_ignore_ascii_case(&n)) { return Err(format!("`{n}` is added twice")); }
         pl.copies.push((a.clone(), n));
     }
@@ -212,9 +213,9 @@ pub fn plan(p: &Project, base: &Draft, d: &Draft) -> Result<Plan, String> {
     if !import.is_empty() {
         let Some(n) = target.clone() else { return Err("the file to import has no name".into()) };
         if !n.to_ascii_lowercase().ends_with(".xdc") { return Err(format!("`{n}` is not an .xdc file")); }
-        if p.dir.join(&n).exists() { return Err(format!("`{n}` is already in the project folder: choose it in the list instead of importing it")); }
+        if p.dir.join(&n).fs_exists() { return Err(format!("`{n}` is already in the project folder: choose it in the list instead of importing it")); }
         if pl.copies.iter().any(|c| c.1.eq_ignore_ascii_case(&n)) { return Err(format!("`{n}` is also added on the Sources page")); }
-        orig = std::fs::read_to_string(import).map_err(|e| format!("cannot read {import}: {e}"))?;
+        orig = similera_core::fsx::read_to_string(import).map_err(|e| format!("cannot read {import}: {e}"))?;
         xdc_new = true;
         pl.changes.push(format!("Imported: {n} (from {import})"));
         if orig.contains("-dict") { pl.notes.push(format!("{n} uses `set_property -dict`, which the open-source flow does not read. The Pin Assignment pane reads it; its Write constraints writes the pins in the form the flow reads.")); }
@@ -224,7 +225,7 @@ pub fn plan(p: &Project, base: &Draft, d: &Draft) -> Result<Plan, String> {
         if let Some(k) = pl.copies.iter().position(|c| &c.1 == n) { pl.copies.remove(k); xdc_new = true; }
     } else if d.add_clock {
         let n = format!("{}.xdc", project::ident(top));
-        if p.dir.join(&n).exists() { return Err(format!("`{n}` is already in the project folder")); }
+        if p.dir.join(&n).fs_exists() { return Err(format!("`{n}` is already in the project folder")); }
         target = Some(n);
         xdc_new = true;
     }
@@ -278,8 +279,8 @@ pub fn apply(p: &mut Project, pl: &Plan) -> Result<Vec<String>, String> {
     let mut done = vec![];
     for (from, n) in &pl.copies {
         let to = p.dir.join(n);
-        if to.exists() { return Err(format!("{n} exists already; nothing more was written")); }
-        std::fs::copy(from, &to).map_err(|e| format!("cannot copy {} to the project: {e}", from.display()))?;
+        if to.fs_exists() { return Err(format!("{n} exists already; nothing more was written")); }
+        similera_core::fsx::copy(from, &to).map_err(|e| format!("cannot copy {} to the project: {e}", from.display()))?;
         done.push(n.clone());
     }
     if let Some(x) = &pl.xdc {
@@ -287,13 +288,13 @@ pub fn apply(p: &mut Project, pl: &Plan) -> Result<Vec<String>, String> {
             Some(i) => { p.docs[i].text = x.text.clone(); p.save_doc(i)?; }
             None => {
                 let to = p.dir.join(&x.name);
-                if x.new && to.exists() { return Err(format!("{} exists already; nothing more was written", x.name)); }
+                if x.new && to.fs_exists() { return Err(format!("{} exists already; nothing more was written", x.name)); }
                 similera_core::project::write_xdc(&to, &x.text)?;   // U-5: an existing file keeps its previous text as .xdc.bak
             }
         }
         done.push(x.name.clone());
     }
-    if let Some(t) = &pl.proj_text { std::fs::write(p.dir.join("similera.proj"), t).map_err(|e| format!("cannot write similera.proj: {e}"))?; done.push("similera.proj".into()); }
+    if let Some(t) = &pl.proj_text { similera_core::fsx::write(p.dir.join("similera.proj"), t).map_err(|e| format!("cannot write similera.proj: {e}"))?; done.push("similera.proj".into()); }
     Ok(done)
 }
 
@@ -605,7 +606,7 @@ fn page_constraints(ui: &mut Ui, st: &mut State, p: &Palette, proj: &Project) ->
     ui.add_space(6.0);
     field(ui, "Import an .xdc", |ui| {
         ui.add(egui::TextEdit::singleline(&mut st.cur.import).desired_width((ui.available_width() - 110.0).clamp(140.0, 360.0)).hint_text("a vendor or board file (optional)"));
-        if ui.button("Browse...").clicked() { if let Some(f) = rfd::FileDialog::new().add_filter("Constraints", &["xdc"]).pick_file() { st.cur.import = f.display().to_string(); } }
+        if ui.button("Browse...").clicked() { if let Some(f) = crate::dlgutil::FileDialog::new().add_filter("Constraints", &["xdc"]).pick_file() { st.cur.import = f.display().to_string(); } }
     });
     if !st.cur.import.trim().is_empty() { note(ui, p, None, "Copied into the project folder on Apply and used as the constraints file."); }
     ui.add_space(6.0);
@@ -670,13 +671,13 @@ mod tests {
     fn led4_copy(tag: &str) -> Project {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("core").join("tests").join("fixtures").join("led4");
         let d = std::env::temp_dir().join(format!("similera-ep-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        for e in std::fs::read_dir(&src).unwrap() { let e = e.unwrap(); if e.path().is_file() { std::fs::copy(e.path(), d.join(e.file_name())).unwrap(); } }
+        let _ = similera_core::fsx::remove_dir_all(&d);
+        similera_core::fsx::create_dir_all(&d).unwrap();
+        for e in similera_core::fsx::read_dir(&src).unwrap() { let e = e.unwrap(); if e.path().fs_is_file() { similera_core::fsx::copy(e.path(), d.join(e.file_name())).unwrap(); } }
         Project::load(&d).unwrap()
     }
     fn snapshot(p: &Project) -> Vec<(String, Vec<u8>)> {
-        let mut v: Vec<(String, Vec<u8>)> = std::fs::read_dir(&p.dir).unwrap().flatten().filter(|e| e.path().is_file()).map(|e| (e.file_name().to_string_lossy().to_string(), std::fs::read(e.path()).unwrap())).collect();
+        let mut v: Vec<(String, Vec<u8>)> = similera_core::fsx::read_dir(&p.dir).unwrap().flatten().filter(|e| e.path().fs_is_file()).map(|e| (e.file_name().to_string_lossy().to_string(), similera_core::fsx::read(e.path()).unwrap())).collect();
         v.sort();
         v
     }
@@ -687,7 +688,7 @@ mod tests {
         // keys the wizard does not know about stay, in their order
         p.set("suppress", "LNT-001/x"); p.set("runs_keep", "7"); p.save_proj_file().unwrap();
         let mut p = Project::load(&p.dir).unwrap();
-        let before = std::fs::read_to_string(p.dir.join("similera.proj")).unwrap();
+        let before = similera_core::fsx::read_to_string(p.dir.join("similera.proj")).unwrap();
         // an unsaved edit in another file is not saved by Apply
         let vi = p.docs.iter().position(|d| d.name == "led4.v").unwrap();
         p.docs[vi].text.push_str("// unsaved\n");
@@ -700,7 +701,7 @@ mod tests {
         assert_eq!(pl.files(), vec!["similera.proj".to_string()]);
         let disk_before = snapshot(&p);
         assert_eq!(apply(&mut p, &pl).unwrap(), vec!["similera.proj".to_string()]);
-        let after = std::fs::read_to_string(p.dir.join("similera.proj")).unwrap();
+        let after = similera_core::fsx::read_to_string(p.dir.join("similera.proj")).unwrap();
         assert!(after.contains("name=LED demo"));
         // only the name line differs; every other line stays, in its order
         let (a, b): (Vec<&str>, Vec<&str>) = (before.lines().filter(|l| !l.starts_with("name=")).collect(), after.lines().filter(|l| !l.starts_with("name=")).collect());
@@ -709,7 +710,7 @@ mod tests {
         for ((n0, b0), (n1, b1)) in disk_before.iter().zip(snapshot(&p).iter()) { assert_eq!(n0, n1); if n0 != "similera.proj" { assert_eq!(b0, b1, "{n0} unchanged"); } }
         assert!(p.docs[vi].text != p.docs[vi].saved, "the unsaved edit stays unsaved");
         // leaving a file out writes exclude= and marks the steps
-        std::fs::write(p.dir.join("extra.v"), "module extra(input a, output b); assign b = a; endmodule\n").unwrap();
+        similera_core::fsx::write(p.dir.join("extra.v"), "module extra(input a, output b); assign b = a; endmodule\n").unwrap();
         let p = Project::load(&p.dir).unwrap();
         let base = Draft::of(&p);
         let mut d = base.clone();
@@ -720,7 +721,7 @@ mod tests {
         // the last design file cannot be left out
         d.exclude.push("led4.v".into());
         assert!(plan(&p, &base, &d).unwrap_err().contains("every design file"));
-        let _ = std::fs::remove_dir_all(&p.dir);
+        let _ = similera_core::fsx::remove_dir_all(&p.dir);
     }
 
     #[test]
@@ -755,7 +756,7 @@ mod tests {
         frame(&mut st, key(egui::Key::Escape));
         assert!(!st.open && !st.confirm);
         assert_eq!(snapshot(&p), disk);
-        let _ = std::fs::remove_dir_all(&p.dir);
+        let _ = similera_core::fsx::remove_dir_all(&p.dir);
     }
 
     #[test]
@@ -786,7 +787,7 @@ mod tests {
         frames(&mut st);
         let back = st.rect.unwrap();
         assert!((back.min - normal.min).length() < 1.0 && (back.size() - normal.size()).length() < 1.0, "restored: {back:?} vs {normal:?}");
-        let _ = std::fs::remove_dir_all(&p.dir);
+        let _ = similera_core::fsx::remove_dir_all(&p.dir);
     }
 
     #[test]
@@ -804,7 +805,7 @@ mod tests {
         let pl = plan(&p, &base, &d).unwrap();
         assert_eq!(pl.stale, vec!["Implementation", "Bitstream"]);
         // the simulation top alone: simulation
-        std::fs::write(p.dir.join("tb_other.sv"), "module tb_other; endmodule\n").unwrap();
+        similera_core::fsx::write(p.dir.join("tb_other.sv"), "module tb_other; endmodule\n").unwrap();
         let p = Project::load(&p.dir).unwrap();
         let base = Draft::of(&p);
         let mut d = base.clone();
@@ -812,7 +813,7 @@ mod tests {
         assert_eq!(plan(&p, &base, &d).unwrap().stale, vec!["Simulation"]);
         d.sim_top = "no_such_tb".into();
         assert!(plan(&p, &base, &d).unwrap_err().contains("simulation top"));
-        let _ = std::fs::remove_dir_all(&p.dir);
+        let _ = similera_core::fsx::remove_dir_all(&p.dir);
     }
 
     #[test]
@@ -844,7 +845,7 @@ mod tests {
         }
         assert!(texts.iter().any(|t| t.starts_with("PIN-004")), "{texts:?}");
         assert!(texts.iter().any(|t| t.starts_with("Open Pin Assignment after Apply")));
-        let _ = std::fs::remove_dir_all(&p.dir);
+        let _ = similera_core::fsx::remove_dir_all(&p.dir);
     }
 
     #[test]
@@ -852,11 +853,11 @@ mod tests {
         let mut p = led4_copy("clock");
         // a second constraints file, chosen with constraints=: the period goes there, led4.xdc stays as it is
         let other = "set_property PACKAGE_PIN E3 [get_ports clk]\nset_property IOSTANDARD LVCMOS33 [get_ports clk]\ncreate_clock -period 20.000 [get_ports clk]\n";
-        std::fs::write(p.dir.join("other.xdc"), other).unwrap();
+        similera_core::fsx::write(p.dir.join("other.xdc"), other).unwrap();
         p.set("constraints", "other.xdc"); p.save_proj_file().unwrap();
         let mut p = Project::load(&p.dir).unwrap();
-        let led_xdc = std::fs::read(p.dir.join("led4.xdc")).unwrap();
-        let proj_before = std::fs::read(p.dir.join("similera.proj")).unwrap();
+        let led_xdc = similera_core::fsx::read(p.dir.join("led4.xdc")).unwrap();
+        let proj_before = similera_core::fsx::read(p.dir.join("similera.proj")).unwrap();
         let mut st = State::default();
         st.open_for(&p);
         assert_eq!(st.cur.period, "50.0", "the field shows the chosen file's clock in MHz");
@@ -866,10 +867,10 @@ mod tests {
         assert_eq!(pl.files(), vec!["other.xdc".to_string()], "only the chosen constraints file: similera.proj is not written");
         assert_eq!(pl.stale, vec!["Implementation", "Bitstream"]);
         apply(&mut p, &pl).unwrap();
-        let o = std::fs::read_to_string(p.dir.join("other.xdc")).unwrap();
+        let o = similera_core::fsx::read_to_string(p.dir.join("other.xdc")).unwrap();
         assert!(o.contains("create_clock -period 8.0 [get_ports clk]"), "{o}");
-        assert_eq!(std::fs::read(p.dir.join("led4.xdc")).unwrap(), led_xdc, "the other constraints file is untouched");
-        assert_eq!(std::fs::read(p.dir.join("similera.proj")).unwrap(), proj_before);
+        assert_eq!(similera_core::fsx::read(p.dir.join("led4.xdc")).unwrap(), led_xdc, "the other constraints file is untouched");
+        assert_eq!(similera_core::fsx::read(p.dir.join("similera.proj")).unwrap(), proj_before);
         let i = p.docs.iter().position(|d| d.name == "other.xdc").unwrap();
         assert_eq!(p.docs[i].text, p.docs[i].saved, "written through save_doc: the document is saved");
         // choosing led4.xdc refills the field from it
@@ -880,14 +881,14 @@ mod tests {
         assert_eq!(st.cur.period, "100.0");
         let Some(Ok(pl)) = st.plan.clone() else { panic!() };
         assert!(pl.xdc.is_none() && pl.proj_text.as_deref().unwrap().contains("constraints=led4.xdc"), "{pl:?}");
-        let _ = std::fs::remove_dir_all(&p.dir);
+        let _ = similera_core::fsx::remove_dir_all(&p.dir);
     }
 
     #[test]
     fn u5_board_clock_and_import() {
         let p = led4_copy("import");
         // a project without constraints: the board clock writes <top>.xdc
-        std::fs::remove_file(p.dir.join("led4.xdc")).unwrap();
+        similera_core::fsx::remove_file(p.dir.join("led4.xdc")).unwrap();
         let p = Project::load(&p.dir).unwrap();
         let base = Draft::of(&p);
         let mut d = base.clone();
@@ -898,17 +899,17 @@ mod tests {
         assert!(pl.proj_text.as_deref().unwrap().contains("constraints=led4.xdc"));
         // importing a file with the name of one in the folder is refused; another name is copied in
         let src = std::env::temp_dir().join(format!("similera-ep-src-{}", std::process::id()));
-        std::fs::create_dir_all(&src).unwrap();
-        std::fs::write(src.join("vendor.xdc"), "set_property -dict { PACKAGE_PIN E3 IOSTANDARD LVCMOS33 } [get_ports clk]\n").unwrap();
+        similera_core::fsx::create_dir_all(&src).unwrap();
+        similera_core::fsx::write(src.join("vendor.xdc"), "set_property -dict { PACKAGE_PIN E3 IOSTANDARD LVCMOS33 } [get_ports clk]\n").unwrap();
         let mut d = base.clone();
         d.import = src.join("vendor.xdc").display().to_string();
         let pl = plan(&p, &base, &d).unwrap();
         assert!(pl.xdc.as_ref().unwrap().new && pl.notes.iter().any(|n| n.contains("-dict")), "{pl:?}");
         let mut p2 = Project::load(&p.dir).unwrap();
         apply(&mut p2, &pl).unwrap();
-        assert!(p.dir.join("vendor.xdc").exists() && std::fs::read_to_string(p.dir.join("similera.proj")).unwrap().contains("constraints=vendor.xdc"));
+        assert!(p.dir.join("vendor.xdc").fs_exists() && similera_core::fsx::read_to_string(p.dir.join("similera.proj")).unwrap().contains("constraints=vendor.xdc"));
         assert!(plan(&p2, &Draft::of(&p2), &Draft { import: src.join("vendor.xdc").display().to_string(), ..Draft::of(&p2) }).unwrap_err().contains("already in the project folder"));
-        let _ = std::fs::remove_dir_all(&src);
-        let _ = std::fs::remove_dir_all(&p.dir);
+        let _ = similera_core::fsx::remove_dir_all(&src);
+        let _ = similera_core::fsx::remove_dir_all(&p.dir);
     }
 }

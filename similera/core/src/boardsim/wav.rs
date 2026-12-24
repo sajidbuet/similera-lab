@@ -26,12 +26,12 @@ pub struct Wav { pub info: WavInfo, pub samples: Vec<i16>, pub notes: Vec<String
 
 /// Reads the WAV file `path`.
 pub fn read(path: &Path) -> Result<Wav, String> {
-    let bytes = std::fs::read(path).map_err(|_| format!("the WAV file {} was not found", path.display()))?;
+    let bytes = crate::fsx::read(path).map_err(|_| format!("the WAV file {} was not found", path.display()))?;
     parse(&bytes, &path.display().to_string(), true)
 }
 /// Its header only (the samples are not converted).
 pub fn info(path: &Path) -> Result<WavInfo, String> {
-    let bytes = std::fs::read(path).map_err(|_| format!("the WAV file {} was not found", path.display()))?;
+    let bytes = crate::fsx::read(path).map_err(|_| format!("the WAV file {} was not found", path.display()))?;
     parse(&bytes, &path.display().to_string(), false).map(|w| w.info)
 }
 
@@ -96,7 +96,7 @@ pub fn parse(b: &[u8], name: &str, samples: bool) -> Result<Wav, String> {
 /// A WAV file of 16-bit PCM samples (the tests write their inputs with it).
 pub fn write16(path: &Path, rate: u32, channels: u16, samples: &[i16]) -> std::io::Result<()> {
     let data: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
-    std::fs::write(path, build(1, channels, rate, 16, &data, &[]))
+    crate::fsx::write(path, build(1, channels, rate, 16, &data, &[]))
 }
 
 /// The bytes of a WAV file: format `tag`, `extra` chunks before `data`.

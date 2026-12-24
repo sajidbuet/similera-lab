@@ -9,6 +9,7 @@
 // goes to the waveform, a waveform signal goes to the schematic (`Out::probe`, `State::select_net`). All colours come from the theme's `Palette`.
 // The shell hooks it with one tab (see docs/research/measurements/gui-specs/gs6p/NOTES.md): `State::start` on the "Show Schematic" action,
 // `State::ui` in the tab, `Out::jump` into the existing `Act::JumpKeep`, `Out::probe` into the waveform.
+#[cfg(test)] use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx (used by the tests)
 use crate::theme::Palette;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, CornerRadius, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Ui, Vec2};
 use similera_core::bundle::Tools;
@@ -17,7 +18,7 @@ use similera_core::schem_ext::{self, Positions, SrcCache};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 /// What the view asks the shell to do. `probe`: net and box names to show in the waveform (cross-probing).
 #[derive(Default)]
@@ -239,6 +240,8 @@ impl State {
         if self.dir != dir { self.opts.sources = None; }
         self.dir = dir.to_path_buf();
         self.tools = Some(tools.clone());
+        // SIMILERA Web (EW-4): no Yosys in a browser; the view shows why instead of starting it (the shell's Show Schematic gives WEB-001)
+        if crate::web::WEB { self.err = Some(crate::web::text(crate::web::Need::Schematic)); return; }
         self.err = None;
         self.note = "Yosys is reading the design ...".into();
         self.started = Some(Instant::now());
@@ -263,13 +266,13 @@ impl State {
         if self.top_hint.is_empty() { self.err = Some("the project has no top module".into()); return; }
         let t = Instant::now();
         let text = match schem_ext::read_json_capped(&f, schem_ext::MAX_JSON_MIB) { Ok(t) => t, Err(_) => { self.err = Some(format!("no synthesis netlist ({}): run Synthesis first (F6)", f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())); return; } };
-        let docs: Vec<String> = std::fs::read_dir(&self.dir).map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
+        let docs: Vec<String> = similera_core::fsx::read_dir(&self.dir).map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
         match schem::parse_netlist(&text, &docs) {
             Ok(nl) => {
                 // older than a design file: the picture may not be the current design
-                let made = std::fs::metadata(&f).and_then(|m| m.modified()).ok();
+                let made = similera_core::fsx::metadata(&f).and_then(|m| m.modified()).ok();
                 let newer = docs.iter().filter(|d| d.ends_with(".sv") || d.ends_with(".v") || d.ends_with(".svh") || d.ends_with(".vh"))
-                    .any(|d| std::fs::metadata(self.dir.join(d)).and_then(|m| m.modified()).ok().zip(made).map_or(false, |(a, b)| a > b));
+                    .any(|d| similera_core::fsx::metadata(self.dir.join(d)).and_then(|m| m.modified()).ok().zip(made).map_or(false, |(a, b)| a > b));
                 self.hier_note = if newer { Some("A design file is newer than this netlist: run Synthesis again to see the current design".into()) } else { None };
                 self.keep_hier = false;
                 let top = self.top_hint.clone();
@@ -526,8 +529,8 @@ impl State {
             if ui.add_enabled(self.graph.is_some() && !self.positions.pos.is_empty(), egui::Button::new("Reset layout")).on_hover_text("put the boxes you moved back where the automatic layout put them").clicked() { self.reset_layout(); }
             if ui.add_enabled(self.graph.is_some(), egui::Button::new("Export SVG...")).on_hover_text("save what the view shows as an SVG picture").clicked() {
                 if let Some(g) = self.shown() {
-                    if let Some(f) = rfd::FileDialog::new().add_filter("SVG", &["svg"]).set_file_name("schematic.svg").save_file() {
-                        match std::fs::write(&f, schem::to_svg_view(g, &Self::svg_style(p), &ViewOpts { show_all_wires: self.show_all_wires })) { Ok(_) => out.toast = Some(format!("Saved {}", f.display())), Err(e) => out.toast = Some(format!("Cannot write {}: {e}", f.display())) }
+                    if let Some(f) = crate::dlgutil::FileDialog::new().add_filter("SVG", &["svg"]).set_file_name("schematic.svg").save_file() {
+                        match similera_core::fsx::write(&f, schem::to_svg_view(g, &Self::svg_style(p), &ViewOpts { show_all_wires: self.show_all_wires })) { Ok(_) => out.toast = Some(format!("Saved {}", f.display())), Err(e) => out.toast = Some(format!("Cannot write {}: {e}", f.display())) }
                     }
                 }
             }
@@ -1027,7 +1030,7 @@ mod tests {
         st
     }
 
-    fn tmp(tag: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("similera-schem-ui-{tag}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
+    fn tmp(tag: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("similera-schem-ui-{tag}-{}", std::process::id())); let _ = similera_core::fsx::remove_dir_all(&d); similera_core::fsx::create_dir_all(&d).unwrap(); d }
 
     #[test]
     fn focus_shows_a_cone_that_grows_with_the_depth_and_show_all_comes_back() {
@@ -1286,9 +1289,9 @@ mod tests {
         let n3 = &st2.shown().unwrap().nodes[id];
         assert_eq!((n3.x, n3.y), (x0, y0));
         assert_eq!(st2.moved_boxes(), 0);
-        assert!(!schem_ext::pos_path(&d, &st2.shown().unwrap().module, "modules").exists());
+        assert!(!schem_ext::pos_path(&d, &st2.shown().unwrap().module, "modules").fs_exists());
         assert!(st2.note_toast.is_some());
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     #[test]
@@ -1297,8 +1300,8 @@ mod tests {
         let nl = schem::parse_netlist(MINI, &docs()).unwrap();
         let g0 = schem::build(&nl, "mini_board_top", &Opts { detail: Detail::Modules, split_instances: false, ..Opts::default() }).unwrap();
         let path = schem_ext::pos_path(&d, &g0.module, "modules");
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, "{ this is not json").unwrap();
+        similera_core::fsx::create_dir_all(path.parent().unwrap()).unwrap();
+        similera_core::fsx::write(&path, "{ this is not json").unwrap();
         let mut st = State::new();
         st.dir = d.clone();
         st.opts.split_instances = false;
@@ -1307,7 +1310,7 @@ mod tests {
         assert!(st.shown().is_some(), "the graph is drawn anyway");
         assert_eq!(st.moved_boxes(), 0);
         assert!(st.note_toast.as_deref().unwrap_or("").contains("ignored"), "{:?}", st.note_toast);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     #[test]

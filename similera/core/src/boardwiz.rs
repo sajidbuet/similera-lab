@@ -8,6 +8,7 @@
 // building the bundle (the shipped folders are read-only: DEC-21).
 // The `-dict` form of `set_property` is converted: `board::read_xdc` reads it (GS-10 is built), so the wizard does not refuse it as the first
 // text of 5.1.8 did; the conversion is told in the notes.
+use crate::fsx::PathExt as _;
 use crate::board::{read_xdc, XdcPin};
 use crate::pack::{self, CheckOpts, DevicePack, PackError};
 use serde_json::{json, Value};
@@ -143,7 +144,7 @@ pub fn create(spec: &BoardSpec, devices: &[DevicePack]) -> Result<Created, PackE
     let dev = devices.iter().find(|d| d.id == spec.device_pack).ok_or_else(|| PackError::new("PCK-004", "device_pack", format!("no installed device pack `{}`", spec.device_pack)))?;
     let part = dev.part(&spec.part).ok_or_else(|| PackError::new("PCK-014", "part", format!("`{}` is not a part of device pack `{}`", spec.part, dev.id)))?;
     if let Some(svg) = &spec.svg { let bad = crate::packcheck::check_svg(svg); if !bad.is_empty() { return Err(PackError::new("PCK-020", "svg", format!("the drawing is refused: {}", bad.join("; ")))); } }
-    if spec.out.exists() && std::fs::read_dir(&spec.out).map_or(false, |mut d| d.next().is_some()) { return Err(PackError::new("PCK-005", spec.out.display().to_string(), "the output folder is not empty")); }
+    if spec.out.fs_exists() && crate::fsx::read_dir(&spec.out).map_or(false, |mut d| d.next().is_some()) { return Err(PackError::new("PCK-005", spec.out.display().to_string(), "the output folder is not empty")); }
     let g = group(spec)?;
     let mut notes = g.notes.clone();
     let xdc_sha = pack::sha256_hex(spec.xdc_text.as_bytes());
@@ -162,8 +163,8 @@ pub fn create(spec: &BoardSpec, devices: &[DevicePack]) -> Result<Created, PackE
         "default_xdc": "default.xdc", "drawing": if spec.svg.is_some() { json!("board.svg") } else { Value::Null }, "examples": [],
         "status": { "tested_on_board": false, "incomplete": incomplete }
     });
-    std::fs::create_dir_all(&spec.out).map_err(|e| PackError::new("PCK-005", spec.out.display().to_string(), format!("cannot create the folder: {e}")))?;
-    let w = |name: &str, text: &str| std::fs::write(spec.out.join(name), text).map_err(|e| PackError::new("PCK-005", name.to_string(), format!("cannot write: {e}")));
+    crate::fsx::create_dir_all(&spec.out).map_err(|e| PackError::new("PCK-005", spec.out.display().to_string(), format!("cannot create the folder: {e}")))?;
+    let w = |name: &str, text: &str| crate::fsx::write(spec.out.join(name), text).map_err(|e| PackError::new("PCK-005", name.to_string(), format!("cannot write: {e}")));
     w("board.json", &serde_json::to_string_pretty(&board).unwrap_or_default())?;
     w("default.xdc", &xdc_text(&spec.id, &spec.title, board["resources"].as_array().map(|a| a.as_slice()).unwrap_or(&[]), board.get("clock").filter(|c| !c.is_null())))?;
     w("NOTICES.md", &format!("# Notices of the board pack `{}`\n\nPin data: {}\nSource file: `{}` (SHA-256 {})\n\nWritten by the SIMILERA New board wizard. Fill in the copyright line and the licence text of the source file before this pack leaves your lab.\n", spec.id, spec.licence, spec.xdc_name, xdc_sha))?;
@@ -191,8 +192,8 @@ pub fn csv_to_xdc(csv: &str) -> String {
 pub fn load_devices(packs_dir: &Path) -> Vec<DevicePack> {
     let mut v = vec![];
     let opts = CheckOpts { allow_missing_chipdb: true, skip_hash: true, ..Default::default() };
-    if let Ok(rd) = std::fs::read_dir(packs_dir) {
-        let mut dirs: Vec<PathBuf> = rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.join("pack.json").is_file()).collect();
+    if let Ok(rd) = crate::fsx::read_dir(packs_dir) {
+        let mut dirs: Vec<PathBuf> = rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.join("pack.json").fs_is_file()).collect();
         dirs.sort();
         for d in dirs { if let (Some(p), rep) = pack::check_device_pack(&d, &opts) { if rep.ok() { v.push(p); } } }
     }
@@ -209,7 +210,7 @@ mod tests {
 
     #[test]
     fn groups_by_name_pattern_and_finds_the_clock() {
-        let spec = BoardSpec::new(std::env::temp_dir().join("x"), "t", "artix7", "xc7a100tcsg324-1", "MIT", "t.xdc", XDC);
+        let spec = BoardSpec::new(crate::fsx::temp_dir().join("x"), "t", "artix7", "xc7a100tcsg324-1", "MIT", "t.xdc", XDC);
         let g = group(&spec).unwrap();
         let by = |id: &str| g.resources.iter().find(|r| r["id"] == id).cloned().unwrap();
         assert_eq!(by("led0")["group"], "leds"); assert_eq!(by("led0")["dir"], "out"); assert_eq!(by("led0")["index"], 0);
@@ -222,7 +223,7 @@ mod tests {
 
     #[test]
     fn needs_licence_clock_and_a_known_part() {
-        let mk = |lic: &str, xdc: &str, part: &str| BoardSpec::new(std::env::temp_dir().join(format!("similera-bw-{}-{}", std::process::id(), part.len())), "t", "artix7", part, lic, "t.xdc", xdc);
+        let mk = |lic: &str, xdc: &str, part: &str| BoardSpec::new(crate::fsx::temp_dir().join(format!("similera-bw-{}-{}", std::process::id(), part.len())), "t", "artix7", part, lic, "t.xdc", xdc);
         assert_eq!(create(&mk("", XDC, "xc7a100tcsg324-1"), &[artix()]).unwrap_err().id, "PCK-011");
         assert_eq!(create(&mk("MIT", XDC, "nope"), &[artix()]).unwrap_err().id, "PCK-014");
         let no_clock = XDC.replace("create_clock -period 10.000 -name sys [get_ports { CLK }]\n", "");
@@ -232,20 +233,20 @@ mod tests {
 
     #[test]
     fn writes_a_pack_that_validates_with_one_warning() {
-        let out = std::env::temp_dir().join(format!("similera-bw-ok-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&out);
+        let out = crate::fsx::temp_dir().join(format!("similera-bw-ok-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&out);
         let spec = BoardSpec::new(out.clone(), "mini_board", "artix7", "xc7a100tcsg324-1", "MIT (test)", "t.xdc", XDC);
         let c = create(&spec, &[artix()]).unwrap();
         assert!(c.report.ok(), "{:?}", c.report.errors);
         assert!(c.report.warnings.iter().any(|w| w.id == "PCK-009"), "incomplete expected");
-        let xdc = std::fs::read_to_string(out.join("default.xdc")).unwrap();
+        let xdc = crate::fsx::read_to_string(out.join("default.xdc")).unwrap();
         assert!(xdc.contains("create_clock -period 10.000") && xdc.contains("PACKAGE_PIN H17 [get_ports {LED[0]}]"));
         // the XDC and the pin table agree (PCK-021 passes) and a changed pin is caught
-        std::fs::write(out.join("default.xdc"), xdc.replace("H17", "A1")).unwrap();
+        crate::fsx::write(out.join("default.xdc"), xdc.replace("H17", "A1")).unwrap();
         assert_eq!(pack::check_board_pack(&out, &[artix()]).errors.iter().map(|e| e.id).collect::<Vec<_>>(), vec!["PCK-021"]);
         // a second create into the non-empty folder is refused
         assert_eq!(create(&spec, &[artix()]).unwrap_err().id, "PCK-005");
-        let _ = std::fs::remove_dir_all(&out);
+        let _ = crate::fsx::remove_dir_all(&out);
     }
 
     #[test]

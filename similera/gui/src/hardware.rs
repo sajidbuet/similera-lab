@@ -2,6 +2,7 @@
 // Hardware Manager window (spec 43, 4.1, GB-P1, GUI side): Detect and Program Device for the connected board. The logic is in
 // `similera_core::hw` (classifier, part guard, SRAM-only load command, run-folder records); this file runs it on a worker thread and draws
 // the answer. Flash programming is version 2 and is not offered. No driver is changed here: a wrong or missing USB driver is only reported.
+use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx
 use crate::theme::Palette;
 use eframe::egui::{self, RichText, Ui};
 use similera_core::backend::{self, BackendLoader, Choice};
@@ -12,7 +13,7 @@ use similera_core::runlog::Run;
 use similera_core::verbosity::Level;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use web_time::Instant;
 
 /// A job of the Hardware pane; U-3b: also started from the ribbon (`Hardware::request`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -83,8 +84,8 @@ impl Hardware {
     /// DEC-103), no bitstream file for Program.
     pub fn can(&self, job: Job, tools: &Tools, proj_dir: &Path, top: &str) -> Result<(), String> {
         if self.busy() { return Err("The Hardware pane is busy: wait for the detect or load to finish.".into()); }
-        if self.choice == Choice::Ofl && !tools.loader.exists() { return Err(format!("openFPGALoader.exe not found at {}: set the tool folder in Settings, or choose another Loader backend.", tools.loader.display())); }
-        if job == Job::Program && !self.bit_path(proj_dir, top).is_file() { return Err(format!("No bitstream at {}: run Generate Bitstream first.", self.bit_path(proj_dir, top).display())); }
+        if self.choice == Choice::Ofl && !tools.loader.fs_exists() { return Err(format!("openFPGALoader.exe not found at {}: set the tool folder in Settings, or choose another Loader backend.", tools.loader.display())); }
+        if job == Job::Program && !self.bit_path(proj_dir, top).fs_is_file() { return Err(format!("No bitstream at {}: run Generate Bitstream first.", self.bit_path(proj_dir, top).display())); }
         Ok(())
     }
 
@@ -105,11 +106,11 @@ impl Hardware {
         }
         let (sh, t, dir, top, part, allow, level) = (self.sh.clone(), tools.cloned(), proj_dir.to_path_buf(), top.to_string(), part.to_string(), self.allow_unverified, self.level);
         let choice = self.choice;
-        std::thread::spawn(move || {
+        similera_core::task::spawn(move || {
             let mut run = Run::create(&dir, if job == Job::Detect { "Detect Board" } else { "Program Device" }, &top).ok();
             if let Some(r) = run.as_mut() { r.verbosity = level.as_str().to_string(); let _ = r.write_now(); }
             // the openFPGALoader side exists only when the bundle has it; the D2XX side needs no bundle (DEC-103)
-            let ofl: Option<Box<dyn hw::Loader>> = t.as_ref().filter(|t| t.loader.exists()).map(|t| Box::new(hw::real_loader(t, &dir)) as Box<dyn hw::Loader>);
+            let ofl: Option<Box<dyn hw::Loader>> = t.as_ref().filter(|t| t.loader.fs_exists()).map(|t| Box::new(hw::real_loader(t, &dir)) as Box<dyn hw::Loader>);
             let mut loader = BackendLoader::new(choice, Box::new(similera_core::d2xx_backend::D2xxLoader::hardware()), ofl, backend::dll_present());
             let id = run.as_ref().map(|r| r.id.clone());
             let (detect, program, msgs, status) = match job {
@@ -137,14 +138,16 @@ impl Hardware {
         let ctx = ui.ctx().clone();
         egui::ScrollArea::vertical().id_salt("hw_panel").auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(6.0);
+            // SIMILERA Web (EW-4): no USB loader in a browser; the pane says so instead of offering Detect and Program
+            if crate::web::WEB { ui.add(egui::Label::new(RichText::new(crate::web::text(crate::web::Need::Program)).color(p.warn)).wrap()); return; }
             // the bundle is needed only for the openFPGALoader backend; the FTDI driver loader (D2XX) has no tool to find
-            let ofl_ok = tools.map_or(false, |t| t.loader.exists());
+            let ofl_ok = tools.map_or(false, |t| t.loader.fs_exists());
             if self.choice == Choice::Ofl {
                 let Some(t) = tools else {
                     ui.colored_label(p.err, "No tool bundle found: the loader (openFPGALoader) is part of it. Set the tool folder in Settings, or choose another Loader backend.");
                     return;
                 };
-                if !t.loader.exists() { ui.colored_label(p.err, format!("openFPGALoader.exe not found at {}. Set the tool folder in Settings, or choose another Loader backend.", t.loader.display())); return; }
+                if !t.loader.fs_exists() { ui.colored_label(p.err, format!("openFPGALoader.exe not found at {}. Set the tool folder in Settings, or choose another Loader backend.", t.loader.display())); return; }
             }
             ui.label(RichText::new(format!("Project part: {part}")).color(p.dim));
             ui.label(RichText::new(format!("Loader backend: {} (Settings > Tools and paths > Loader backend){}", self.choice.title(), if self.choice == Choice::Auto && !ofl_ok { "; openFPGALoader not found, only the FTDI driver loader is available" } else { "" })).color(p.dim).size(12.0));
@@ -170,11 +173,11 @@ impl Hardware {
                 if ui.add(egui::TextEdit::singleline(&mut s).desired_width((ui.available_width() - 150.0).clamp(120.0, 340.0))).changed() { self.bit = s; }
                 if ui.button("Browse...").clicked() {
                     let start = bit.parent().map(|d| d.to_path_buf()).unwrap_or_default();
-                    if let Some(f) = rfd::FileDialog::new().add_filter("Bitstream", &["bit"]).set_directory(start).pick_file() { self.bit = f.display().to_string(); }
+                    if let Some(f) = crate::dlgutil::FileDialog::new().add_filter("Bitstream", &["bit"]).set_directory(start).pick_file() { self.bit = f.display().to_string(); }
                 }
                 if ui.small_button("Last built").clicked() { self.bit.clear(); }
             });
-            match std::fs::metadata(&bit) {
+            match similera_core::fsx::metadata(&bit) {
                 Ok(m) if m.is_file() => { ui.label(RichText::new(format!("{} bytes  {}", m.len(), bit.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())).color(p.dim).size(12.0)); }
                 _ => { ui.colored_label(p.warn, "This file does not exist yet: run Generate Bitstream first."); }
             }
@@ -182,7 +185,7 @@ impl Hardware {
                 || matches!(det.as_ref().map(|d| hw::guard(&d.state, part)), Some(Guard::CannotCheck { .. })) && matches!(det.as_ref().map(|d| &d.state), Some(BoardState::Ready { .. }));
             if cannot { ui.checkbox(&mut self.allow_unverified, "I know this is the right board (its part cannot be verified)"); }
             ui.horizontal(|ui| {
-                let enabled = busy.is_none() && bit.is_file();
+                let enabled = busy.is_none() && bit.fs_is_file();
                 if ui.add_enabled(enabled, egui::Button::new("Program Device")).on_hover_text("Loads the bitstream into the FPGA's SRAM (lost at power-off). Flash is not offered.").clicked() { want = Some(Job::Program); }
                 ui.label(RichText::new("SRAM only").color(p.dim).size(12.0));
             });

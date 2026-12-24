@@ -712,7 +712,7 @@ pub fn cli(a: &[String]) -> i32 {
     let out = opt("-o").or_else(|| opt("--out"));
     let write_out = |out: &str, text: &str| -> i32 {
         if out == "-" { print!("{text}"); return 0; }
-        match std::fs::write(out, text.as_bytes()) { Ok(()) => 0, Err(e) => { eprintln!("cannot write {out}: {e}"); 1 } }
+        match crate::fsx::write(out, text.as_bytes()) { Ok(()) => 0, Err(e) => { eprintln!("cannot write {out}: {e}"); 1 } }
     };
     if a.iter().any(|x| x == "--default-style") {
         let t = Style::default().to_json();
@@ -733,9 +733,9 @@ pub fn cli(a: &[String]) -> i32 {
     for m in opts("--marker") { match parse_marker(&m) { Ok(x) => markers.push(x), Err(e) => { eprintln!("--marker: {e}\n{USAGE}"); return 2 } } }
     let style = match opt("--style") {
         None => Style::default(),
-        Some(f) => match std::fs::read_to_string(&f) { Ok(t) => match Style::from_json(&t) { Ok(s) => s, Err(e) => { eprintln!("{f}: {e}"); return 1 } }, Err(e) => { eprintln!("cannot read {f}: {e}"); return 1 } },
+        Some(f) => match crate::fsx::read_to_string(&f) { Ok(t) => match Style::from_json(&t) { Ok(s) => s, Err(e) => { eprintln!("{f}: {e}"); return 1 } }, Err(e) => { eprintln!("cannot read {f}: {e}"); return 1 } },
     };
-    let text = match std::fs::read(vcd_path) { Ok(b) => String::from_utf8_lossy(&b).to_string(), Err(e) => { eprintln!("cannot read {vcd_path}: {e}"); return 1 } };
+    let text = match crate::fsx::read(vcd_path) { Ok(b) => String::from_utf8_lossy(&b).to_string(), Err(e) => { eprintln!("cannot read {vcd_path}: {e}"); return 1 } };
     let vcd = match crate::vcd::parse(&text) { Ok(v) => v, Err(e) => { eprintln!("{vcd_path}: {e}"); return 1 } };
     let mut signals = vec![];
     for s in opts("--signals").iter().flat_map(|l| l.split(',').map(|x| x.trim().to_string()).collect::<Vec<_>>()).filter(|x| !x.is_empty()) {

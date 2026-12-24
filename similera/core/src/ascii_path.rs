@@ -3,6 +3,7 @@
 // file whose path holds a non-ASCII letter (`Übung`, `ä`, a Bengali or Japanese name), while spaces, `&` and `%` are fine (docs/research/measurements/
 // gui-specs/pathprobe). A project in such a folder is therefore reached through an ASCII-only directory junction (`C:\Users\Public\similera-alias\<hash>`),
 // which needs no administrator rights; the files stay where they are. Unsafe code: three kernel32 calls to set the junction (no extra crate).
+#[cfg(windows)] use crate::fsx::PathExt as _;
 use std::path::{Path, PathBuf};
 
 pub fn is_ascii_path(p: &Path) -> bool { p.to_string_lossy().chars().all(|c| c.is_ascii()) }
@@ -76,16 +77,16 @@ pub fn alias_for(dir: &Path) -> Option<PathBuf> {
     if is_ascii_path(dir) { return None; }
     #[cfg(windows)]
     {
-        let abs = if dir.is_absolute() { dir.to_path_buf() } else { std::env::current_dir().ok()?.join(dir) };
+        let abs = if dir.is_absolute() { dir.to_path_buf() } else { crate::fsx::current_dir().ok()?.join(dir) };
         // `\\?\C:\...` (verbatim) paths become plain ones
         let abs = PathBuf::from(abs.to_string_lossy().trim_start_matches("\\\\?\\").to_string());
         let key = format!("{:016x}", hash(&abs.to_string_lossy()));
         for root in alias_roots() {
             let link = root.join(&key);
-            if link.join(".").exists() { return Some(link); }
-            if std::fs::create_dir_all(&root).is_err() { continue; }
-            if std::fs::create_dir(&link).is_err() { continue; }
-            match win::make_junction(&link, &abs) { Ok(()) if link.join(".").exists() => return Some(link), _ => { let _ = std::fs::remove_dir(&link); } }
+            if link.join(".").fs_exists() { return Some(link); }
+            if crate::fsx::create_dir_all(&root).is_err() { continue; }
+            if crate::fsx::create_dir(&link).is_err() { continue; }
+            match win::make_junction(&link, &abs) { Ok(()) if link.join(".").fs_exists() => return Some(link), _ => { let _ = crate::fsx::remove_dir(&link); } }
         }
     }
     None
@@ -106,20 +107,20 @@ mod tests {
 
     #[test]
     fn a_non_ascii_folder_is_reached_through_an_ascii_junction() {
-        let d = std::env::temp_dir().join(format!("similera-ü-alias-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(d.join("sub ä")).unwrap();
-        std::fs::write(d.join("sub ä").join("f.txt"), "hello").unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-ü-alias-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(d.join("sub ä")).unwrap();
+        crate::fsx::write(d.join("sub ä").join("f.txt"), "hello").unwrap();
         let dir = d.join("sub ä");
         let a = alias_for(&dir).expect("an alias is made");
         assert!(is_ascii_path(&a), "{}", a.display());
-        assert_eq!(std::fs::read_to_string(a.join("f.txt")).unwrap(), "hello");
-        std::fs::write(a.join("g.txt"), "via alias").unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("g.txt")).unwrap(), "via alias", "writes through the alias land in the real folder");
+        assert_eq!(crate::fsx::read_to_string(a.join("f.txt")).unwrap(), "hello");
+        crate::fsx::write(a.join("g.txt"), "via alias").unwrap();
+        assert_eq!(crate::fsx::read_to_string(dir.join("g.txt")).unwrap(), "via alias", "writes through the alias land in the real folder");
         assert_eq!(alias_for(&dir), Some(a.clone()), "the alias is reused");
         // removing the junction must not remove the folder it points to
-        std::fs::remove_dir(&a).unwrap();
-        assert!(dir.join("f.txt").exists());
-        let _ = std::fs::remove_dir_all(&d);
+        crate::fsx::remove_dir(&a).unwrap();
+        assert!(dir.join("f.txt").fs_exists());
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 }

@@ -9,6 +9,7 @@
 //
 // The loader is reached through the `Loader` trait so that the guard and the command order can be tested without hardware
 // (`FakeLoader`, spec 2.2 "fake-ofl"); `RealLoader` runs openFPGALoader.exe with the same minimal environment as `flow::run_cmd`.
+use crate::fsx::PathExt as _;
 use crate::bundle::Tools;
 use crate::cmdlog::{command_line, CmdRecord};
 use crate::exec;
@@ -291,7 +292,7 @@ pub fn program(loader: &mut dyn Loader, run: &mut Option<Run>, bit: &Path, proje
 /// detect commands keep their arguments: their text is what the classifier reads.
 pub fn program_at(loader: &mut dyn Loader, run: &mut Option<Run>, bit: &Path, project_part: &str, allow_unverified: bool, level: crate::verbosity::Level) -> ProgramResult {
     let refuse = |det: Option<Detect>, g: Option<Guard>, id: &'static str, why: String| ProgramResult { detect: det, guard: g, outcome: Outcome::Refused { id, why }, load: None, command: None };
-    if !bit.is_file() { return refuse(None, None, "HW-003", format!("the bitstream file {} does not exist or is not a file", bit.display())); }
+    if !bit.fs_is_file() { return refuse(None, None, "HW-003", format!("the bitstream file {} does not exist or is not a file", bit.display())); }
     let mut args = crate::verbosity::args("openfpgaloader", level);
     args.extend(load_args(CABLE, bit));
     if !is_sram_only(&args) { return refuse(None, None, "HW-005", "a flash option was refused: flash programming is version 2".into()); }
@@ -380,15 +381,15 @@ mod tests {
         assert!(matches!(classify(READY, SCAN_READY), BoardState::Ready { .. }));
         // the guard cannot check a board that is not there, and a load is refused with HW-006 before any bitstream command starts
         assert!(matches!(guard(&BoardState::NoFpgaOnChain, "xc7a100tcsg324-1"), Guard::CannotCheck { .. }));
-        let d = std::env::temp_dir().join(format!("similera-hw006-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-hw006-{}", std::process::id()));
+        crate::fsx::create_dir_all(&d).unwrap();
         let bit = d.join("x.bit");
-        std::fs::write(&bit, b"x").unwrap();
+        crate::fsx::write(&bit, b"x").unwrap();
         let mut fake = FakeLoader::new(scan, det);
         let r = program(&mut fake, &mut None, &bit, "xc7a100tcsg324-1", false);
         assert!(matches!(r.outcome, Outcome::Refused { id: "HW-006", .. }), "{:?}", r.outcome);
         assert!(!fake.calls.iter().any(|c| c.iter().any(|a| a.ends_with("x.bit"))), "no bitstream command was started");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
     #[test]
     fn scan_table() {
@@ -427,18 +428,18 @@ mod tests {
     #[test]
     fn cmd_quote_rule() { assert!(cmd_safe("C:/a b/c.bit")); assert!(cmd_safe("a&b")); assert!(!cmd_safe("a\"b")); }
 
-    fn temp(tag: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("similera-hw-{tag}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
+    fn temp(tag: &str) -> PathBuf { let d = crate::fsx::temp_dir().join(format!("similera-hw-{tag}-{}", std::process::id())); let _ = crate::fsx::remove_dir_all(&d); crate::fsx::create_dir_all(&d).unwrap(); d }
     fn commands(d: &Path) -> Vec<CmdRecord> {
-        let mut v: Vec<PathBuf> = std::fs::read_dir(d.join("runs")).unwrap().map(|e| e.unwrap().path()).collect();
+        let mut v: Vec<PathBuf> = crate::fsx::read_dir(d.join("runs")).unwrap().map(|e| e.unwrap().path()).collect();
         v.sort();
-        let t = std::fs::read_to_string(v.pop().unwrap().join("commands.jsonl")).unwrap();
+        let t = crate::fsx::read_to_string(v.pop().unwrap().join("commands.jsonl")).unwrap();
         t.lines().map(|l| serde_json::from_str(l).unwrap()).collect()
     }
 
     #[test]
     fn program_loads_when_part_matches_and_records_commands() {
         let d = temp("ok");
-        let bit = d.join("top.bit"); std::fs::write(&bit, b"x").unwrap();
+        let bit = d.join("top.bit"); crate::fsx::write(&bit, b"x").unwrap();
         let mut run = Some(Run::create(&d, "program", "top").unwrap());
         let mut fl = FakeLoader::new(SCAN_READY, READY);
         fl.load_text = LOAD_OK.into();
@@ -456,7 +457,7 @@ mod tests {
     #[test]
     fn program_refuses_a_part_mismatch_without_any_load_command() {
         let d = temp("mismatch");
-        let bit = d.join("top.bit"); std::fs::write(&bit, b"x").unwrap();
+        let bit = d.join("top.bit"); crate::fsx::write(&bit, b"x").unwrap();
         let mut run = Some(Run::create(&d, "program", "top").unwrap());
         let mut fl = FakeLoader::new(SCAN_READY, READY);
         let r = program(&mut fl, &mut run, &bit, "xc7a50tcsg324-1", false);
@@ -470,7 +471,7 @@ mod tests {
     #[test]
     fn program_refuses_unverifiable_board_unless_confirmed() {
         let d = temp("unverified");
-        let bit = d.join("top.bit"); std::fs::write(&bit, b"x").unwrap();
+        let bit = d.join("top.bit"); crate::fsx::write(&bit, b"x").unwrap();
         let mut run = None;
         let mut fl = FakeLoader::new(SCAN_READY, UNKNOWN_ID);
         let r = program(&mut fl, &mut run, &bit, "xc7a50tcsg324-1", false);
@@ -484,7 +485,7 @@ mod tests {
     #[test]
     fn program_stops_on_no_board_wrong_driver_and_missing_file() {
         let d = temp("states");
-        let bit = d.join("top.bit"); std::fs::write(&bit, b"x").unwrap();
+        let bit = d.join("top.bit"); crate::fsx::write(&bit, b"x").unwrap();
         let mut run = None;
         let mut fl = FakeLoader::new(SCAN_EMPTY, NOBOARD);
         assert!(matches!(program(&mut fl, &mut run, &bit, "xc7a100tcsg324-1", false).outcome, Outcome::Refused { id: "OFL-001", .. }));
@@ -498,7 +499,7 @@ mod tests {
     #[test]
     fn program_reports_a_failed_load() {
         let d = temp("fail");
-        let bit = d.join("top.bit"); std::fs::write(&bit, b"not a bitstream").unwrap();
+        let bit = d.join("top.bit"); crate::fsx::write(&bit, b"not a bitstream").unwrap();
         let mut run = None;
         let mut fl = FakeLoader::new(SCAN_READY, READY);
         fl.load_rc = 1; fl.load_text = "Error: unknown file type\n".into();

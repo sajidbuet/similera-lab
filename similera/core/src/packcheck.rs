@@ -7,6 +7,7 @@
 //   * the SVG allowlist of a board's drawing (PCK-020).
 // Trust model (5.1.2): packs are trusted and ship with the program. These checks catch the mistakes of a pack's author; they are not a security
 // boundary and the module says so wherever it could be read as one.
+use crate::fsx::PathExt as _;
 use std::path::{Path, PathBuf};
 
 // ------------------------------------------------------------------------------------------------------------------ template guard
@@ -81,7 +82,7 @@ pub fn check_template(text: &str) -> Vec<(usize, String)> {
 
 /// Is this a symbolic link, junction or other reparse point?
 pub fn is_reparse(p: &Path) -> bool {
-    let Ok(m) = std::fs::symlink_metadata(p) else { return false };
+    let Ok(m) = crate::fsx::symlink_metadata(p) else { return false };
     if m.file_type().is_symlink() { return true; }
     #[cfg(windows)]
     { use std::os::windows::fs::MetadataExt; if m.file_attributes() & 0x400 != 0 { return true; } }
@@ -98,7 +99,7 @@ pub fn contained(dir: &Path, rel: &str) -> Result<PathBuf, String> {
     let mut cur = dir.to_path_buf();
     for c in p.components() {
         cur.push(c);
-        if !cur.exists() && std::fs::symlink_metadata(&cur).is_err() { break; }
+        if !cur.fs_exists() && crate::fsx::symlink_metadata(&cur).is_err() { break; }
         if is_reparse(&cur) { return Err(format!("`{rel}` goes through a link or junction ({})", cur.display())); }
     }
     Ok(dir.join(p))
@@ -192,24 +193,24 @@ mod tests {
 
     #[test]
     fn containment_refuses_outside_and_links() {
-        let d = std::env::temp_dir().join(format!("similera-contain-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(d.join("a")).unwrap();
-        std::fs::write(d.join("a").join("f.txt"), "x").unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-contain-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(d.join("a")).unwrap();
+        crate::fsx::write(d.join("a").join("f.txt"), "x").unwrap();
         assert!(contained(&d, "a/f.txt").is_ok());
         for bad in ["../x", "/abs", "C:\\x", "", "a/../../x"] { assert!(contained(&d, bad).is_err(), "{bad}"); }
         // a directory junction (Windows) or symlink inside the pack is refused
-        let outside = std::env::temp_dir().join(format!("similera-contain-out-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&outside);
-        std::fs::create_dir_all(&outside).unwrap();
-        std::fs::write(outside.join("g.txt"), "y").unwrap();
+        let outside = crate::fsx::temp_dir().join(format!("similera-contain-out-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&outside);
+        crate::fsx::create_dir_all(&outside).unwrap();
+        crate::fsx::write(outside.join("g.txt"), "y").unwrap();
         #[cfg(windows)]
         { let ok = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(d.join("link")).arg(&outside).output().map_or(false, |o| o.status.success());
           if ok { assert!(contained(&d, "link/g.txt").is_err(), "junction not refused"); } else { eprintln!("junction test skipped: mklink /J unavailable"); } }
         #[cfg(not(windows))]
         { if std::os::unix::fs::symlink(&outside, d.join("link")).is_ok() { assert!(contained(&d, "link/g.txt").is_err()); } }
-        let _ = std::fs::remove_dir_all(&d);
-        let _ = std::fs::remove_dir_all(&outside);
+        let _ = crate::fsx::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&outside);
     }
 
     #[test]

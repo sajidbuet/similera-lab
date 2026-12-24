@@ -40,7 +40,7 @@ pub fn output_of(p: &Project, s: Step) -> PathBuf {
 /// are left out.
 fn is_build_target(t: &str) -> bool { t == Step::Synth.title() || t == Step::Impl.title() || t == Step::Bit.title() }
 
-fn mtime(p: &Path) -> Option<SystemTime> { std::fs::metadata(p).and_then(|m| m.modified()).ok() }
+fn mtime(p: &Path) -> Option<SystemTime> { similera_core::fsx::metadata(p).and_then(|m| m.modified()).ok() }
 
 /// The files the step's output is made from: name shown to the user, path.
 fn inputs_of(p: &Project, s: Step) -> Vec<(String, PathBuf)> {
@@ -116,15 +116,15 @@ mod tests {
     }
 
     fn set_old(p: &Path, secs_ago: u64) {
-        let f = std::fs::File::options().write(true).open(p).unwrap();
+        let f = similera_core::fsx::File::options().write(true).open(p).unwrap();
         f.set_modified(SystemTime::now() - std::time::Duration::from_secs(secs_ago)).unwrap();
     }
 
     #[test]
     fn u3b_step_status_from_runs_and_file_times() {
         let d = std::env::temp_dir().join(format!("similera-stepstat-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let _ = similera_core::fsx::remove_dir_all(&d);
+        similera_core::fsx::create_dir_all(&d).unwrap();
         let p = Project::create(&d, "demo").unwrap();
         for d0 in &p.docs { set_old(&d0.path, 600); }
         set_old(&p.dir.join("similera.proj"), 600);
@@ -133,8 +133,8 @@ mod tests {
         assert!(s.iter().all(|x| x.fresh == Fresh::NotBuilt && x.last.is_none()));
         assert_eq!(s[2].label(), "Not built yet");
         // a bitstream run: the newest build run gives each step its result; a simulation run (no yosys) and a netlist run are skipped
-        std::fs::create_dir_all(p.dir.join("build")).unwrap();
-        for s in STEPS { std::fs::write(output_of(&p, s), "x").unwrap(); }
+        similera_core::fsx::create_dir_all(p.dir.join("build")).unwrap();
+        for s in STEPS { similera_core::fsx::write(output_of(&p, s), "x").unwrap(); }
         set_old(&output_of(&p, Step::Synth), 300); set_old(&output_of(&p, Step::Impl), 200); set_old(&output_of(&p, Step::Bit), 100);
         let runs = vec![run("120000", "Simulate Mapped Netlist", &[("yosys", Some(1))]), run("110000", "Generate Bitstream", &[("yosys", Some(0)), ("nextpnr-himbaechel", Some(0)), ("fpga-as", Some(0))])];
         let s = status(&p, &runs);
@@ -144,7 +144,7 @@ mod tests {
         assert_eq!(s[2].label(), "Up to date");
         // a design file saved after the outputs: every step is out of date and the navigator shows no mark from disk
         let v = p.docs.iter().find(|x| x.kind == Kind::Design).unwrap();
-        std::fs::write(&v.path, "// edited\n").unwrap();
+        similera_core::fsx::write(&v.path, "// edited\n").unwrap();
         let s = status(&p, &runs);
         assert!(s.iter().all(|x| x.fresh == Fresh::Stale(v.name.clone())), "{s:?}");
         assert!(s.iter().all(|x| x.nav_state().is_none()));
@@ -152,7 +152,7 @@ mod tests {
         // only the constraints file changed: synthesis stays up to date, implementation and the bitstream do not
         set_old(&v.path, 600);
         let x = p.docs.iter().find(|x| x.kind == Kind::Constraint).unwrap();
-        std::fs::write(&x.path, "# pins\n").unwrap();
+        similera_core::fsx::write(&x.path, "# pins\n").unwrap();
         let s = status(&p, &runs);
         assert_eq!(s[0].fresh, Fresh::UpToDate);
         assert_eq!(s[1].fresh, Fresh::Stale(x.name.clone()));
@@ -165,6 +165,6 @@ mod tests {
         // a failed last run
         let s = status(&p, &[run("130000", "Run Synthesis", &[("yosys", Some(1))])]);
         assert_eq!((s[0].label(), s[0].nav_state()), ("Last run failed", Some(false)));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 }

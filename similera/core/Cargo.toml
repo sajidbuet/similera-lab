@@ -9,6 +9,8 @@ description = "SIMILERA core: flow runner, project model, messages, run folder (
 [features]
 # DEC-120: the lab edition (students' PCs): "edition: lab" and a lab submission code; similera-cli is not shipped with it
 lab = []
+# SIMILERA Web (author 2026-12-23): the browser build names itself "SIMILERA Web"; it implies the lab edition's feature set
+web = ["lab"]
 
 [lib]
 name = "similera_core"
@@ -21,6 +23,12 @@ path = "src/bin/similera-cli.rs"
 [dependencies]
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+web-time = "=1.1.0"   # SIMILERA Web (report 78): Instant/SystemTime that work in a browser; std::time on the desktop (THIRD_PARTY.md, 2026-12-23)
 flate2 = "1.1.11"
 pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }   # the lab notebook's HTML report (THIRD_PARTY.md, 2026-12-13)
 similera-loader = { path = "../loader" }
+
+# SIMILERA Web (report 78): the host calls of the browser build (src/webhost.rs: exec::run -> Icarus Verilog in the Worker; src/webclient.rs:
+# the GUI's side of a Worker run); compiled only for wasm32, the desktop build has no such dependency
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"

@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Sajid Muhaimin Choudhury.
 // SIMILERA GUI polish prototype (egui). Throw-away research code, not the application: it shows how far egui + egui_dock go toward a
 // Vivado-convention shell (names, panel roles and flow order only; own glyphs, own palette, own text).
-#![cfg_attr(windows, windows_subsystem = "windows")]
+// SIMILERA Web (report 78): this file is the root of the GUI *library* `similera_gui` (it keeps its old name so that parallel branches merge
+// cleanly); the desktop program is `desktop.rs` (`run_desktop`), the browser entry is the `similera-web` crate (`create_app`).
+use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx
 mod a11y;
 mod ui_projset;
 mod ui_editproj;
@@ -52,9 +54,10 @@ mod ui_simsch;
 mod ui_templates;
 mod ui_wizard;
 mod wave;
-mod dlgutil;   // S13, S20, S28: dialogs inside the work area, owned file dialogs, typed paths
+pub mod dlgutil;   // SIMILERA Web: also used by the web crate (storage notices, explicit saves); S13, S20, S28: dialogs inside the work area, owned file dialogs, typed paths
 mod diskwatch; // S11: files changed on disk
 mod ui_addsrc; // S23: Add Sources asks for a name and a type
+mod web;       // SIMILERA Web (report 78, EW-4): actions that need a desktop program explain themselves (WEB-001)
 
 use similera_core::{flow, messages, project, vcd};
 pub use similera_core::value4;
@@ -66,7 +69,7 @@ use icons::Icon;
 use project::{Doc, Kind, Project};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use web_time::Instant;
 use syntax::Lang;
 use theme::Palette;
 
@@ -240,14 +243,14 @@ impl Shell {
         let root = config::dir().join("projects");
         // last project if it still exists, else the example project (created on first run)
         let mut proj = None;
-        if !cfg.last.is_empty() && Path::new(&cfg.last).join("similera.proj").exists() && !cfg.lab_pc_mode { proj = Project::load(Path::new(&cfg.last)).ok(); }
+        if !cfg.last.is_empty() && Path::new(&cfg.last).join("similera.proj").fs_exists() && !cfg.lab_pc_mode { proj = Project::load(Path::new(&cfg.last)).ok(); }
         let mut note = None;
         let proj = match proj {
             Some(p) => p,
             // Lab PC mode: a shared PC starts with no project open (the last one is another student's)
             None if cfg.lab_pc_mode => Project { name: "empty".into(), dir: root.clone(), part: project::PARTS[0].into(), top: String::new(), format: 0, extra: vec![], docs: vec![] },
             None => {
-                let _ = std::fs::create_dir_all(&root);
+                let _ = similera_core::fsx::create_dir_all(&root);
                 match Project::load(&root.join("led4")).or_else(|_| Project::create(&root, "led4")) {
                     Ok(p) => p,
                     Err(e) => { note = Some(e); Project { name: "empty".into(), dir: root.clone(), part: project::PARTS[0].into(), top: String::new(), format: 0, extra: vec![], docs: vec![] } }
@@ -309,7 +312,9 @@ impl Shell {
     }
 
     fn check_tools(&mut self) {
-        let missing: Vec<String> = config::TOOLS.iter().filter(|t| **t != "openFPGALoader" && !self.cfg.tool(t).exists()).map(|t| t.to_string()).collect();
+        // SIMILERA Web: no tool bundle in a browser; one line says what runs here instead of "Tools not found ... set the folder"
+        if web::WEB { self.say(Sev::Info, "web", format!("SIMILERA Web: editing, waveforms, the schematic editor and the lab notebook work in the browser; synthesis, implementation, the bitstream and the board need the desktop SIMILERA ({})", web::TAKE_IT)); return; }
+        let missing: Vec<String> = config::TOOLS.iter().filter(|t| **t != "openFPGALoader" && !self.cfg.tool(t).fs_exists()).map(|t| t.to_string()).collect();
         if missing.is_empty() { let b = self.cfg.bundle_dir().display().to_string(); self.say(Sev::Info, "flow", format!("Tool bundle found: {b}")); }
         else { let b = self.cfg.bundle_dir().display().to_string(); self.say(Sev::Warning, "flow", format!("Tools not found ({}) in {b}. Set the folder or the programs in Tools > Settings; the Run buttons will report the missing program.", missing.join(", "))); }
     }
@@ -317,6 +322,11 @@ impl Shell {
     fn stamp(&self) -> String { similera_core::timeutil::now().hms() }
     fn say(&mut self, sev: Sev, tool: &str, text: String) { let t = self.stamp(); self.msgs.push(Msg::status(sev.into(), tool, text, &t)); }
     fn toast(&mut self, sev: Sev, text: impl Into<String>) { self.toasts.push(Toast { text: text.into(), sev, at: Instant::now() }); }
+    /// SIMILERA Web: the answer to a click on an action that needs a desktop program: WEB-001 in Messages and a short toast.
+    fn web_off(&mut self, n: web::Need) {
+        let t = self.stamp(); self.msgs.push(web::msg(n, &t)); self.out_tab = OutTab::Messages;
+        self.toast(Sev::Warning, format!("{}: desktop SIMILERA only (see Messages)", n.what()));
+    }
     /// Messages of a class that are not suppressed (status bar and the state dump): Warning counts Important warnings too.
     fn count(&self, s: Sev) -> usize {
         let c = self.mv.f.counts(&self.msgs);
@@ -358,7 +368,7 @@ impl Shell {
             if self.proj.docs[i].kind == Kind::Schematic { continue; }
             let path = self.proj.docs[i].path.clone();
             if !self.disk.changed(&path) { continue; }
-            let Ok(disk) = std::fs::read_to_string(&path) else { continue };
+            let Ok(disk) = similera_core::fsx::read_to_string(&path) else { continue };
             let d = &mut self.proj.docs[i];
             match diskwatch::decide(&d.text, &d.saved, &disk) {
                 diskwatch::Decision::Same => {}
@@ -398,7 +408,7 @@ impl Shell {
         match pick {
             Some(true) => {
                 self.disk.ask.remove(0);
-                match std::fs::read_to_string(&path) {
+                match similera_core::fsx::read_to_string(&path) {
                     Ok(t) => { let d = &mut self.proj.docs[i]; d.text = t.clone(); d.saved = t; self.say(Sev::Info, "flow", format!("Reloaded {name} from disk; the unsaved edits were dropped")); self.live.touch(Instant::now()); self.invalidate(); }
                     Err(e) => { self.say(Sev::Error, "flow", format!("Cannot reload {name}: {e}")); self.toast(Sev::Error, format!("Cannot reload {name}")); }
                 }
@@ -415,6 +425,7 @@ impl Shell {
     /// (author's answer A1: the `.v` is rewritten on every save). Every save path of the shell goes through here, so a run never reads a stale `.v`.
     fn save_all_files(&mut self) -> Result<usize, String> {
         let n = self.proj.save_all()?;
+        dlgutil::mark_saved(); // SIMILERA Web: an explicit save writes browser storage at once
         for i in 0..self.proj.docs.len() { if self.proj.docs[i].kind == Kind::Schematic { self.regen(i, false); } }
         Ok(n)
     }
@@ -482,7 +493,7 @@ impl Shell {
                 let vn = p.file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
                 self.say(Sev::Info, "schematic", format!("Generated {vn} from {name}{}", if warn.is_empty() { String::new() } else { format!(" ({} rule-check warning(s))", warn.len()) }));
             }
-            Gen::Same(p) => { if !self.proj.docs.iter().any(|d| d.path == p) { if let Ok(v) = std::fs::read_to_string(&p) { self.upsert_doc(&p, &v); } } }
+            Gen::Same(p) => { if !self.proj.docs.iter().any(|d| d.path == p) { if let Ok(v) = similera_core::fsx::read_to_string(&p) { self.upsert_doc(&p, &v); } } }
             Gen::Refused(errs) => {
                 if self.post_erc(i, &errs) {
                     self.say(Sev::Warning, "schematic", format!("{name}: Verilog not generated: {} rule-check error(s); an older generated file stays as it was", errs.len()));
@@ -546,7 +557,7 @@ impl Shell {
             let Ok(d) = ss::parse(&self.proj.docs[i].saved) else { continue };
             let sha = similera_core::pack::sha256_hex(self.proj.docs[i].saved.as_bytes());
             let current = module.as_deref() == Some(d.module.as_str())
-                && std::fs::read_to_string(ss::gen_path(&self.proj.docs[i].path, &d)).map(|t| ss::generated_state(&t) == ss::GenState::Clean { source_sha: sha }).unwrap_or(false);
+                && similera_core::fsx::read_to_string(ss::gen_path(&self.proj.docs[i].path, &d)).map(|t| ss::generated_state(&t) == ss::GenState::Clean { source_sha: sha }).unwrap_or(false);
             if current { if let Some(st) = self.sch_state(i) { st.set_sim(d, v.clone()); } }
             else if let Some(st) = self.sch.get_mut(&i) { st.sim = None; }
         }
@@ -604,10 +615,10 @@ impl Shell {
         let mut c = flow::Cfg::from_project_at(&self.proj, &self.tools(), self.cfg.level());
         c.sim_limits = similera_core::simcheck::Limits::from_project(&self.proj, self.cfg.sim_timeout_s);
         if step == Step::Vwf {
-            let _ = std::fs::create_dir_all(&c.build);
+            let _ = similera_core::fsx::create_dir_all(&c.build);
             let f = c.build.join("vwf_tb.sv");
             let dut = self.vwf_dut.clone().unwrap_or_else(|| self.proj.top.clone());
-            let _ = std::fs::write(&f, self.wave.to_testbench(&dut, &c.build.join("vwf.vcd").display().to_string().replace('\\', "/")));
+            let _ = similera_core::fsx::write(&f, self.wave.to_testbench(&dut, &c.build.join("vwf.vcd").display().to_string().replace('\\', "/")));
             c.vwf_tb = Some(f);
         }
         c
@@ -657,7 +668,12 @@ impl Shell {
         let t = self.stamp();
         self.run_marks.push((self.msgs.len(), None)); self.mark_pending = true; self.mark_prev = consoles::Consoles::latest_run_id(&self.proj.dir);
         self.steps_done = 0; self.cancelled = false;
-        self.job = Some(flow::start({ let c = ctx.clone(); std::sync::Arc::new(move || c.request_repaint()) }, steps, cfg));
+        let notify: flow::Notify = { let c = ctx.clone(); std::sync::Arc::new(move || c.request_repaint()) };
+        // SIMILERA Web: the run goes to the simulation Worker (core::webclient); the page never runs a tool (web_need lets only Sim and Vwf through)
+        #[cfg(target_arch = "wasm32")]
+        { self.job = Some(similera_core::webclient::start(notify, steps, cfg)); }
+        #[cfg(not(target_arch = "wasm32"))]
+        { self.job = Some(flow::start(notify, steps, cfg)); }
         self.run_started = Instant::now();
     }
 
@@ -669,7 +685,7 @@ impl Shell {
     }
 
     fn live_tick(&mut self, ctx: &egui::Context) {
-        match self.live.tick(Instant::now(), self.cfg.live_check) {
+        match self.live.tick(Instant::now(), self.cfg.live_check && !web::WEB) {   // SIMILERA Web: the check while typing needs Yosys
             live_check::Tick::Idle => {}
             live_check::Tick::Wait(d) => ctx.request_repaint_after(d),
             live_check::Tick::Start => {
@@ -761,9 +777,9 @@ impl Shell {
         match step {
             Step::Sim => {
                 // the newest .vcd of the build folder (the testbench may write its own dump file)
-                let newest = [build.clone(), self.proj.dir.clone()].iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().filter_map(|e| e.ok()).filter(|e| e.path().extension().map_or(false, |x| x == "vcd")).max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
+                let newest = [build.clone(), self.proj.dir.clone()].iter().filter_map(|d| similera_core::fsx::read_dir(d).ok()).flatten().filter_map(|e| e.ok()).filter(|e| e.path().extension().map_or(false, |x| x == "vcd")).max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
                 if let Some(f) = newest {
-                    match std::fs::read_to_string(f.path()).map_err(|e| e.to_string()).and_then(|t| vcd::parse(&t)) {
+                    match similera_core::fsx::read_to_string(f.path()).map_err(|e| e.to_string()).and_then(|t| vcd::parse(&t)) {
                         Ok(v) => {
                             let m = self.simwave.load_vcd(&v); self.say(Sev::Info, "sim", format!("{} ({})", m, f.file_name().to_string_lossy()));
                             // G-04: enum-typed signals show their names; the design's enum signals (an FSM state inside the dut) are added as rows
@@ -780,7 +796,7 @@ impl Shell {
                 } else { self.say(Sev::Info, "sim", "No .vcd file was produced; the testbench has no $dumpvars".into()); }
             }
             Step::Vwf => {
-                match std::fs::read_to_string(build.join("vwf.vcd")).map_err(|e| e.to_string()).and_then(|t| vcd::parse(&t)) {
+                match similera_core::fsx::read_to_string(build.join("vwf.vcd")).map_err(|e| e.to_string()).and_then(|t| vcd::parse(&t)) {
                     Ok(v) => { let n = self.wave.apply_outputs(&v); self.say(Sev::Info, "sim", format!("Waveform simulation: {n} output trace(s) filled")); self.sch_attach_run(v); self.acts.push(Act::ShowWave); }
                     Err(e) => self.say(Sev::Error, "sim", format!("no results: {e}")),
                 }
@@ -986,6 +1002,17 @@ fn board_out(s: &mut Shell, ctx: &egui::Context, o: ui_board::Out) {
     }
     // report 63: Open in Waveform loads a window of the board run into the Waveform tab
     if let Some((text, what, grid)) = o.open_wave { match similera_core::vcd::parse(&text) { Ok(v) => { let m = s.simwave.load_vcd_with(&v, grid); s.say(Sev::Info, "sim", format!("{m} ({what})")); s.board.sim.status = format!("Waveform: {what}"); s.acts.push(Act::ShowSim); } Err(e) => s.toast(Sev::Error, format!("Open in Waveform: {e}")) } }
+    // SIMILERA Web (author 2026-12-23): Simulate and Live run in the simulation Worker (Icarus, the basic parts); Build (Verilator) needs the
+    // desktop: WEB-001 instead. Live needs a cross-origin isolated page (shared memory): WEB-003 when it is not
+    if o.run && web::WEB && s.board.sim.want_build { s.board.sim.want_live = false; s.board.sim.want_build = false; s.web_off(web::Need::BoardSim); return; }
+    if o.run && s.board.sim.want_live {
+        if let Some(why) = web::live_blocked() {
+            s.board.sim.want_live = false;
+            let t = s.stamp(); s.msgs.push(web::live_msg(&why, &t)); s.out_tab = OutTab::Messages;
+            s.toast(Sev::Warning, format!("[{}] Live cannot run in this page (see Messages); Simulate works", web::LIVE_CODE));
+            return;
+        }
+    }
     if o.run { let t = s.tools(); if let Err(e) = ui_board::start_run(&mut s.board, ctx, &mut s.proj, t) { s.toast(Sev::Error, e); } }
 }
 fn schem_requests(o: ui_schem::Out) -> (Vec<Act>, Option<String>) {
@@ -1010,14 +1037,14 @@ fn export_wave_of(s: &mut Shell, kind: u8, which: u8) {
     let name = export::export_file_name(&s.proj.name, ext, export::local_time());
     let pick = |s: &Shell| -> Option<PathBuf> {
         if let Some(d) = test_hook("SIMILERA_EXPORT_DIR") { return Some(PathBuf::from(d).join(&name)); }
-        let mut dlg = rfd::FileDialog::new().set_title(if kind == 3 { "Save waveform as SVG" } else { "Save waveform as PNG" }).set_file_name(&name).add_filter(if kind == 3 { "SVG image" } else { "PNG image" }, &[ext]);
-        if s.proj.dir.exists() { dlg = dlg.set_directory(&s.proj.dir); }
-        dlg.save_file()
+        let mut dlg = crate::dlgutil::FileDialog::new().set_title(if kind == 3 { "Save waveform as SVG" } else { "Save waveform as PNG" }).set_file_name(&name).add_filter(if kind == 3 { "SVG image" } else { "PNG image" }, &[ext]);
+        if s.proj.dir.fs_exists() { dlg = dlg.set_directory(&s.proj.dir); }
+        dlg.save_download() // SIMILERA Web: a browser download
     };
     let result: Result<String, String> = (|| {
         if kind == 3 {
             let Some(f) = pick(s) else { return Ok(String::new()) };
-            std::fs::write(&f, export::to_svg(&scene)).map_err(|e| format!("cannot write {}: {e}", f.display()))?;
+            dlgutil::write_file(&f, export::to_svg(&scene)).map_err(|e| format!("cannot write {}: {e}", f.display()))?;
             return Ok(format!("Saved {} ({:.0} x {:.0} pt)", f.display(), scene.w, scene.h));
         }
         let scale = o.scale.max(1) as f32;
@@ -1029,7 +1056,7 @@ fn export_wave_of(s: &mut Shell, kind: u8, which: u8) {
             return Ok(format!("Copied the waveform image to the clipboard ({w} x {h} px)"));
         }
         let Some(f) = pick(s) else { return Ok(String::new()) };
-        std::fs::write(&f, &png).map_err(|e| format!("cannot write {}: {e}", f.display()))?;
+        dlgutil::write_file(&f, &png).map_err(|e| format!("cannot write {}: {e}", f.display()))?;
         Ok(format!("Saved {} ({w} x {h} px)", f.display()))
     })();
     match result {
@@ -1050,18 +1077,18 @@ fn export_figure_of(s: &mut Shell, which: u8) {
         let (vcd, o) = input?;
         let style = match &style_path {
             None => similera_core::wavefig::Style::default(),
-            Some(p) => similera_core::wavefig::Style::from_json(&std::fs::read_to_string(p).map_err(|e| format!("cannot read the style file {}: {e}", p.display()))?).map_err(|e| format!("{}: {e}", p.display()))?,
+            Some(p) => similera_core::wavefig::Style::from_json(&similera_core::fsx::read_to_string(p).map_err(|e| format!("cannot read the style file {}: {e}", p.display()))?).map_err(|e| format!("{}: {e}", p.display()))?,
         };
         let fig = similera_core::wavefig::render(&vcd, &o, &style)?;
         let ext = if fmt == similera_core::wavefig::Format::Svg { "svg" } else { "tex" };
         let name = export::export_file_name(&s.proj.name, ext, export::local_time());
         let f = if let Some(d) = test_hook("SIMILERA_EXPORT_DIR") { PathBuf::from(d).join(&name) } else {
-            let mut dlg = rfd::FileDialog::new().set_title("Save waveform figure").set_file_name(&name).add_filter(if ext == "svg" { "SVG figure" } else { "LaTeX (TikZ) figure" }, &[ext]);
-            if s.proj.dir.exists() { dlg = dlg.set_directory(&s.proj.dir); }
-            let Some(f) = dlg.save_file() else { return Ok(String::new()) };
+            let mut dlg = crate::dlgutil::FileDialog::new().set_title("Save waveform figure").set_file_name(&name).add_filter(if ext == "svg" { "SVG figure" } else { "LaTeX (TikZ) figure" }, &[ext]);
+            if s.proj.dir.fs_exists() { dlg = dlg.set_directory(&s.proj.dir); }
+            let Some(f) = dlg.save_download() else { return Ok(String::new()) }; // SIMILERA Web: a browser download
             f
         };
-        std::fs::write(&f, fig.text.as_bytes()).map_err(|e| format!("cannot write {}: {e}", f.display()))?;
+        dlgutil::write_file(&f, fig.text.as_bytes()).map_err(|e| format!("cannot write {}: {e}", f.display()))?;
         for n in &fig.notes { s.say(Sev::Info, "sim", format!("Figure: {n}")); }
         Ok(format!("Saved figure {} ({}, {} signal rows)", f.display(), fmt.key(), o.signals.len()))
     })();
@@ -1073,10 +1100,10 @@ fn export_figure_of(s: &mut Shell, which: u8) {
 }
 /// Export figure > Style > Choose...: a JSON style file, checked when chosen (an error names the key and keeps the style that was set).
 fn pick_figure_style(s: &mut Shell, which: u8) {
-    let mut dlg = rfd::FileDialog::new().set_title("Choose a figure style file").add_filter("Figure style (JSON)", &["json"]);
-    if s.proj.dir.exists() { dlg = dlg.set_directory(&s.proj.dir); }
+    let mut dlg = crate::dlgutil::FileDialog::new().set_title("Choose a figure style file").add_filter("Figure style (JSON)", &["json"]);
+    if s.proj.dir.fs_exists() { dlg = dlg.set_directory(&s.proj.dir); }
     let Some(p) = dlg.pick_file() else { return };
-    match std::fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| similera_core::wavefig::Style::from_json(&t)) {
+    match similera_core::fsx::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| similera_core::wavefig::Style::from_json(&t)) {
         Ok(_) => {
             let wv = match which { 0 => &mut s.wave, 1 => &mut s.simwave, _ => &mut s.net.wave };
             wv.fig.style_path = Some(p.clone());
@@ -1160,7 +1187,7 @@ fn welcome(ui: &mut Ui, s: &mut Shell) {
                     if big_button(ui, &p, Icon::Folder, "Open Project...", "Open a folder of Verilog/SystemVerilog sources (Ctrl+O)") { s.acts.push(Act::OpenProjectDlg); }
                     if s.cfg.lab_pc_mode && big_button(ui, &p, Icon::Folder, "Open Saved Project...", "Open a project you saved for later (.simlock) or a project zip: it is unpacked next to the file") { s.acts.push(Act::OpenSaved); }
                     if s.cfg.lab_instructor && big_button(ui, &p, Icon::Check, "Check Submissions...", "For TAs: check every submitted zip against the published lab file, the roster and the codes recorded at the demo (Settings > Flow > Instructor tools)") { s.ta.open = true; }
-                    if big_button(ui, &p, Icon::Check, "Check Environment", "Check the tools, the chip databases and the board: what is missing and what to do (Tools menu)") { s.acts.push(Act::CheckEnv); }
+                    if big_button(ui, &p, Icon::Check, "Check Environment", &match web_need(&Act::CheckEnv) { Some(n) => web::tip("Check the tools, the chip databases and the board: what is missing and what to do (Tools menu)", n), None => "Check the tools, the chip databases and the board: what is missing and what to do (Tools menu)".to_string() }) { s.acts.push(Act::CheckEnv); }
                 });
                 // U-6: one card per example; a card opens the New Project wizard at it, so the example is copied into a folder of the author's
                 // choice (the New project defaults' location) and the shipped copy is never opened or changed
@@ -1220,7 +1247,7 @@ fn sample_card(ui: &mut Ui, p: &Palette, ex: &similera_core::newproject::Example
 fn readme_panel(ui: &mut Ui, s: &mut Shell) {
     let p = s.p;
     let path = s.proj.dir.join("README.md");
-    if s.readme.as_ref().map_or(true, |r| r.0 != path) { s.readme = Some((path.clone(), std::fs::read_to_string(&path).unwrap_or_default())); }
+    if s.readme.as_ref().map_or(true, |r| r.0 != path) { s.readme = Some((path.clone(), similera_core::fsx::read_to_string(&path).unwrap_or_default())); }
     let Some((_, text)) = &s.readme else { return };
     egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
         egui::Frame::new().inner_margin(egui::Margin::same(12)).show(ui, |ui| {
@@ -1252,6 +1279,20 @@ fn section_header(ui: &mut Ui, p: &Palette, open: &mut bool, title: &str) {
 }
 
 fn flow_item(ui: &mut Ui, s: &Shell, ic: Icon, label: &str, state: Option<Option<bool>>, running: bool, enabled: bool, tip: &str) -> bool {
+    flow_row(ui, s, ic, label, state, running, enabled, tip) && enabled
+}
+
+/// A row of the Flow Navigator that starts `act`. SIMILERA Web: when the action needs a desktop program the row is greyed out with the
+/// explanation in its tooltip, and a click still gives the act (the shell answers it with WEB-001).
+fn flow_act(ui: &mut Ui, s: &Shell, ic: Icon, label: &str, state: Option<Option<bool>>, running: bool, enabled: bool, tip: &str, act: Act) -> Option<Act> {
+    match web_need(&act) {
+        Some(n) => flow_row(ui, s, ic, label, state, false, false, &web::tip(tip, n)).then_some(act),
+        None => flow_item(ui, s, ic, label, state, running, enabled, tip).then_some(act),
+    }
+}
+
+/// The row itself: true when it was clicked (enabled or not).
+fn flow_row(ui: &mut Ui, s: &Shell, ic: Icon, label: &str, state: Option<Option<bool>>, running: bool, enabled: bool, tip: &str) -> bool {
     let p = &s.p;
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click()); let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     guide::anchor(ui.ctx(), || format!("nav:{label}"), r);
@@ -1275,7 +1316,7 @@ fn flow_item(ui: &mut Ui, s: &Shell, ic: Icon, label: &str, state: Option<Option
         if hr.clicked() { ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(STEP_HELP_ID), key.to_string())); ui.ctx().request_repaint(); return false; }
     }
     let resp = resp.on_hover_text(tip);
-    resp.clicked() && enabled
+    resp.clicked()
 }
 
 fn flow_nav(ui: &mut Ui, s: &mut Shell) {
@@ -1306,24 +1347,24 @@ fn flow_nav(ui: &mut Ui, s: &mut Shell) {
                     if flow_item(ui, s, Icon::Bars, "Coverage", None, false, true, "Toggle coverage of the last simulation: which bits of the design the testbench never moved") { s.acts.push(Act::Cov); }
                 }
                 2 => {
-                    if flow_item(ui, s, Icon::Check, "Check Design (Lint)", None, false, !busy, "Pre-synthesis checks: latches, logic loops, multiple drivers, width and case warnings; the findings appear in Messages") { s.acts.push(Act::Lint); }
-                    if flow_item(ui, s, Icon::Schem, "Show Schematic", None, false, !busy, "Block diagram of the RTL design from Yosys: modules and the connections between them; click a box for its source line") { s.acts.push(Act::Schematic); }
+                    if let Some(a) = flow_act(ui, s, Icon::Check, "Check Design (Lint)", None, false, !busy, "Pre-synthesis checks: latches, logic loops, multiple drivers, width and case warnings; the findings appear in Messages", Act::Lint) { s.acts.push(a); }
+                    if let Some(a) = flow_act(ui, s, Icon::Schem, "Show Schematic", None, false, !busy, "Block diagram of the RTL design from Yosys: modules and the connections between them; click a box for its source line", Act::Schematic) { s.acts.push(a); }
                     if flow_item(ui, s, Icon::Schem, "State Machines", None, false, true, "The state machines of the design read from its sources: states, transitions and their conditions, as a diagram and a table") { s.acts.push(Act::Fsm); }
                 }
                 3 => {
-                    let r = s.running == Some(Step::Synth); if flow_item(ui, s, Icon::Play, "Run Synthesis", Some(s.nav_state(1, Step::Synth)), r, !busy, &s.nav_tip("Synthesize the design for the project's part (F6)", Step::Synth)) { s.acts.push(Act::Run(Step::Synth)); }
-                    if flow_item(ui, s, Icon::Play, "Simulate Mapped Netlist", None, false, !busy, "Post-synthesis functional simulation: the testbench on the RTL and on the netlist Yosys makes from it, compared at the clock edges (no delays)") { s.acts.push(Act::SimNet(None)); }
+                    let r = s.running == Some(Step::Synth); if let Some(a) = flow_act(ui, s, Icon::Play, "Run Synthesis", Some(s.nav_state(1, Step::Synth)), r, !busy, &s.nav_tip("Synthesize the design for the project's part (F6)", Step::Synth), Act::Run(Step::Synth)) { s.acts.push(a); }
+                    if let Some(a) = flow_act(ui, s, Icon::Play, "Simulate Mapped Netlist", None, false, !busy, "Post-synthesis functional simulation: the testbench on the RTL and on the netlist Yosys makes from it, compared at the clock edges (no delays)", Act::SimNet(None)) { s.acts.push(a); }
                 }
                 4 => {
                     let r = s.running == Some(Step::Impl);
-                    if flow_item(ui, s, Icon::Play, "Run Implementation", Some(s.nav_state(2, Step::Impl)), r, !busy, &s.nav_tip("Place and route; runs synthesis first if needed (F7)", Step::Impl)) { s.acts.push(Act::Run(Step::Impl)); }
+                    if let Some(a) = flow_act(ui, s, Icon::Play, "Run Implementation", Some(s.nav_state(2, Step::Impl)), r, !busy, &s.nav_tip("Place and route; runs synthesis first if needed (F7)", Step::Impl), Act::Run(Step::Impl)) { s.acts.push(a); }
                     if flow_item(ui, s, Icon::Bars, "Reports", None, false, true, "Utilization and timing of the last implementation") { s.acts.push(Act::ShowReports); }
                 if flow_item(ui, s, Icon::Bars, "Timing Constraints", None, false, true, "The clocks of the constraints file with their periods, every timing command and what the open-source flow does with it, and what the last run's timing rests on") { s.acts.push(Act::Timing); }
-                if flow_item(ui, s, Icon::Chip, "Device View", None, false, true, "Where the implemented design sits on the device: the tiles it uses, coloured by resource type or by design file") { s.acts.push(Act::Device); }
+                if let Some(a) = flow_act(ui, s, Icon::Chip, "Device View", None, false, true, "Where the implemented design sits on the device: the tiles it uses, coloured by resource type or by design file", Act::Device) { s.acts.push(a); }
                 }
                 _ => {
                     let r = s.running == Some(Step::Bit);
-                    if flow_item(ui, s, Icon::Bits, "Generate Bitstream", Some(s.nav_state(3, Step::Bit)), r, !busy, &s.nav_tip("Write the bitstream; runs earlier steps first if needed (F8)", Step::Bit)) { s.acts.push(Act::Run(Step::Bit)); }
+                    if let Some(a) = flow_act(ui, s, Icon::Bits, "Generate Bitstream", Some(s.nav_state(3, Step::Bit)), r, !busy, &s.nav_tip("Write the bitstream; runs earlier steps first if needed (F8)", Step::Bit), Act::Run(Step::Bit)) { s.acts.push(a); }
                     if flow_item(ui, s, Icon::Plug, "Program Device", None, false, true, "Detect the board and load the bitstream into its SRAM (Hardware Manager)") { s.acts.push(Act::Hardware); }
                 }
             }
@@ -1811,7 +1852,7 @@ fn tab_title(t: &Tab) -> String {
 }
 fn load_layout(ndocs: usize, project: &str) -> Option<(DockState<Tab>, docks::Docks<Tab>)> {
     // layout2.json: the layout with the right-hand pane (the older layout.json had Properties under Sources and is not read)
-    let text = std::fs::read_to_string(config::dir().join("layout2.json")).ok()?;
+    let text = similera_core::fsx::read_to_string(config::dir().join("layout2.json")).ok()?;
     parse_layout(&text, ndocs, project)
 }
 
@@ -1864,9 +1905,50 @@ fn vsep(ui: &mut Ui, p: &Palette) {
     ui.painter().vline(r.center().x, r.shrink2(vec2(0.0, 4.0)).y_range(), Stroke::new(1.0, p.border));
 }
 
+/// SIMILERA Web: files chosen in the browser's file picker arrive here a few frames after the dialog was opened. They are announced; opening them
+/// in the project needs the browser's file store (report 78, `fsx`), which is not part of this step.
+/// SIMILERA Web: the title of the picker of File > Open Project from Zip (its files arrive in `App::web_picked`).
+const OPEN_ZIP_TITLE: &str = "Open Project from Zip";
+
+impl App {
+    /// SIMILERA Web: files chosen in the browser's picker are written into the virtual file system where the dialog wanted them: a project zip
+    /// is unpacked into the projects folder and opened; files for Add existing files / Add source files go to the uploads folder and into the
+    /// wizard's list (copied into the project on Apply, as on the desktop); anything else is kept in the uploads folder. Never called on the desktop.
+    fn web_picked(&mut self, p: dlgutil::Picked) {
+        let up = config::dir().join("uploads");
+        let mut paths = vec![];
+        for (name, bytes) in &p.files {
+            let n: String = name.chars().map(|c| if c == '/' || c == '\\' || c == ':' { '_' } else { c }).collect();
+            let dst = up.join(if n.is_empty() { "upload".to_string() } else { n });
+            match similera_core::fsx::create_dir_all(&up).and_then(|_| similera_core::fsx::write(&dst, bytes)) {
+                Ok(()) => paths.push(dst),
+                Err(e) => { self.s.say(Sev::Error, "web", format!("cannot store {name}: {e}")); }
+            }
+        }
+        match p.title.as_str() {
+            OPEN_ZIP_TITLE => for z in paths {
+                match similera_core::projzip::unpack(&z, &config::dir().join("projects")) {
+                    Ok(d) => { let _ = similera_core::fsx::remove_file(&z); self.s.say(Sev::Info, "web", format!("{} unpacked to {}", z.display(), d.display())); self.open_project(&d); }
+                    Err(e) => { self.s.say(Sev::Error, "web", format!("Open Project from Zip: {e}")); self.s.toast(Sev::Error, e); }
+                }
+            },
+            "Add existing files" => for x in paths { if !self.s.ep.cur.add.contains(&x) { self.s.ep.cur.add.push(x); } },
+            "Add source files" => for x in paths { if !self.s.wiz.files.contains(&x) { self.s.wiz.files.push(x); } },
+            t => {
+                let names: Vec<String> = paths.iter().map(|x| x.display().to_string()).collect();
+                let what = if t.is_empty() { String::new() } else { format!(" for \"{t}\"") };
+                if !names.is_empty() {
+                    self.s.say(Sev::Info, "web", format!("Received{what}: {} (this dialog cannot use a browser file yet; the files are kept there)", names.join(", ")));
+                    self.s.toast(Sev::Info, format!("Received {}{what}", names.join(", ")));
+                }
+            }
+        }
+    }
+}
+
 fn pick_folder(title: &str, start: &str) -> Option<PathBuf> {
     let mut d = dlgutil::file_dialog().set_title(title); // S20: owned by the main window
-    if !start.is_empty() && Path::new(start).exists() { d = d.set_directory(start); }
+    if !start.is_empty() && Path::new(start).fs_exists() { d = d.set_directory(start); }
     d.pick_folder()
 }
 
@@ -1897,13 +1979,18 @@ impl App {
                 ui.separator();
                 // G-06: one zip of the project for submission (sources, constraints, memory files, the project file; build/ and waveform dumps left out)
                 if ui.button("Archive Project...").on_hover_text("Save all files, then write one .zip of the project with a list of its files and their SHA-256 sums: for handing in a lab or moving the project. Build output and waveform files are left out.").clicked() { self.s.acts.push(Act::Archive(false, None)); ui.close(); }
+                // SIMILERA Web: projects in and out of the browser as zip files (the Archive Project format)
+                if cfg!(target_arch = "wasm32") {
+                    if ui.button("Open Project from Zip...").on_hover_text("Choose a .zip written by Archive Project (or any zip holding one project folder): it is unpacked into the browser's projects folder and opened.").clicked() { dlgutil::FileDialog::new().set_title(OPEN_ZIP_TITLE).add_filter("Zip archive", &["zip"]).pick_file(); ui.close(); }
+                    if ui.button("Export Project as Zip...").on_hover_text("Save all files, then download one .zip of the project (the Archive Project format).").clicked() { self.s.acts.push(Act::Archive(false, None)); ui.close(); }
+                }
                 if ui.button("Archive Project with Run Folders...").on_hover_text("As Archive Project, and also the run folders (logs and reports of each run, without waveform files).").clicked() { self.s.acts.push(Act::Archive(true, None)); ui.close(); }
                     if ui.button("Export Project for Vivado...").on_hover_text("Save all files, then copy the sources, constraints and memory files to a folder with create_project.tcl: running that script in Vivado (Tools > Run Tcl Script) makes a Vivado project with the same part, top module and testbench.").clicked() { self.s.acts.push(Act::ExportVivado(None)); ui.close(); }
                 ui.separator();
                 if ui.button("Open Waveform VCD...").clicked() { self.s.acts.push(Act::WaveOpenVcd(false)); ui.close(); }
                 if ui.button("Save Waveform VCD...").clicked() { self.s.acts.push(Act::WaveSaveVcd(false)); ui.close(); }
-                ui.separator();
-                if ui.button("Exit").clicked() { ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close); }
+                // SIMILERA Web: a page is closed with the browser's own tab, so there is no Exit
+                if !web::WEB { ui.separator(); if ui.button("Exit").clicked() { ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close); } }
             });
             ui.menu_button(RichText::new("Edit").color(tx), |ui| {
                 if ui.add(egui::Button::new("Find").shortcut_text("Ctrl+F")).clicked() { self.s.acts.push(Act::Find(false)); ui.close(); }
@@ -1913,13 +2000,17 @@ impl App {
             });
             ui.menu_button(RichText::new("Flow").color(tx), |ui| {
                 for (st, name, key) in [(Step::Sim, "Run Simulation", "F5"), (Step::Vwf, "Waveform Simulation", ""), (Step::Synth, "Run Synthesis", "F6"), (Step::Impl, "Run Implementation", "F7"), (Step::Bit, "Generate Bitstream", "F8")] {
-                    if ui.add_enabled(!busy, egui::Button::new(name).shortcut_text(key)).clicked() { self.s.acts.push(Act::Run(st)); ui.close(); }
+                    let r = ui.add_enabled(!busy, egui::Button::new(name).shortcut_text(key));
+                    // SIMILERA Web: the build steps say why they do not run here; a click gives WEB-001
+                    let r = match web_need(&Act::Run(st)) { Some(n) => r.on_hover_text(web::text(n)), None => r };
+                    if r.clicked() { self.s.acts.push(Act::Run(st)); ui.close(); }
                 }
                 ui.separator();
                 if ui.add_enabled(busy, egui::Button::new("Stop")).clicked() { self.s.acts.push(Act::Stop); ui.close(); }
-                if ui.add_enabled(!busy, egui::Button::new("Check Design (Lint)")).on_hover_text("Pre-synthesis checks: latches, logic loops, multiple drivers, width and case warnings; findings appear in Messages").clicked() { self.s.acts.push(Act::Lint); ui.close(); }
-                if ui.add_enabled(!busy, egui::Button::new("Show Schematic")).on_hover_text("Block diagram of the RTL design from Yosys (modules and connections); click a box for its source line").clicked() { self.s.acts.push(Act::Schematic); ui.close(); }
-                if ui.add_enabled(!busy, egui::Button::new("Simulate Mapped Netlist")).on_hover_text("Post-synthesis functional simulation: the testbench on the RTL and on the mapped netlist from Yosys, compared at the clock edges (no delays)").clicked() { self.s.acts.push(Act::SimNet(None)); ui.close(); }
+                let web_tip = |r: egui::Response, a: &Act, own: &str| match web_need(a) { Some(n) => r.on_hover_text(web::tip(own, n)), None => r.on_hover_text(own) };
+                if web_tip(ui.add_enabled(!busy, egui::Button::new("Check Design (Lint)")), &Act::Lint, "Pre-synthesis checks: latches, logic loops, multiple drivers, width and case warnings; findings appear in Messages").clicked() { self.s.acts.push(Act::Lint); ui.close(); }
+                if web_tip(ui.add_enabled(!busy, egui::Button::new("Show Schematic")), &Act::Schematic, "Block diagram of the RTL design from Yosys (modules and connections); click a box for its source line").clicked() { self.s.acts.push(Act::Schematic); ui.close(); }
+                if web_tip(ui.add_enabled(!busy, egui::Button::new("Simulate Mapped Netlist")), &Act::SimNet(None), "Post-synthesis functional simulation: the testbench on the RTL and on the mapped netlist from Yosys, compared at the clock edges (no delays)").clicked() { self.s.acts.push(Act::SimNet(None)); ui.close(); }
                 if ui.button("Program Device / Hardware Manager").clicked() { self.s.acts.push(Act::Hardware); ui.close(); }
             });
             ui.menu_button(RichText::new("Tools").color(tx), |ui| {
@@ -1927,7 +2018,8 @@ impl App {
                 if ui.button("Edit Project...").on_hover_text("The project's files, top modules, board, part, pack and constraints (nothing is written until Apply)").clicked() { self.s.acts.push(Act::EditProject); ui.close(); }
                 if ui.button("Project Settings...").on_hover_text("This project's limits, saved in similera.proj").clicked() { self.s.acts.push(Act::Settings(Some(Section::Project))); ui.close(); }
                 if ui.add(egui::Button::new("Language Templates").shortcut_text("Ctrl+T")).clicked() { self.s.acts.push(Act::Templates); ui.close(); }
-                if ui.button("Check Environment...").on_hover_text("Tools, chip databases, folders and the board: what is missing and what to do").clicked() { self.s.acts.push(Act::CheckEnv); ui.close(); }
+                let own = "Tools, chip databases, folders and the board: what is missing and what to do";
+                if ui.button("Check Environment...").on_hover_text(match web_need(&Act::CheckEnv) { Some(n) => web::tip(own, n), None => own.to_string() }).clicked() { self.s.acts.push(Act::CheckEnv); ui.close(); }
                 ui.menu_button("Color theme", |ui| {
                     for t in theme::all_themes() { if ui.selectable_label(self.s.p.id == t.id, &t.name).clicked() { self.s.acts.push(Act::SetTheme(t.id.to_string())); ui.close(); } }
                 });
@@ -1969,6 +2061,8 @@ impl App {
     fn toolbar(&mut self, ui: &mut Ui) {
         let p = self.s.p;
         let busy = self.s.busy();
+        // SIMILERA Web: the tip of a step that needs a desktop program has the explanation (a click gives WEB-001)
+        let web_tip = |own: &str, a: &Act| match web_need(a) { Some(n) => web::tip(own, n), None => own.to_string() };
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             if toolbar_btn(ui, &p, Icon::Save, p.dim, "Save", true, "Save the open file (Ctrl+S)") { self.s.acts.push(Act::Save); }
@@ -1976,9 +2070,9 @@ impl App {
             if toolbar_btn(ui, &p, Icon::Play, p.ok, "Run Simulation", !busy, "Compile and run the testbench (F5)") { self.s.acts.push(Act::Run(Step::Sim)); }
             if toolbar_btn(ui, &p, Icon::Chip, p.ok, "Board Simulation", true, "Show Board Simulation: the project's board, drawn, run in the simulator; nothing is sent to a board") { self.s.acts.push(Act::Board); }
             vsep(ui, &p);
-            if toolbar_btn(ui, &p, Icon::Gear, p.accent, "Run Synthesis", !busy, "Yosys: synthesize for the project's part (F6)") { self.s.acts.push(Act::Run(Step::Synth)); }
-            if toolbar_btn(ui, &p, Icon::Chip, p.accent, "Run Implementation", !busy, "nextpnr: place and route (F7)") { self.s.acts.push(Act::Run(Step::Impl)); }
-            if toolbar_btn(ui, &p, Icon::Bits, p.accent, "Generate Bitstream", !busy, "fpga-as: write the bitstream (F8)") { self.s.acts.push(Act::Run(Step::Bit)); }
+            if toolbar_btn(ui, &p, Icon::Gear, p.accent, "Run Synthesis", !busy, &web_tip("Yosys: synthesize for the project's part (F6)", &Act::Run(Step::Synth))) { self.s.acts.push(Act::Run(Step::Synth)); }
+            if toolbar_btn(ui, &p, Icon::Chip, p.accent, "Run Implementation", !busy, &web_tip("nextpnr: place and route (F7)", &Act::Run(Step::Impl))) { self.s.acts.push(Act::Run(Step::Impl)); }
+            if toolbar_btn(ui, &p, Icon::Bits, p.accent, "Generate Bitstream", !busy, &web_tip("fpga-as: write the bitstream (F8)", &Act::Run(Step::Bit))) { self.s.acts.push(Act::Run(Step::Bit)); }
             vsep(ui, &p);
             if toolbar_btn(ui, &p, Icon::Plug, p.warn, "Program Device", true, "Detect the board and load the bitstream into SRAM (Hardware Manager)") { self.s.acts.push(Act::Hardware); }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -2008,15 +2102,18 @@ impl App {
                 ui.add_space(18.0);
                 ui.label(RichText::new("Ready").color(p.dim));
             }
-            ui.separator();
-            ui.label(RichText::new(format!("Project: {}", self.s.proj.name)).color(p.dim));
-            ui.label(RichText::new(format!("Part: {}", self.s.proj.part)).color(p.dim));
-            ui.label(RichText::new(format!("Top: {}", if self.s.proj.top.is_empty() { "-" } else { &self.s.proj.top })).color(p.dim));
+            // SIMILERA Web on a narrow page (phones): project and part are in the title bar; here they would run under the right-hand side
+            if !(web::WEB && ui.ctx().content_rect().width() < web::NARROW_W) {
+                ui.separator();
+                ui.label(RichText::new(format!("Project: {}", self.s.proj.name)).color(p.dim));
+                ui.label(RichText::new(format!("Part: {}", self.s.proj.part)).color(p.dim));
+                ui.label(RichText::new(format!("Top: {}", if self.s.proj.top.is_empty() { "-" } else { &self.s.proj.top })).color(p.dim));
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(8.0);
                 ui.label(RichText::new(format!("Ln {}, Col {}", self.s.cur.0, self.s.cur.1)).monospace().color(p.dim));
                 ui.separator();
-                if self.s.cfg.live_check {
+                if self.s.cfg.live_check && !web::WEB {
                     let (t, lv) = self.s.live.summary();
                     let c = match lv { Some(similera_core::messages::Sev::Error) => p.err, Some(_) => p.warn, None => p.dim };
                     // a long reason (a folder path) would run over the project's name and part on the left: shortened, in full on hover
@@ -2119,7 +2216,7 @@ impl App {
     fn layout_json(&self) -> Option<String> { serde_json::to_string(&docks::Saved { dock: self.dock.clone(), docks: self.docks.clone(), project: self.s.proj.dir.display().to_string() }).ok() }
 
     fn save_layout(&mut self) {
-        if let Some(j) = self.layout_json() { if j != self.last_layout { let _ = std::fs::create_dir_all(config::dir()); let _ = std::fs::write(config::dir().join("layout2.json"), &j); self.last_layout = j; } }
+        if let Some(j) = self.layout_json() { if j != self.last_layout { let _ = similera_core::fsx::create_dir_all(config::dir()); let _ = similera_core::fsx::write(config::dir().join("layout2.json"), &j); self.last_layout = j; } }
     }
 
     /// The central area: the dock tree with a Maximize Pane button at the right end of each tab bar, or the maximized tab under its header.
@@ -2398,7 +2495,7 @@ impl App {
     fn finish_and_clear(&mut self, files: &[PathBuf]) {
         let dir = self.s.proj.dir.clone();
         let root = config::dir().join("projects");
-        let unsafe_dir = !dir.join("similera.proj").is_file() || dir.parent().map_or(true, |p| p.parent().is_none()) || dir == root;
+        let unsafe_dir = !dir.join("similera.proj").fs_is_file() || dir.parent().map_or(true, |p| p.parent().is_none()) || dir == root;
         if unsafe_dir { self.s.toast(Sev::Error, format!("Not cleared: {} is not a project folder that can be deleted", dir.display())); return; }
         // close the project first, so no editor holds its files
         self.s.proj = Project { name: "empty".into(), dir: root.clone(), part: project::PARTS[0].into(), top: String::new(), format: 0, extra: vec![], docs: vec![] };
@@ -2408,11 +2505,11 @@ impl App {
         let key = self.s.lab.key.take();
         self.s.lab = lab1::State::default();
         self.s.lab.key = key;
-        let r_dir = std::fs::remove_dir_all(&dir);
+        let r_dir = similera_core::fsx::remove_dir_all(&dir);
         // the files made from the project (zip, saved file) and the downloaded file it was opened from
         let mut gone: Vec<PathBuf> = files.to_vec();
         if let Some(f) = self.s.labpc.opened_from.take() { gone.push(f); }
-        let r_zip = gone.iter().filter(|f| f.is_file()).map(std::fs::remove_file).find(|r| r.is_err()).unwrap_or(Ok(()));
+        let r_zip = gone.iter().filter(|f| f.fs_is_file()).map(similera_core::fsx::remove_file).find(|r| r.is_err()).unwrap_or(Ok(()));
         lab1::forget(&dir);
         let d = dir.display().to_string();
         self.s.cfg.recent.retain(|r| !r.eq_ignore_ascii_case(&d));
@@ -2428,7 +2525,7 @@ impl App {
     /// Lab PC mode: Open Saved Project: a `.simlock` (Save for later) or a project `.zip`, unpacked next to the file and opened; a file of
     /// other students is refused (`.simlock`) or noted in the project's history (`.zip`).
     fn open_saved(&mut self, file: Option<PathBuf>) {
-        let Some(f) = file.or_else(|| rfd::FileDialog::new().set_title("Open Saved Project").add_filter("SIMILERA saved project", &["simlock", "zip"]).pick_file()) else { return };
+        let Some(f) = file.or_else(|| crate::dlgutil::FileDialog::new().set_title("Open Saved Project").add_filter("SIMILERA saved project", &["simlock", "zip"]).pick_file()) else { return };
         let dest = f.parent().map(Path::to_path_buf).unwrap_or_else(|| config::dir().join("projects"));
         match similera_core::labsave::open_saved(&f, &self.s.labpc.ids, &dest) {
             Ok(o) => {
@@ -2453,9 +2550,9 @@ impl App {
         let root = config::dir().join("projects");
         let mut done = vec![];
         for d in dirs {
-            if !d.join("similera.proj").is_file() || d.parent().map_or(true, |p| p.parent().is_none()) || *d == root { continue; }
+            if !d.join("similera.proj").fs_is_file() || d.parent().map_or(true, |p| p.parent().is_none()) || *d == root { continue; }
             if *d == self.s.proj.dir { continue; }
-            if std::fs::remove_dir_all(d).is_ok() { lab1::forget(d); done.push(d.display().to_string()); }
+            if similera_core::fsx::remove_dir_all(d).is_ok() { lab1::forget(d); done.push(d.display().to_string()); }
         }
         self.s.cfg.recent.retain(|r| !done.iter().any(|x| x.eq_ignore_ascii_case(r)));
         self.s.cfg.save();
@@ -2521,13 +2618,13 @@ impl App {
     /// Writes a new source file of the project (a template as a file), adds it to the project (`sources=` in similera.proj) and opens it. Never overwrites.
     fn add_source_file(&mut self, name: &str, text: &str) {
         let Some((lang, kind)) = project::classify(name) else { self.s.toast(Sev::Error, format!("{name} is not a source file")); return };
-        if self.s.proj.dir.join(name).exists() || self.s.proj.docs.iter().any(|d| d.name == name) {
+        if self.s.proj.dir.join(name).fs_exists() || self.s.proj.docs.iter().any(|d| d.name == name) {
             self.s.toast(Sev::Error, format!("{name} already exists: change the module name in the form"));
             self.s.say(Sev::Error, "flow", format!("PRJ-005: {name} already exists in the project; nothing was written"));
             return;
         }
         let path = self.s.proj.dir.join(name);
-        if let Err(e) = std::fs::write(&path, text) { self.s.say(Sev::Error, "flow", format!("PRJ-003: cannot write {name}: {e}")); self.s.toast(Sev::Error, format!("cannot write {name}")); return; }
+        if let Err(e) = similera_core::fsx::write(&path, text) { self.s.say(Sev::Error, "flow", format!("PRJ-003: cannot write {name}: {e}")); self.s.toast(Sev::Error, format!("cannot write {name}")); return; }
         self.s.proj.docs.push(Doc { name: name.to_string(), path, lang, kind, text: text.to_string(), saved: text.to_string() });
         let i = self.s.proj.docs.len() - 1;
         if kind == Kind::Design {
@@ -2546,6 +2643,8 @@ impl App {
     fn handle(&mut self, ctx: &egui::Context) {
         let acts: Vec<Act> = self.s.acts.drain(..).collect();
         for a in acts {
+            // SIMILERA Web: an action that needs a desktop program is answered with WEB-001 instead (never on the desktop)
+            if let Some(n) = web_need(&a) { self.s.web_off(n); self.show_tab(Tab::Output); continue; }
             match a {
                 Act::Run(st) => { self.s.out_tab = OutTab::Messages; self.s.request_run(ctx, st); }
                 Act::RunNoLint(st) => { self.s.out_tab = OutTab::Messages; self.s.start_run(ctx, st); }
@@ -2612,7 +2711,7 @@ impl App {
                     let seed = ss::seed_from_netlist(&md, &blocks, &name);
                     let path = self.s.proj.dir.join(format!("{name}.simsch"));
                     let text = ss::to_text(&seed.doc);
-                    match std::fs::write(&path, &text) {
+                    match similera_core::fsx::write(&path, &text) {
                         Err(e) => self.s.say(Sev::Error, "schematic", format!("cannot write {}: {e}", path.display())),
                         Ok(_) => {
                             if let Some(j) = self.s.upsert_doc(&path, &text) {
@@ -2630,7 +2729,7 @@ impl App {
                     use similera_core::simsch as ss;
                     let sheet = self.s.proj.docs.iter().position(|d| d.kind == Kind::Schematic && ss::parse(&d.text).map_or(false, |x| ss::gen_path(&d.path, &x).file_name().map_or(false, |f| f.to_string_lossy() == file)));
                     let Some(j) = sheet else { self.s.toast(Sev::Warning, format!("{file} was not generated by a schematic of this project")); continue };
-                    let vtext = self.s.proj.docs.iter().find(|d| d.name == file).map(|d| d.text.clone()).or_else(|| std::fs::read_to_string(self.s.proj.dir.join(&file)).ok()).unwrap_or_default();
+                    let vtext = self.s.proj.docs.iter().find(|d| d.name == file).map(|d| d.text.clone()).or_else(|| similera_core::fsx::read_to_string(self.s.proj.dir.join(&file)).ok()).unwrap_or_default();
                     let id = vtext.lines().nth(line.saturating_sub(1) as usize).and_then(ss::part_of_line).or_else(|| Some(label.clone()).filter(|l| ss::is_ident(l)));
                     let found = id.as_ref().map_or(false, |id| self.s.sch_state(j).map_or(false, |st| st.select_ref(&ss::Ref::Part(id.clone()))));
                     self.s.acts.push(Act::Open(j));
@@ -2644,7 +2743,7 @@ impl App {
                     let Ok(d) = ss::parse(&self.s.proj.docs[i].saved) else { continue };
                     let vp = ss::gen_path(&self.s.proj.docs[i].path, &d);
                     let file = vp.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
-                    let line = std::fs::read_to_string(&vp).ok().and_then(|t| ss::part_line(&t, &id));
+                    let line = similera_core::fsx::read_to_string(&vp).ok().and_then(|t| ss::part_line(&t, &id));
                     let Some(line) = line else { self.s.toast(Sev::Warning, format!("{id} is not in {file} yet: save the drawing (Ctrl+S) first")); continue };
                     self.show_central_tab(Tab::Schematic);
                     if !self.s.schem.has_graph() { self.s.schem.select_later(&id); self.s.acts.push(Act::Schematic); self.s.toast(Sev::Info, "Making the RTL view first ..."); continue; }
@@ -2723,6 +2822,8 @@ impl App {
                 Act::FontReset => self.s.set_editor_pt(14.0),
                 Act::FontStep(d) => { let v = self.s.cfg.editor_pt + d; self.s.set_editor_pt(v); }
                 Act::ToggleRibbon => { self.s.cfg.ribbon_collapsed = !self.s.cfg.ribbon_collapsed; self.s.ribbon_overlay = false; self.s.cfg.save(); }
+                Act::ToggleFull if web::WEB => {}   // SIMILERA Web: full screen is the browser's own (F11)
+                Act::TogglePin if web::WEB => {}    // and a page cannot stay on top of other windows
                 Act::ToggleFull => {
                     // Entering full screen from a maximized window left the window stuck (Windows keeps the maximized state and the exit does nothing), so a
                     // maximized window is restored first, full screen is entered a moment later, and leaving full screen maximizes it again.
@@ -2782,7 +2883,7 @@ impl App {
                     // the generated file must be the schematic's own (not kept after a hand edit)
                     let vp = ss::gen_path(&self.s.proj.docs[i].path, &d);
                     let src_sha = similera_core::pack::sha256_hex(self.s.proj.docs[i].saved.as_bytes());
-                    let current = std::fs::read_to_string(&vp).map(|t| ss::generated_state(&t) == ss::GenState::Clean { source_sha: src_sha }).unwrap_or(false);
+                    let current = similera_core::fsx::read_to_string(&vp).map(|t| ss::generated_state(&t) == ss::GenState::Clean { source_sha: src_sha }).unwrap_or(false);
                     if !current {
                         self.s.say(Sev::Error, "schematic", format!("{name} not simulated: {} is not the Verilog of the schematic (answer Overwrite to write it)", vp.file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or_default()));
                         continue;
@@ -2799,17 +2900,17 @@ impl App {
                     // S23: ask for the name and the type first (the file is written by add_source_file on Create)
                     if self.s.wiz.open { self.s.toast(Sev::Warning, "Finish or cancel New Project first"); continue; }
                     let (dir, docs) = (self.s.proj.dir.clone(), self.s.proj.docs.iter().map(|d| d.name.to_ascii_lowercase()).collect::<Vec<_>>());
-                    self.s.addsrc.open_with(&|f: &str| dir.join(f).exists() || docs.contains(&f.to_ascii_lowercase()));
+                    self.s.addsrc.open_with(&|f: &str| dir.join(f).fs_exists() || docs.contains(&f.to_ascii_lowercase()));
                 }
                 Act::NewSchematic => {
                     // schematic_<n>.simsch with module schematic_<n> (its generated file is schematic_<n>.v); neither file may exist yet
                     let dir = self.s.proj.dir.clone();
                     let mut n = 1;
-                    while dir.join(format!("schematic_{n}.simsch")).exists() || dir.join(format!("schematic_{n}.v")).exists() || self.s.proj.docs.iter().any(|d| d.name == format!("schematic_{n}.simsch")) { n += 1; }
+                    while dir.join(format!("schematic_{n}.simsch")).fs_exists() || dir.join(format!("schematic_{n}.v")).fs_exists() || self.s.proj.docs.iter().any(|d| d.name == format!("schematic_{n}.simsch")) { n += 1; }
                     let (name, module) = (format!("schematic_{n}.simsch"), format!("schematic_{n}"));
                     let text = similera_core::simsch::to_text(&similera_core::simsch::Doc::new(&module));
                     let path = dir.join(&name);
-                    match std::fs::write(&path, &text) {
+                    match similera_core::fsx::write(&path, &text) {
                         Err(e) => { self.s.say(Sev::Error, "schematic", format!("PRJ-003: cannot write {name}: {e}")); self.s.toast(Sev::Error, format!("cannot write {name}")); }
                         Ok(()) => {
                             if let Some(i) = self.s.upsert_doc(&path, &text) {
@@ -2824,7 +2925,7 @@ impl App {
                     let dir = self.s.proj.dir.clone();
                     let src = self.s.proj.docs.iter().find(|d| d.kind == Kind::Design && project::module_names(&d.text).iter().any(|m| *m == module)).map(|d| d.text.clone());
                     let docs: Vec<String> = self.s.proj.docs.iter().map(|d| d.name.to_ascii_lowercase()).collect();
-                    let name = similera_core::tbgen::file_name(&module, &|n| dir.join(n).exists() || docs.contains(&n.to_ascii_lowercase()));
+                    let name = similera_core::tbgen::file_name(&module, &|n| dir.join(n).fs_exists() || docs.contains(&n.to_ascii_lowercase()));
                     let stem = name.trim_end_matches(".sv").to_string();
                     // the clock period of the project's constraints (create_clock), 10 ns when there is none
                     let period = similera_core::flow::Cfg::base(&self.s.proj, &self.s.tools()).freq;
@@ -2833,7 +2934,7 @@ impl App {
                         Err(e) => { self.s.say(Sev::Error, "flow", format!("New Testbench: {e}")); self.s.toast(Sev::Error, "New Testbench: see Messages"); }
                         Ok(text) => {
                             let path = dir.join(&name);
-                            match std::fs::write(&path, &text) {
+                            match similera_core::fsx::write(&path, &text) {
                                 Err(e) => { self.s.say(Sev::Error, "flow", format!("PRJ-003: cannot write {name}: {e}")); self.s.toast(Sev::Error, format!("cannot write {name}")); }
                                 Ok(()) => {
                                     self.s.proj.set("sim_top", &stem);
@@ -2869,7 +2970,7 @@ impl App {
                     let i = self.s.active_doc;
                     if i < self.s.proj.docs.len() {
                         let d = &mut self.s.proj.docs[i];
-                        match std::fs::write(&d.path, &d.text) {
+                        match similera_core::fsx::write(&d.path, &d.text) {
                             Ok(_) => {
                                 d.saved = d.text.clone(); let n = d.name.clone(); let sch = d.kind == Kind::Schematic;
                                 self.s.say(Sev::Info, "flow", format!("Saved {n}")); self.s.toast(Sev::Info, format!("Saved {n}"));
@@ -2883,10 +2984,10 @@ impl App {
                     if let Err(e) = self.s.save_all_files() { self.s.say(Sev::Error, "flow", e); }
                     let dir = self.s.proj.dir.clone();
                     let start = dir.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| dir.clone());
-                    let dest = to.or_else(|| rfd::FileDialog::new().set_title("Archive Project").set_directory(&start).set_file_name(similera_core::archive::default_name(&dir)).add_filter("Zip archive", &["zip"]).save_file());
+                    let dest = to.or_else(|| crate::dlgutil::FileDialog::new().set_title("Archive Project").set_directory(&start).set_file_name(similera_core::archive::default_name(&dir)).add_filter("Zip archive", &["zip"]).save_download());
                     if let Some(d) = dest {
                         match similera_core::archive::write(&dir, &d, similera_core::archive::Opts { with_runs: runs }) {
-                            Ok(s) => { self.s.say(Sev::Info, "flow", similera_core::archive::describe(&s)); self.s.toast(Sev::Info, format!("Project archived: {} ({} files)", d.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), s.files)); }
+                            Ok(s) => { if let Err(e) = dlgutil::finish_download(&d) { self.s.say(Sev::Error, "flow", format!("Archive Project: {e}")); } self.s.say(Sev::Info, "flow", similera_core::archive::describe(&s)); self.s.toast(Sev::Info, format!("Project archived: {} ({} files)", d.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), s.files)); }
                             Err(e) => { self.s.say(Sev::Error, "flow", format!("Archive Project: {e}")); self.s.toast(Sev::Error, format!("Archive Project failed: {e}")); }
                         }
                     }
@@ -2896,8 +2997,8 @@ impl App {
                     let dir = self.s.proj.dir.clone();
                     let start = dir.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| dir.clone());
                     // the folder picked is used when it is empty or an earlier export; otherwise the export goes into <picked>/<project>-vivado
-                    let dest = to.or_else(|| rfd::FileDialog::new().set_title("Export Project for Vivado: choose a folder").set_directory(&start).pick_folder()).map(|d| {
-                        let usable = std::fs::read_dir(&d).map(|mut r| r.next().is_none()).unwrap_or(true) || d.join(similera_core::vexport::README).is_file();
+                    let dest = to.or_else(|| crate::dlgutil::FileDialog::new().set_title("Export Project for Vivado: choose a folder").set_directory(&start).pick_folder()).map(|d| {
+                        let usable = similera_core::fsx::read_dir(&d).map(|mut r| r.next().is_none()).unwrap_or(true) || d.join(similera_core::vexport::README).fs_is_file();
                         if usable { d } else { d.join(similera_core::vexport::default_dir(&dir).file_name().unwrap_or_default()) }
                     });
                     if let Some(d) = dest {
@@ -2921,6 +3022,9 @@ impl App {
                 Act::TogglePin => { let on = !win_is_topmost(self.hwnd).unwrap_or(self.s.cfg.pin_top); set_topmost(self.hwnd, on); self.s.cfg.pin_top = on; self.s.cfg.save(); self.s.toast(Sev::Info, if on { "Window kept on top" } else { "Window no longer kept on top" }.to_string()); }
                 Act::Stop => {
                     if let Some(j) = &self.s.job { j.cancel.store(true, std::sync::atomic::Ordering::Relaxed); self.s.cancelled = true; }
+                    // SIMILERA Web: the Worker does not watch job.cancel; this ends it and the job with Done { ok: false }
+                    #[cfg(target_arch = "wasm32")]
+                    if self.s.job.is_some() { similera_core::webclient::cancel(); }
                     if let Some(j) = &self.s.lint_job { j.cancel.store(true, std::sync::atomic::Ordering::Relaxed); }
                     self.s.net.cancel();
                 }
@@ -2938,12 +3042,12 @@ impl App {
                     } else { self.s.toast(Sev::Warning, format!("{f} is not part of the project")); }
                 }
                 Act::WaveOpenVcd(sim) => {
-                    let Some(f) = test_hook("SIMILERA_VCD").map(PathBuf::from).or_else(|| rfd::FileDialog::new().add_filter("Value change dump", &["vcd"]).set_title("Open VCD").pick_file()) else { continue };
-                    match std::fs::read_to_string(&f).map_err(|e| e.to_string()).and_then(|t| vcd::parse(&t)) {
+                    let Some(f) = test_hook("SIMILERA_VCD").map(PathBuf::from).or_else(|| crate::dlgutil::FileDialog::new().add_filter("Value change dump", &["vcd"]).set_title("Open VCD").pick_file()) else { continue };
+                    match similera_core::fsx::read_to_string(&f).map_err(|e| e.to_string()).and_then(|t| vcd::parse(&t)) {
                         Ok(v) => {
                             let m = if sim { self.s.simwave.load_vcd(&v) } else { self.s.wave.load_vcd(&v) }; self.s.say(Sev::Info, "sim", m);
                             // view state (bus radix, expanded buses, cursors, zoom) saved beside the VCD as <name>.simwave
-                            if let Ok(t) = std::fs::read_to_string(f.with_extension("simwave")) {
+                            if let Ok(t) = similera_core::fsx::read_to_string(f.with_extension("simwave")) {
                                 let w = if sim { &mut self.s.simwave } else { &mut self.s.wave };
                                 match w.apply_view(&t) { Ok(n) => self.s.say(Sev::Info, "sim", format!("View settings restored for {n} signal(s) from {}", f.with_extension("simwave").display())), Err(e) => self.s.say(Sev::Warning, "sim", format!("Ignored {}: {e}", f.with_extension("simwave").display())) }
                             }
@@ -2954,8 +3058,8 @@ impl App {
                 }
                 // G-11 (W3): another VCD file compared with this waveform (SIMILERA_CMP_VCD names the file for the checks)
                 Act::WaveCompareVcd(sim) => {
-                    let Some(f) = test_hook("SIMILERA_CMP_VCD").map(PathBuf::from).or_else(|| rfd::FileDialog::new().add_filter("Value change dump", &["vcd"]).set_title("Compare with VCD").pick_file()) else { continue };
-                    match std::fs::read_to_string(&f).map_err(|e| e.to_string()).and_then(|t| vcd::parse(&t)) {
+                    let Some(f) = test_hook("SIMILERA_CMP_VCD").map(PathBuf::from).or_else(|| crate::dlgutil::FileDialog::new().add_filter("Value change dump", &["vcd"]).set_title("Compare with VCD").pick_file()) else { continue };
+                    match similera_core::fsx::read_to_string(&f).map_err(|e| e.to_string()).and_then(|t| vcd::parse(&t)) {
                         Ok(v) => {
                             let label = f.file_name().map_or("the other file".to_string(), |n| n.to_string_lossy().to_string());
                             let m = if sim { self.s.simwave.compare_with(&v, &label) } else { self.s.wave.compare_with(&v, &label) };
@@ -2965,12 +3069,12 @@ impl App {
                     }
                 }
                 Act::WaveSaveVcd(sim) => {
-                    let Some(f) = test_hook("SIMILERA_VCD").map(PathBuf::from).or_else(|| rfd::FileDialog::new().add_filter("Value change dump", &["vcd"]).set_file_name("waveform.vcd").set_title("Save VCD").save_file()) else { continue };
+                    let Some(f) = test_hook("SIMILERA_VCD").map(PathBuf::from).or_else(|| crate::dlgutil::FileDialog::new().add_filter("Value change dump", &["vcd"]).set_file_name("waveform.vcd").set_title("Save VCD").save_file()) else { continue };
                     let text = if sim { self.s.simwave.to_vcd() } else { self.s.wave.to_vcd() };
-                    match std::fs::write(&f, text) {
+                    match similera_core::fsx::write(&f, text) {
                         Ok(_) => {
                             let view = if sim { self.s.simwave.view_json() } else { self.s.wave.view_json() };
-                            let _ = std::fs::write(f.with_extension("simwave"), view);
+                            let _ = similera_core::fsx::write(f.with_extension("simwave"), view);
                             self.s.toast(Sev::Info, format!("Saved {} (and its .simwave view settings)", f.display()))
                         }
                         Err(e) => self.s.toast(Sev::Error, format!("cannot save: {e}")),
@@ -2989,12 +3093,12 @@ impl App {
         if self.s.win_about {
             let mut open = !crate::esc_top(ctx, "About SIMILERA");
             let ppp = ctx.pixels_per_point();
-            egui::Window::new(format!("About {}", similera_core::PRODUCT)).id(egui::Id::new("About SIMILERA")).open(&mut open).collapsible(false).vscroll(true).max_height((ctx.content_rect().height() - 24.0).max(120.0)).constrain_to(ctx.content_rect().shrink(8.0)).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
+            egui::Window::new(format!("About {}", similera_core::PRODUCT)).id(egui::Id::new("About SIMILERA")).open(&mut open).collapsible(false).max_width(web::fit_w(ctx)).vscroll(true).max_height((ctx.content_rect().height() - 24.0).max(120.0)).constrain_to(ctx.content_rect().shrink(8.0)).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
                 if let Some(w) = &self.s.logo_wm { let bg = ui.visuals().window_fill; logo::show(ui, &mut self.s.logo_anim, [&w[0], &w[1]], &p.logo, bg, 120.0, self.s.cfg.animate_logo, false); } else if let Some(l) = &self.s.logo { let r = ui.allocate_exact_size(vec2(150.0 * 2.0, 40.0), Sense::hover()).0; logo::paint_wordmark(ui.painter(), [&l[0], &l[1]], r, &p.logo); } else { ui.label(RichText::new("SIMILERA").size(22.0).strong()); }
                 if similera_core::EDITION == "lab" { ui.label(RichText::new(similera_core::PRODUCT).size(18.0).strong().color(p.accent)); }
                 ui.label("SIMulation and Implementation Lab for Education on Reconfigurable Arrays");
                 ui.add_space(6.0);
-                ui.label(RichText::new(format!("{} version {} ({}; built on egui 0.38 + egui_dock 0.23)", similera_core::PRODUCT, similera_core::VERSION, if similera_core::EDITION == "lab" { "lab edition: no command line" } else { "full edition" })).color(p.dim));
+                ui.label(RichText::new(format!("{} version {} ({}; built on egui 0.38 + egui_dock 0.23)", similera_core::PRODUCT, similera_core::SHOWN_VERSION, if cfg!(feature = "web") { "runs in the browser" } else if similera_core::EDITION == "lab" { "lab edition: no command line" } else { "full edition" })).color(p.dim));
                 ui.label(RichText::new("Copyright (c) 2026 Sajid Muhaimin Choudhury.").color(p.dim));
                 ui.label(RichText::new("Licensed under the Apache License, Version 2.0 (LICENSE and NOTICES.md in the program folder).").color(p.dim));
                 credit_line(ui, &p);
@@ -3057,7 +3161,7 @@ impl App {
                 for n in notes { self.s.say(Sev::Warning, "flow", n); }
                 self.s.toast(Sev::Info, "Project created");
                 // U-6: a sample brings a student README; it opens read-only beside the top module
-                if self.s.proj.dir.join("README.md").is_file() { self.s.readme = None; self.show_central_tab(Tab::Readme); }
+                if self.s.proj.dir.join("README.md").fs_is_file() { self.s.readme = None; self.show_central_tab(Tab::Readme); }
             }
             // S22: Create did not proceed: say why in Messages too (the wizard shows it beside its buttons)
             ui_wizard::Out::Failed(why) => { self.s.say(Sev::Error, "flow", format!("New Project: the project was not created: {why}")); self.s.toast(Sev::Error, "New Project: not created (see Messages)"); }
@@ -3066,7 +3170,7 @@ impl App {
         {
             // S23: the Add Source prompt
             let (dir, docs) = (self.s.proj.dir.clone(), self.s.proj.docs.iter().map(|d| d.name.to_ascii_lowercase()).collect::<Vec<_>>());
-            if let ui_addsrc::Out::Create { file, text } = ui_addsrc::show(ctx, &mut self.s.addsrc, &p, &|f: &str| dir.join(f).exists() || docs.contains(&f.to_ascii_lowercase())) { self.add_source_file(&file, &text); }
+            if let ui_addsrc::Out::Create { file, text } = ui_addsrc::show(ctx, &mut self.s.addsrc, &p, &|f: &str| dir.join(f).fs_exists() || docs.contains(&f.to_ascii_lowercase())) { self.add_source_file(&file, &text); }
         }
         self.s.disk_ask_window(ctx); // S11
         match ui_editproj::show(ctx, &mut self.s.ep, &p, &self.s.proj, self.s.packs.registry()) {
@@ -3080,7 +3184,7 @@ impl App {
             // S9: Open opens the text that is in the field now (forward slashes accepted); a Recent entry opens on a click
             let mut go: Option<PathBuf> = None;
             let area = dlgutil::dialog_area(ctx);
-            egui::Window::new("Open Project").id(egui::Id::new("Open Project")).open(&mut open).collapsible(false).vscroll(true).max_height(area.height().max(120.0)).constrain_to(area).resizable(false).default_width(520.0).anchor(Align2::CENTER_CENTER, area.center() - ctx.content_rect().center()).show(ctx, |ui| {
+            egui::Window::new("Open Project").id(egui::Id::new("Open Project")).open(&mut open).collapsible(false).vscroll(true).max_height(area.height().max(120.0)).constrain_to(area).resizable(false).default_width(520.0f32.min(web::fit_w(ctx))).max_width(web::fit_w(ctx)).anchor(Align2::CENTER_CENTER, area.center() - ctx.content_rect().center()).show(ctx, |ui| {
                 ui.label(RichText::new("A project is a folder of .v, .sv and .xdc files (optionally with a similera.proj file).").color(p.dim));
                 ui.horizontal(|ui| {
                     let r = ui.add(egui::TextEdit::singleline(&mut self.s.open_path).id(egui::Id::new("open_project_path")).desired_width(360.0).hint_text("Project folder"));
@@ -3147,7 +3251,7 @@ impl App {
         let level = self.s.cfg.level();
         // the text scrolls inside the window and the Copy / Close row stays in view below it, so nothing is cut off in a small window
         let body_max = (avail.height() - 170.0).max(90.0);
-        let shown = egui::Window::new("Explain this step").open(&mut open).collapsible(false).resizable(true).vscroll(false)
+        let shown = egui::Window::new("Explain this step").open(&mut open).collapsible(false).max_width(web::fit_w(ctx)).resizable(true).vscroll(false)
             .default_width(440.0f32.min(avail.width())).max_size(avail.size()).constrain_to(avail).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
             ui.label(RichText::new(&e.title).size(17.0).strong().color(p.text));
             ui.add_space(4.0);
@@ -3308,7 +3412,7 @@ impl App {
                                 ui.horizontal(|ui| {
                                     lab(ui, t);
                                     let def = self.s.cfg.default_tool(t).display().to_string();
-                                    let found = self.s.cfg.tool(t).exists();
+                                    let found = self.s.cfg.tool(t).fs_exists();
                                     let w = (ui.available_width() - 72.0).max(120.0);
                                     if ui.add(egui::TextEdit::singleline(&mut self.s.cfg.tools[i]).desired_width(w).hint_text(def)).changed() { self.s.settings_dirty = true; }
                                     ui.label(RichText::new(if found { "found" } else { "not found" }).color(if found { p.ok } else { p.err }));
@@ -3468,7 +3572,7 @@ fn settings_target(req: Option<Section>, last: Section) -> Section { req.unwrap_
 
 /// Why the Project page is greyed out: no project file (the program could not open or create a project and works on a placeholder).
 fn project_disabled_reason(proj: &Project) -> Option<&'static str> {
-    if proj.dir.join("similera.proj").is_file() { None } else { Some("No project is open: open or create one (Home > Open or New); its settings are saved in its similera.proj.") }
+    if proj.dir.join("similera.proj").fs_is_file() { None } else { Some("No project is open: open or create one (Home > Open or New); its settings are saved in its similera.proj.") }
 }
 
 /// Width of an item of the Settings category list (icon, then the name; "Tools and paths" is the longest).
@@ -3834,12 +3938,36 @@ fn rc_act(c: Rc, top: &str) -> Act {
     }
 }
 
+/// SIMILERA Web (EW-4): the desktop program an action needs, in the browser build only (None on the desktop and for every action that works
+/// in a browser). Simulation (Run Simulation, Waveform Simulation, Simulate schematic) is not listed: it comes to the browser through Icarus
+/// in a Web Worker (report 78, S-1).
+fn web_need(a: &Act) -> Option<web::Need> {
+    use ui_board::BoardCmd as B;
+    use web::Need as N;
+    if !web::WEB { return None; }
+    match a {
+        Act::Run(s) | Act::RunNoLint(s) => match s { Step::Synth => Some(N::Synth), Step::Impl => Some(N::Impl), Step::Bit => Some(N::Bit), Step::Sim | Step::Vwf => None },
+        Act::Lint => Some(N::Lint),
+        Act::Schematic => Some(N::Schematic),
+        Act::SimNet(_) => Some(N::SimNet),
+        Act::Device => Some(N::Device),
+        Act::Why(..) => Some(N::Cause),
+        Act::Hw(_) => Some(N::Program),
+        Act::CheckEnv => Some(N::CheckEnv),
+        // Simulate and Live run in the simulation Worker (Icarus) since the board simulation came to the browser; only Build needs Verilator
+        // (ew9: the ribbon's Simulate and Live answered WEB-001 although the pane's run them)
+        Act::BoardCmd(B::Build) => Some(N::BoardSim),
+        _ => None,
+    }
+}
+
 /// Where the shell shows a Board Simulation command of the ribbon before carrying it out: the pane; None for the Serial Monitor (its own tab,
 /// through Act::SerialMonitor).
 fn board_cmd_shows(c: ui_board::BoardCmd) -> Option<Tab> { if c == ui_board::BoardCmd::Serial { None } else { Some(Tab::Board) } }
 
 /// The state of a button this frame: enabled, on (a toggle), and the label, tip and icon when they differ from the table.
-struct RcState { enabled: bool, on: bool, label: Option<String>, tip: Option<String>, ic: Option<Icon>, col: Option<Color32> }
+/// `web_off` (SIMILERA Web): drawn greyed out, but a click still reaches the shell, which answers with WEB-001.
+struct RcState { enabled: bool, on: bool, label: Option<String>, tip: Option<String>, ic: Option<Icon>, col: Option<Color32>, web_off: bool }
 
 /// Which groups collapse to a drop-down (U-2 width rule): the least kept first (`keep`), the rightmost of equals first, until the rest fits
 /// in `avail`; then the folded ones that fit again open, the last folded first.
@@ -3934,8 +4062,9 @@ impl App {
         let fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
         let (rect, bar) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click_and_drag());
         a11y::name(&bar, "Title bar: drag to move the window, double-click to maximize", true);
-        if bar.drag_started_by(egui::PointerButton::Primary) && !fullscreen { vcmd(&ctx, egui::ViewportCommand::StartDrag); }
-        if bar.double_clicked() && !fullscreen { toggle_max(&ctx, hwnd, maximized); }
+        // SIMILERA Web: a page has no window to move or maximize, and no window buttons (the browser has its own)
+        if bar.drag_started_by(egui::PointerButton::Primary) && !fullscreen && !web::WEB { vcmd(&ctx, egui::ViewportCommand::StartDrag); }
+        if bar.double_clicked() && !fullscreen && !web::WEB { toggle_max(&ctx, hwnd, maximized); }
         ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             ui.add_space(4.0);
@@ -3961,14 +4090,14 @@ impl App {
             ui.label(RichText::new(version_label()).size(12.0).color(p.dim)).on_hover_text(format!("{} {}", similera_core::PRODUCT, similera_core::VERSION));
             ui.add_space(16.0);
             ui.label(RichText::new(format!("{}  \u{2013}  {}", self.s.proj.name, self.s.proj.part)).size(13.0).color(p.dim));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if !web::WEB { ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if win_button(ui, &p, Glyph::Close, 48.0, "Close") { vcmd(&ctx, egui::ViewportCommand::Close); }
                 if win_button(ui, &p, if fullscreen { Glyph::FullExit } else { Glyph::Full }, 44.0, if fullscreen { "Leave full screen (F11)" } else { "Full screen (F11)" }) { self.s.acts.push(Act::ToggleFull); }
                 let pinned = win_is_topmost(hwnd).unwrap_or(self.s.cfg.pin_top);
                 if win_button(ui, &p, if pinned { Glyph::PinOn } else { Glyph::Pin }, 40.0, if pinned { "Keep window on top: on" } else { "Keep window on top: off" }) { self.s.acts.push(Act::TogglePin); }
                 if win_button(ui, &p, if maximized { Glyph::Restore } else { Glyph::Max }, 44.0, if maximized { "Restore" } else { "Maximize" }) { if fullscreen { self.s.acts.push(Act::ToggleFull); } else { toggle_max(&ctx, hwnd, maximized); } }
                 if win_button(ui, &p, Glyph::Min, 44.0, "Minimize") { vcmd(&ctx, egui::ViewportCommand::Minimized(true)); }
-            });
+            }); }
         });
     }
 
@@ -3976,7 +4105,7 @@ impl App {
     fn rc_state(&self, it: &RItem, bc: &[ui_board::CmdState]) -> RcState {
         let busy = self.s.busy();
         let p = &self.s.p;
-        let mut st = RcState { enabled: true, on: false, label: None, tip: None, ic: None, col: None };
+        let mut st = RcState { enabled: true, on: false, label: None, tip: None, ic: None, col: None, web_off: false };
         match it.cmd {
             Rc::Sim | Rc::Vwf | Rc::Synth | Rc::Impl | Rc::Bit | Rc::Lint | Rc::Schematic | Rc::SimNet => { st.enabled = !busy; if busy { st.tip = Some(format!("{}\n\nA step is running: wait for it or Stop it.", it.tip)); } }
             Rc::Stop => { st.enabled = busy; if !busy { st.tip = Some("Nothing is running.".into()); } }
@@ -4013,6 +4142,11 @@ impl App {
                 }
             }
             _ => {}
+        }
+        // SIMILERA Web: a command that needs a desktop program is greyed out with the explanation; a click gives WEB-001
+        if let Some(n) = web_need(&rc_act(it.cmd, "")) {
+            let own = st.tip.take().unwrap_or_else(|| it.tip.to_string());
+            st.enabled = false; st.web_off = true; st.tip = Some(web::tip(&own, n));
         }
         st
     }
@@ -4131,7 +4265,7 @@ impl App {
                                 ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
                                 for (it, st) in g.items.iter().zip(sts) {
                                     let r = ribbon_small(ui, &p, st.ic.unwrap_or(it.ic), st.col.unwrap_or(tint(&p, it.tint)), &label_of(it, st), st.enabled, st.on, mark_of(it.cmd), st.tip.as_deref().unwrap_or(it.tip));
-                                    if r.clicked() && st.enabled { acts.push(rc_act(it.cmd, &top)); ui.close(); }
+                                    if r.clicked() && (st.enabled || st.web_off) { acts.push(rc_act(it.cmd, &top)); ui.close(); }
                                 }
                             });
                         } else {
@@ -4141,7 +4275,7 @@ impl App {
                                 if it.big {
                                     let st = &sts[i];
                                     let r = ribbon_big(ui, &p, st.ic.unwrap_or(it.ic), st.col.unwrap_or(tint(&p, it.tint)), &label_of(it, st), st.enabled, st.on, false, st.tip.as_deref().unwrap_or(it.tip));
-                                    if r.clicked() && st.enabled { acts.push(rc_act(it.cmd, &top)); }
+                                    if r.clicked() && (st.enabled || st.web_off) { acts.push(rc_act(it.cmd, &top)); }
                                     i += 1;
                                 } else {
                                     let j = column_end(&g.items, i);
@@ -4149,7 +4283,7 @@ impl App {
                                         for k in i..j {
                                             let (it, st) = (&g.items[k], &sts[k]);
                                             let r = ribbon_small(ui, &p, st.ic.unwrap_or(it.ic), st.col.unwrap_or(tint(&p, it.tint)), &label_of(it, st), st.enabled, st.on, mark_of(it.cmd), st.tip.as_deref().unwrap_or(it.tip));
-                                            if r.clicked() && st.enabled { acts.push(rc_act(it.cmd, &top)); }
+                                            if r.clicked() && (st.enabled || st.web_off) { acts.push(rc_act(it.cmd, &top)); }
                                         }
                                     });
                                     i = j;
@@ -4167,10 +4301,14 @@ impl App {
 // ---- window state straight from Windows ----
 // egui''s copy of the maximized flag is refreshed only when a frame runs, so a toggle decided from it can be wrong (the click then asks for the state the window is
 // already in and nothing happens). On Windows the state is read with IsZoomed and changed with ShowWindow, which is what the system title bar does.
+#[cfg(not(target_arch = "wasm32"))]
 fn native_hwnd(frame: &eframe::Frame) -> isize {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     match frame.window_handle().map(|h| h.as_raw()) { Ok(RawWindowHandle::Win32(h)) => h.hwnd.get(), _ => 0 }
 }
+/// SIMILERA Web: a browser canvas has no native window handle.
+#[cfg(target_arch = "wasm32")]
+fn native_hwnd(_frame: &eframe::Frame) -> isize { 0 }
 #[cfg(windows)]
 mod win32 {
     use std::ffi::c_void;
@@ -4202,6 +4340,7 @@ fn toggle_max(ctx: &egui::Context, hwnd: isize, maximized: bool) {
 /// shows the resize cursor and starts the operating system's own resize loop (so snapping and the usual behaviour are kept).
 fn edge_resize(ctx: &egui::Context, hwnd: isize) {
     use egui::{CursorIcon as C, ResizeDirection as D};
+    if web::WEB { return; }   // SIMILERA Web: the browser sizes the page
     let maxi = win_is_zoomed(hwnd).unwrap_or(false);
     let (full, has) = ctx.input(|i| (i.viewport().fullscreen.unwrap_or(false), i.pointer.has_pointer()));
     if maxi || full || !has { return; }
@@ -4226,7 +4365,11 @@ fn edge_resize(ctx: &egui::Context, hwnd: isize) {
 /// DEC-120: a test hook's environment variable; always None in the lab edition, so no script can drive or read the window there.
 fn test_hook(name: &str) -> Option<String> { if cfg!(feature = "lab") { None } else { std::env::var(name).ok() } }
 /// The version beside the logo (DEC-118, DEC-119): the crate version, and "Lab" in the lab edition.
-fn version_label() -> String { if similera_core::EDITION == "lab" { format!("{} Lab", env!("CARGO_PKG_VERSION")) } else { env!("CARGO_PKG_VERSION").to_string() } }
+// beside the wordmark: "1.0.0 Lab" (lab), "Web 1.0.0" (browser: reads "SIMILERA Web 1.0.0"), "1.0.0" (full); names from similera_core
+fn version_label() -> String {
+    let (v, e) = (env!("CARGO_PKG_VERSION"), similera_core::EDITION_NAME);
+    if cfg!(feature = "web") { format!("{e} {v}") } else if e.is_empty() { v.to_string() } else { format!("{v} {e}") }
+}
 fn hook_ms() -> u64 { static M: std::sync::OnceLock<u64> = std::sync::OnceLock::new(); *M.get_or_init(|| std::env::var("SIMILERA_HOOK_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(150)) }
 fn vcmd(ctx: &egui::Context, c: egui::ViewportCommand) { ctx.send_viewport_cmd(c); ctx.request_repaint(); ctx.request_repaint_after(std::time::Duration::from_millis(60)); }
 
@@ -4274,12 +4417,15 @@ fn load_logo(ctx: &egui::Context) -> Option<[egui::TextureHandle; 2]> {
     Some([dec(ctx, "logo-structure", include_bytes!("../assets/similera-logo-structure.png"))?, dec(ctx, "logo-accent", include_bytes!("../assets/similera-logo-accent.png"))?])
 }
 
-/// Window and taskbar icon: the folded L (assets/similera-icon-64.png, made by assets/logo tools); falls back to the old drawn mark.
-/// The Lab edition shows the same mark with a yellow "Lab" (assets/similera-lab-icon-64.png, made by assets/make-lab-icon.py; S-01).
+/// Window and taskbar icon: the folded L, "tuned fold" (assets/similera-icon-64.png, made by assets/logo/tools/build_app_icons.py); falls back to the old drawn mark.
+/// The Lab edition shows the same mark with a yellow "Lab", fold and foot tile (assets/similera-lab-icon-64.png, same script; S-01).
+/// The browser build uses the Web edition's icon (assets/similera-web-icon-64.png, same script).
 #[cfg(not(feature = "lab"))]
 const APP_ICON_PNG: &[u8] = include_bytes!("../assets/similera-icon-64.png");
-#[cfg(feature = "lab")]
+#[cfg(all(feature = "lab", not(feature = "web")))]
 const APP_ICON_PNG: &[u8] = include_bytes!("../assets/similera-lab-icon-64.png");
+#[cfg(feature = "web")]
+const APP_ICON_PNG: &[u8] = include_bytes!("../assets/similera-web-icon-64.png");
 fn app_icon() -> egui::IconData {
     let mut d = png::Decoder::new(std::io::Cursor::new(APP_ICON_PNG));
     d.set_transformations(png::Transformations::EXPAND);
@@ -4347,6 +4493,12 @@ impl eframe::App for App {
         if self.hwnd != 0 && !self.pin_applied { self.pin_applied = true; set_topmost(self.hwnd, self.s.cfg.pin_top); }
         self.s.hwnd = self.hwnd;
         dlgutil::set_owner(self.hwnd); dlgutil::update_work_area(&ctx, self.hwnd); // S13, S20, S28
+        // SIMILERA Web: files from the browser's picker and notices of dialogs a browser does not have (both always empty on the desktop)
+        dlgutil::set_repaint_ctx(&ctx);
+        // SIMILERA Web: a notice (storage not available, a dialog the browser cannot show) also stays in Messages: a toast goes after a few
+        // seconds, and "not saved in this browser" must still be readable later (ew9)
+        for n in dlgutil::take_notices() { self.s.say(Sev::Warning, "web", n.clone()); self.s.toast(Sev::Warning, n); }
+        for p in dlgutil::take_picked() { self.web_picked(p); }
         if self.s.renderer.is_none() { self.s.renderer = Some(gl_renderer(frame)); }
         self.s.hw.level = self.s.cfg.level();
         self.s.hw.choice = self.s.cfg.backend();
@@ -4355,7 +4507,8 @@ impl eframe::App for App {
         // Not while a screenshot/demo hook is active (SIMILERA_DEMO), so the scripted tests keep their windows.
         if !self.first_run_checked && self.frames >= 2 {
             self.first_run_checked = true;
-            if !self.s.cfg.first_run_done && self.demo.is_empty() && std::env::var("SIMILERA_NO_FIRST_RUN").is_err() {
+            // SIMILERA Web: not in a browser, which has none of the desktop tools the check looks for (the Welcome page is shown instead)
+            if !self.s.cfg.first_run_done && self.demo.is_empty() && std::env::var("SIMILERA_NO_FIRST_RUN").is_err() && !cfg!(target_arch = "wasm32") {
                 let o = self.s.doctor_opts();
                 self.s.doc.open_and_check(&ctx, o);
                 self.s.cfg.first_run_done = true;
@@ -4382,6 +4535,17 @@ impl eframe::App for App {
         } else { self.s.mv.focus = false; }
         { let w = msgview::suppressed_window(&ctx, &self.s.p, &mut self.s.mv, &self.s.msgs); if let Some(k) = w.restore { self.s.suppress_restore(&k); } if let Some(k) = w.hide { self.s.suppress_add(k); } if let Some(r) = w.rules { self.s.rules_set(r); } }
         self.frames += 1;
+        // SIMILERA Web, narrow screens (W-6, phones: view and learn): when the page becomes narrower than web::NARROW_W (at the start or on a
+        // rotation) the side panes fold into their strips, so the central area keeps the width; they open again from the strip. The tree has
+        // drawn rectangles from the second frame on (collapse measures them).
+        if web::WEB && self.frames >= 3 {
+            let narrow = ctx.content_rect().width() < web::NARROW_W;
+            let key = egui::Id::new("web_narrow_seen");
+            if ctx.data(|d| d.get_temp::<bool>(key)) != Some(narrow) {
+                ctx.data_mut(|d| d.insert_temp(key, narrow));
+                if narrow { for side in [docks::Side::Left, docks::Side::Right] { if !self.docks.slot(side).collapsed { self.collapse_dock(side); } } }
+            }
+        }
         if self.frames == 3 {
             // debug hooks for screenshots (environment variable SIMILERA_DEMO, comma separated): wave, sim, run, light, find, hw, sources, reports, vwf
             for d in self.demo.clone().split(',') {
@@ -4419,8 +4583,8 @@ impl eframe::App for App {
         // test hook (SIMILERA_INJECT=file): lines such as "ctrl+shift+s" or "f5" become egui key events; needed because the OS-level
         // modifier state cannot be driven without keyboard focus. Plain keys and the mouse are tested as real window messages instead.
         if let Some(f) = &self.inject {
-            if let Ok(txt) = std::fs::read_to_string(f) {
-                let _ = std::fs::remove_file(f);
+            if let Ok(txt) = similera_core::fsx::read_to_string(f) {
+                let _ = similera_core::fsx::remove_file(f);
                 for l in txt.lines() {
                     if let Some(w) = l.strip_prefix("wheel:") {
                         // "wheel:ctrl,120" / "wheel:shift,-120" / "wheel:none,120": a wheel event with the modifier state of the key held (Windows keeps keyboard focus on the terminal in tests)
@@ -4476,8 +4640,8 @@ impl eframe::App for App {
                         let pth = pth.trim().to_string();
                         ctx.request_screenshot(move |img| {
                             let rgba: Vec<u8> = img.pixels().iter().flat_map(|c| c.to_array()).collect();
-                            let r = export::encode_png(img.width() as u32, img.height() as u32, &rgba).and_then(|b| std::fs::write(&pth, b).map_err(|e| e.to_string()));
-                            if let Err(e) = r { let _ = std::fs::write(format!("{pth}.error.txt"), e); }
+                            let r = export::encode_png(img.width() as u32, img.height() as u32, &rgba).and_then(|b| similera_core::fsx::write(&pth, b).map_err(|e| e.to_string()));
+                            if let Err(e) = r { let _ = similera_core::fsx::write(format!("{pth}.error.txt"), e); }
                         });
                         ctx.request_repaint(); continue;
                     }
@@ -4617,7 +4781,7 @@ impl eframe::App for App {
                 if let Some(ids) = test_hook("SIMILERA_LABPC_IDS") { self.s.labpc.ids = similera_core::lab::student_norm(&ids).unwrap_or_default(); self.s.labpc.asked = true; }
                 else {
                     if self.s.labpc.leftovers.is_empty() && self.frames == 2 {
-                        self.s.labpc.leftovers = self.s.cfg.recent.iter().map(PathBuf::from).filter(|d| d.join("similera.proj").is_file()).map(|d| (d, false)).collect();
+                        self.s.labpc.leftovers = self.s.cfg.recent.iter().map(PathBuf::from).filter(|d| d.join("similera.proj").fs_is_file()).map(|d| (d, false)).collect();
                     }
                     let p = self.s.p;
                     match labpc::start_dialog(&ctx, &p, &mut self.s.labpc) {
@@ -4628,7 +4792,7 @@ impl eframe::App for App {
                 }
             }
             let closing_now = ctx.input(|i| i.viewport().close_requested());
-            let project_open = self.s.proj.dir.join("similera.proj").is_file();
+            let project_open = self.s.proj.dir.join("similera.proj").fs_is_file();
             if closing_now && project_open && !self.s.labpc.exit_ok { vcmd(&ctx, egui::ViewportCommand::CancelClose); self.s.labpc.exit_ask = true; }
             if self.s.labpc.exit_ask {
                 let (p, name) = (self.s.p, self.s.proj.name.clone());
@@ -4650,7 +4814,7 @@ impl eframe::App for App {
         if let Some(f) = &self.state_file {
             if self.last_state_at.elapsed().as_millis() > 100 {
                 let t = self.s.state_text(&self.dock);
-                if t != self.last_state { let _ = std::fs::write(f, &t); self.last_state = t; }
+                if t != self.last_state { let _ = similera_core::fsx::write(f, &t); self.last_state = t; }
                 self.last_state_at = Instant::now();
             }
             ctx.request_repaint_after(std::time::Duration::from_millis(hook_ms()));
@@ -4658,7 +4822,9 @@ impl eframe::App for App {
     }
 }
 
-fn main() -> eframe::Result {
+/// The desktop program (`desktop.rs` calls it): the window, the panic record and the app.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn run_desktop() -> eframe::Result {
     // B2-09 (author 2026-12-19): no Windows error box from SIMILERA or the tools it starts; errors are shown in Messages
     similera_core::winerr::quiet_system_errors();
     // B2-09: an internal error (a panic) is written to the settings folder and shown in Messages at the next start (APP-001), since a GUI
@@ -4675,7 +4841,14 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default().with_decorations(false).with_title(match test_hook("SIMILERA_TITLE_SUFFIX") { Some(s) => format!("{} {} {}", similera_core::PRODUCT, env!("CARGO_PKG_VERSION"), s), None => format!("{} {}", similera_core::PRODUCT, env!("CARGO_PKG_VERSION")) }).with_position([24.0, 12.0]).with_inner_size([1280.0, 740.0]).with_min_inner_size([640.0, 420.0]).with_icon(app_icon()),
         ..Default::default()
     };
-    let r = eframe::run_native("SIMILERA", opts, Box::new(|cc| {
+    let r = eframe::run_native("SIMILERA", opts, Box::new(|cc| Ok(create_app(cc))));
+    // the window could not be opened (no OpenGL 2.0, ...): recorded, shown at the next start that opens a window
+    if let Err(e) = &r { crash_record(&format!("the window could not be opened: {e}")); }
+    r
+}
+
+/// The app as the desktop window and the browser canvas (SIMILERA Web, `similera-web`) both start it: settings, fonts, theme, layout.
+pub fn create_app(cc: &eframe::CreationContext<'_>) -> Box<dyn eframe::App> {
         let cfg = Config::load();
         let fonts_applied = theme::install_fonts(&cc.egui_ctx, &fonts::Choice::of(&cfg));
         let note = fonts_applied.note.clone();
@@ -4699,11 +4872,7 @@ fn main() -> eframe::Result {
         app.dock = dock;
         // B2-09: what the last run recorded before it closed unexpectedly (APP-001)
         if let Some(text) = crash_take() { let t = app.s.stamp(); app.s.msgs.push(messages::from_code("APP-001", "similera", text, &t)); app.s.toast(Sev::Warning, "SIMILERA closed unexpectedly last time: see Messages"); }
-        Ok(Box::new(app))
-    }));
-    // the window could not be opened (no OpenGL 2.0, ...): recorded, shown at the next start that opens a window
-    if let Err(e) = &r { crash_record(&format!("the window could not be opened: {e}")); }
-    r
+        Box::new(app)
 }
 
 /// B2-09: the file a crash or a failed start is written to (settings folder); read and renamed at the next start.
@@ -4711,17 +4880,17 @@ fn crash_file() -> PathBuf { config::dir().join("last-crash.txt") }
 
 /// Appends one record (time, version, text) to `last-crash.txt`; never fails loudly.
 fn crash_record(text: &str) {
-    let _ = std::fs::create_dir_all(config::dir());
+    let _ = similera_core::fsx::create_dir_all(config::dir());
     let line = format!("{} {} {}: {text}\n", similera_core::timeutil::now().iso(), similera_core::PRODUCT, similera_core::VERSION);
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(crash_file()) { use std::io::Write; let _ = f.write_all(line.as_bytes()); }
+    if let Ok(mut f) = similera_core::fsx::OpenOptions::new().create(true).append(true).open(crash_file()) { use std::io::Write; let _ = f.write_all(line.as_bytes()); }
 }
 
 /// The text of the last crash record, if any; the file is kept as `crash-<time>.txt` so it is shown once.
 fn crash_take() -> Option<String> {
     let f = crash_file();
-    let text = std::fs::read_to_string(&f).ok().filter(|t| !t.trim().is_empty())?;
+    let text = similera_core::fsx::read_to_string(&f).ok().filter(|t| !t.trim().is_empty())?;
     let keep = config::dir().join(format!("crash-{}.txt", similera_core::timeutil::now().iso().replace([':', '-'], "").replace('T', "-")));
-    if std::fs::rename(&f, &keep).is_err() { let _ = std::fs::remove_file(&f); }
+    if similera_core::fsx::rename(&f, &keep).is_err() { let _ = similera_core::fsx::remove_file(&f); }
     let last = text.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or("").to_string();
     Some(format!("{last} (record kept as {})", keep.display()))
 }
@@ -4810,9 +4979,9 @@ mod ribbon_tests {
         // with the bundle: the run starts on a copy of led4
         let Ok(b) = std::env::var("SIMILERA_BUNDLE") else { println!("skipped the run: SIMILERA_BUNDLE not set"); return };
         let work = std::env::temp_dir().join(format!("similera-u2-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work); std::fs::create_dir_all(&work).unwrap();
+        let _ = similera_core::fsx::remove_dir_all(&work); similera_core::fsx::create_dir_all(&work).unwrap();
         let from = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/led4");
-        for e in std::fs::read_dir(&from).unwrap().flatten() { if e.path().is_file() { std::fs::copy(e.path(), work.join(e.file_name())).unwrap(); } }
+        for e in similera_core::fsx::read_dir(&from).unwrap().flatten() { if e.path().fs_is_file() { similera_core::fsx::copy(e.path(), work.join(e.file_name())).unwrap(); } }
         let mut proj = Project::load(&work).unwrap();
         let ctx = egui::Context::default();
         let mut st = ui_board::State::default();
@@ -4823,7 +4992,7 @@ mod ribbon_tests {
         assert!(st.sim.running(), "running");
         st.sim.stop();
         std::thread::sleep(std::time::Duration::from_secs(2));   // the cancelled job ends; its folder is removed after
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = similera_core::fsx::remove_dir_all(&work);
     }
 
     #[test]
@@ -5146,9 +5315,9 @@ mod max_pane_tests {
     fn test_app(tag: &str, w: f32) -> (std::sync::MutexGuard<'static, ()>, App, egui::Context, PathBuf, f32) {
         let g = crate::config::tests::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let root = std::env::temp_dir().join(format!("similera-u8-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let proj = root.join("p"); std::fs::create_dir_all(&proj).unwrap();
-        for e in std::fs::read_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/led4")).unwrap().flatten() { if e.path().is_file() { std::fs::copy(e.path(), proj.join(e.file_name())).unwrap(); } }
+        let _ = similera_core::fsx::remove_dir_all(&root);
+        let proj = root.join("p"); similera_core::fsx::create_dir_all(&proj).unwrap();
+        for e in similera_core::fsx::read_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/led4")).unwrap().flatten() { if e.path().fs_is_file() { similera_core::fsx::copy(e.path(), proj.join(e.file_name())).unwrap(); } }
         std::env::set_var("SIMILERA_CONFIG_DIR", root.join("cfg"));
         let mut cfg = config::Config::default(); cfg.last = proj.display().to_string();
         let s = Shell::new(cfg, theme::palette(false), String::new());
@@ -5171,18 +5340,18 @@ mod max_pane_tests {
     fn crash_record_is_shown_once() {
         let g = crate::config::tests::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("similera-crash-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
         std::env::set_var("SIMILERA_CONFIG_DIR", &d);
         assert!(crash_take().is_none());
         crash_record("internal error at src/x.rs:1: boom");
         let t = crash_take().expect("a record");
         assert!(t.contains("internal error at src/x.rs:1: boom") && t.contains("crash-"), "{t}");
         assert!(crash_take().is_none(), "shown once");
-        assert_eq!(std::fs::read_dir(&d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("crash-")).count(), 1);
+        assert_eq!(similera_core::fsx::read_dir(&d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("crash-")).count(), 1);
         let m = messages::from_code("APP-001", "similera", t, "00:00:00");
         assert_eq!((m.id.as_str(), m.key.as_str()), ("APP-001", "crash-last-run"));
         std::env::remove_var("SIMILERA_CONFIG_DIR");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
         drop(g);
     }
 
@@ -5195,7 +5364,7 @@ mod max_pane_tests {
         let names: Vec<String> = out.platform_output.accesskit_update.as_ref().map(|u| u.nodes.iter().filter_map(|(_, n)| n.label().map(|s| s.to_string())).collect()).unwrap_or_default();
         assert!(names.iter().any(|n| n.contains("RECENT PROJECTS (2)")), "{names:?}");
         assert!(!names.iter().any(|n| n.starts_with("Open project alpha") || n.starts_with("Open project beta")), "{names:?}");
-        let _ = std::fs::remove_dir_all(&root);
+        let _ = similera_core::fsx::remove_dir_all(&root);
     }
 
     /// A double-click at `at` (press, release, press, release; one event per frame).
@@ -5206,7 +5375,7 @@ mod max_pane_tests {
         frame(ctx, app, w, t0 + 0.2, vec![]);
     }
 
-    fn done(root: &Path) { std::env::remove_var("SIMILERA_CONFIG_DIR"); let _ = std::fs::remove_dir_all(root); }
+    fn done(root: &Path) { std::env::remove_var("SIMILERA_CONFIG_DIR"); let _ = similera_core::fsx::remove_dir_all(root); }
 
     #[test]
     fn u8_maximize_does_not_change_tree_or_docks() {
@@ -5235,12 +5404,12 @@ mod max_pane_tests {
         frames(&ctx, &mut app, w, 1.0, 3);
         app.save_layout();
         let f = config::dir().join("layout2.json");
-        let f0 = std::fs::read_to_string(&f).expect("layout2.json written");
+        let f0 = similera_core::fsx::read_to_string(&f).expect("layout2.json written");
         app.toggle_max(Some(Tab::Output));
         frames(&ctx, &mut app, w, 2.0, 3);
         app.last_layout.clear();
         app.save_layout();
-        assert_eq!(std::fs::read_to_string(&f).unwrap(), f0, "the file written while a pane is maximized is the layout of the panes");
+        assert_eq!(similera_core::fsx::read_to_string(&f).unwrap(), f0, "the file written while a pane is maximized is the layout of the panes");
         done(&root);
     }
 
@@ -5306,9 +5475,9 @@ mod max_pane_tests {
     fn u8_shortcut_is_unique() {
         let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut uses = vec![];
-        for e in std::fs::read_dir(&src).unwrap().flatten() {
+        for e in similera_core::fsx::read_dir(&src).unwrap().flatten() {
             let p = e.path(); if p.extension().map_or(true, |x| x != "rs") { continue; }
-            let text = std::fs::read_to_string(&p).unwrap();
+            let text = similera_core::fsx::read_to_string(&p).unwrap();
             let code = text.split("mod max_pane_tests").next().unwrap();
             for l in code.lines() {
                 if l.contains("Key::M)") || l.contains("Key::M,") { uses.push(l.trim().to_string()); }

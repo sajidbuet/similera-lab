@@ -5,6 +5,7 @@
 // top-level outputs 1 ps before each rising clock edge. Scope: functional equivalence at clock edges on the compared signals only; there are no
 // delays (rule N-1). Nothing here is a timing result.
 // No GUI types: the GUI overlay (b2) reads `SimnetResult` and the two VCD files.
+use crate::fsx::PathExt as _;
 use crate::bundle::Tools;
 use crate::exec::{self, Exec, LineSink};
 use crate::flow::Cfg;
@@ -125,7 +126,7 @@ pub fn hierarchical_refs(tb: &str, inst: &str, ports: &[String]) -> Vec<usize> {
 /// else the file of `sim_top`. Returns (path, text, testbench module).
 pub fn pick_testbench(p: &Project, explicit: Option<&Path>) -> Result<(PathBuf, String, String), String> {
     let (path, text) = if let Some(f) = explicit {
-        let t = std::fs::read(f).map_err(|e| format!("cannot read the testbench {}: {e}", f.display()))?;
+        let t = crate::fsx::read(f).map_err(|e| format!("cannot read the testbench {}: {e}", f.display()))?;
         (f.to_path_buf(), String::from_utf8_lossy(&t).to_string())
     } else {
         let sim_top = p.get("sim_top").unwrap_or("").to_string();
@@ -288,7 +289,7 @@ fn compare_into(rtl: &Vcd, net: &Vcd, signals: &[String], times: &[u64], skip: u
 }
 
 pub fn read_vcd(p: &Path) -> Result<Vcd, String> {
-    let b = std::fs::read(p).map_err(|e| format!("cannot read {}: {e}", p.display()))?;
+    let b = crate::fsx::read(p).map_err(|e| format!("cannot read {}: {e}", p.display()))?;
     vcd::parse(&String::from_utf8_lossy(&b)).map_err(|e| format!("{}: {e}", p.display()))
 }
 
@@ -377,7 +378,7 @@ fn collector(buf: Lines) -> impl Fn(bool) -> LineSink {
     move |_e: bool| { let b = buf.clone(); Box::new(move |t: &str, n: Option<(u32, u32)>| b.lock().unwrap().push((t.trim_end().to_string(), n))) }
 }
 
-fn file_len(p: &Path) -> u64 { std::fs::metadata(p).map(|m| m.len()).unwrap_or(0) }
+fn file_len(p: &Path) -> u64 { crate::fsx::metadata(p).map(|m| m.len()).unwrap_or(0) }
 
 /// Everything `run` needs from one tool step.
 struct StepOut { r: exec::ExecResult, lines: Vec<(String, Option<(u32, u32)>)>, capped: bool }
@@ -414,7 +415,7 @@ pub fn run(dir: &Path, tools: &Tools, o: &Opts, cancel: Option<&AtomicBool>, log
     }
 
     let build = cfg.build.clone();
-    let _ = std::fs::create_dir_all(&build);
+    let _ = crate::fsx::create_dir_all(&build);
     let (rtl_vvp, net_vvp) = (build.join("netlist_rtl.vvp"), build.join("netlist_net.vvp"));
     res.rtl_vcd = build.join("netlist_rtl.vcd");
     res.net_vcd = build.join("netlist_net.vcd");
@@ -465,7 +466,7 @@ pub fn run(dir: &Path, tools: &Tools, o: &Opts, cancel: Option<&AtomicBool>, log
     log("RTL simulation ...");
     let mut a: Vec<String> = vec!["-g2012".into(), "-s".into(), tb_mod.clone(), "-o".into(), s(&rtl_vvp), s(&tb_path)];
     a.extend(designs.iter().cloned());
-    let _ = std::fs::remove_file(&res.rtl_vcd);
+    let _ = crate::fsx::remove_file(&res.rtl_vcd);
     let so = step(&mut run, "iverilog", &tools.iverilog, &a, None, to(120), None);
     push_msgs(&mut res, "iverilog", &so.lines);
     res.times.push(("iverilog (RTL)".into(), so.r.info.secs));
@@ -487,17 +488,17 @@ pub fn run(dir: &Path, tools: &Tools, o: &Opts, cancel: Option<&AtomicBool>, log
         log("Yosys: writing the mapped netlist ...");
         let (ys, args) = netlist_script(&proj, tools, &cfg, &dut, run.as_ref().map(|r| r.dir.as_path()))?;
         if let Some(r) = run.as_ref() { r.save_input(&ys, None); r.save_input(&tb_path, None); }
-        let _ = std::fs::remove_file(&res.mapped);
+        let _ = crate::fsx::remove_file(&res.mapped);
         let so = step(&mut run, "yosys", &tools.yosys, &args, None, to(600), None);
         push_msgs(&mut res, "yosys", &so.lines);
         res.times.push(("yosys (netlist)".into(), so.r.info.secs));
-        if !so.r.info.ok || !res.mapped.is_file() { fail_step(&mut res, "yosys (netlist)", &so, "yosys"); finish(&mut run, &res, "failed"); res.exit = 1; return Ok(res); }
+        if !so.r.info.ok || !res.mapped.fs_is_file() { fail_step(&mut res, "yosys (netlist)", &so, "yosys"); finish(&mut run, &res, "failed"); res.exit = 1; return Ok(res); }
     }
 
     // 3. netlist simulation with the same testbench
     log("netlist simulation ...");
     let a: Vec<String> = vec!["-g2012".into(), "-s".into(), tb_mod.clone(), "-o".into(), s(&net_vvp), s(&tb_path), s(&res.mapped), s(&sim_models)];
-    let _ = std::fs::remove_file(&res.net_vcd);
+    let _ = crate::fsx::remove_file(&res.net_vcd);
     let so = step(&mut run, "iverilog", &tools.iverilog, &a, None, to(120), None);
     push_msgs(&mut res, "iverilog", &so.lines);
     res.times.push(("iverilog (netlist)".into(), so.r.info.secs));
@@ -561,13 +562,13 @@ pub fn run(dir: &Path, tools: &Tools, o: &Opts, cancel: Option<&AtomicBool>, log
 /// `<build>/netlist.ys` and returns it with the arguments of the Yosys call. Also used by the board simulator's netlist mode (G-13).
 pub fn netlist_script(proj: &Project, tools: &Tools, cfg: &Cfg, top: &str, run_dir: Option<&Path>) -> Result<(PathBuf, Vec<String>), String> {
     let resolved = pack::default_registry(tools).resolve(proj).map_err(|e| e.to_string())?;
-    let tpl = resolved.netlist_template.as_ref().filter(|p| p.is_file()).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_else(|| ARTIX7_NETLIST_TPL.to_string());
+    let tpl = resolved.netlist_template.as_ref().filter(|p| p.fs_is_file()).and_then(|p| crate::fsx::read_to_string(p).ok()).unwrap_or_else(|| ARTIX7_NETLIST_TPL.to_string());
     let mut ctx = Ctx::new(proj, tools, None, run_dir);
     ctx.top = top.to_string();
     ctx.read_sources = pack::read_sources(&cfg.designs, top);
     let script = ctx.fill_script(&tpl).map_err(|e| e.to_string())?;
     let ys = cfg.build.join("netlist.ys");
-    std::fs::write(&ys, script).map_err(|e| format!("cannot write {}: {e}", ys.display()))?;
+    crate::fsx::write(&ys, script).map_err(|e| format!("cannot write {}: {e}", ys.display()))?;
     let args = resolved.netlist.as_ref().map(|c| c.args.clone()).unwrap_or_else(|| vec![ys.display().to_string()]);
     Ok((ys, args))
 }
@@ -642,7 +643,7 @@ pub fn cli(a: &[String]) -> i32 {
 /// and the stamp as the last line (spec 5.2 (a); `similera-cli report --paths` re-runs nextpnr to make the JSON, this reads one that exists).
 pub fn paths_cli(a: &[String]) -> i32 {
     let Some(f) = a.first().filter(|n| !n.starts_with("--")) else { eprintln!("usage: similera-cli paths <report.json>"); return 2 };
-    let text = match std::fs::read(f) { Ok(b) => String::from_utf8_lossy(&b).to_string(), Err(e) => { eprintln!("cannot read {f}: {e}"); return 1 } };
+    let text = match crate::fsx::read(f) { Ok(b) => String::from_utf8_lossy(&b).to_string(), Err(e) => { eprintln!("cannot read {f}: {e}"); return 1 } };
     match paths_text(&text) { Ok(t) => { print!("{t}"); 0 } Err(e) => { eprintln!("{e}"); 1 } }
 }
 

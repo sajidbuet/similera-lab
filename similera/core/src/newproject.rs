@@ -3,6 +3,7 @@
 // `plan` only reads (it is what the summary page shows); `create` writes everything or leaves nothing behind. The folder is flat (the loader reads
 // the sources of one folder, `build/` and `runs/` are made by the flow) and `similera.proj` is written by `Project::proj_text`, so the summary,
 // the file and a later `Project::load` agree.
+use crate::fsx::PathExt as _;
 use crate::board::BoardPack;
 use crate::project::{self, classify, ident, Doc, Kind, Project, PROJ_FORMAT};
 use crate::lang::Lang;
@@ -50,21 +51,21 @@ pub fn sample_dir(samples: Option<&Path>, id: &str) -> Option<PathBuf> {
     let ex = example(id).filter(|e| e.folder)?;
     // B2-10: the source tree is found upward from the running program (`similera\target\release\...`, tests in `target\release\build\<crate>\<hash>\out` -> `similera\core\tests\fixtures`), so no
     // build-PC path is compiled into the program
-    let dev = std::env::current_exe().ok().and_then(|e| e.ancestors().skip(1).take(8).map(|a| a.join("core").join("tests").join("fixtures")).find(|d| d.is_dir()));
-    [samples.map(|s| s.join(ex.id)), dev.map(|d| d.join(ex.id))].into_iter().flatten().find(|d| d.join("similera.proj").is_file())
+    let dev = std::env::current_exe().ok().and_then(|e| e.ancestors().skip(1).take(8).map(|a| a.join("core").join("tests").join("fixtures")).find(|d| d.fs_is_dir()));
+    [samples.map(|s| s.join(ex.id)), dev.map(|d| d.join(ex.id))].into_iter().flatten().find(|d| d.join("similera.proj").fs_is_file())
 }
 
 /// Every file of a sample folder with its path relative to it (`/` between the parts), sorted; the flow's folders and waveform dumps are left out.
 fn sample_files(dir: &Path) -> Result<Vec<(String, Vec<u8>)>, PrjError> {
     fn walk(base: &Path, d: &Path, out: &mut Vec<(String, Vec<u8>)>) -> Result<(), PrjError> {
-        let rd = std::fs::read_dir(d).map_err(|e| PrjError { id: "PRJ-003", text: format!("cannot read {}: {e}", d.display()) })?;
+        let rd = crate::fsx::read_dir(d).map_err(|e| PrjError { id: "PRJ-003", text: format!("cannot read {}: {e}", d.display()) })?;
         for e in rd.filter_map(|e| e.ok()) {
             let p = e.path();
             let n = e.file_name().to_string_lossy().to_string();
-            if p.is_dir() { if !SAMPLE_SKIP_DIRS.contains(&n.as_str()) { walk(base, &p, out)?; } continue; }
+            if p.fs_is_dir() { if !SAMPLE_SKIP_DIRS.contains(&n.as_str()) { walk(base, &p, out)?; } continue; }
             if n.to_ascii_lowercase().ends_with(".vcd") { continue; }
             let rel = p.strip_prefix(base).unwrap_or(&p).components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect::<Vec<_>>().join("/");
-            let b = std::fs::read(&p).map_err(|e| PrjError { id: "PRJ-003", text: format!("cannot read {}: {e}", p.display()) })?;
+            let b = crate::fsx::read(&p).map_err(|e| PrjError { id: "PRJ-003", text: format!("cannot read {}: {e}", p.display()) })?;
             out.push((rel, b));
         }
         Ok(())
@@ -269,7 +270,7 @@ pub fn plan(spec: &NewSpec) -> Result<Planned, PrjError> {
                 let Some(fname) = p.file_name().map(|n| n.to_string_lossy().to_string()) else { return err("PRJ-005", format!("`{}` is not a file", p.display())) };
                 if classify(&fname).is_none() { return err("PRJ-005", format!("`{fname}`: only .v, .sv, .vh, .svh and .xdc files can be added")); }
                 if files.iter().any(|f| f.0.eq_ignore_ascii_case(&fname)) { return err("PRJ-005", format!("`{fname}` is listed twice")); }
-                let bytes = std::fs::read(p).map_err(|e| PrjError { id: "PRJ-005", text: format!("cannot read {}: {e}", p.display()) })?;
+                let bytes = crate::fsx::read(p).map_err(|e| PrjError { id: "PRJ-005", text: format!("cannot read {}: {e}", p.display()) })?;
                 files.push((fname, bytes));
             }
         }
@@ -289,7 +290,7 @@ pub fn plan(spec: &NewSpec) -> Result<Planned, PrjError> {
             let Some(fname) = p.file_name().map(|n| n.to_string_lossy().to_string()) else { return err("PRJ-005", "the constraint file has no name") };
             if !fname.to_ascii_lowercase().ends_with(".xdc") { return err("PRJ-005", format!("`{fname}` is not an .xdc file")); }
             if files.iter().any(|f| f.0.eq_ignore_ascii_case(&fname)) { return err("PRJ-005", format!("`{fname}` is already in the project")); }
-            let bytes = std::fs::read(p).map_err(|e| PrjError { id: "PRJ-005", text: format!("cannot read {}: {e}", p.display()) })?;
+            let bytes = crate::fsx::read(p).map_err(|e| PrjError { id: "PRJ-005", text: format!("cannot read {}: {e}", p.display()) })?;
             files.push((fname.clone(), bytes)); constraints_file = fname;
         }
         Constraints::BoardClock => {
@@ -318,10 +319,10 @@ pub fn plan(spec: &NewSpec) -> Result<Planned, PrjError> {
 
 /// Fails if the destination holds anything.
 fn check_destination(dir: &Path) -> Result<bool, PrjError> {
-    if dir.join("similera.proj").exists() { return err("PRJ-002", format!("{} already holds a project", dir.display())); }
-    if !dir.exists() { return Ok(true); }
-    if !dir.is_dir() { return err("PRJ-002", format!("{} is a file", dir.display())); }
-    let n = std::fs::read_dir(dir).map_err(|e| PrjError { id: "PRJ-003", text: format!("cannot read {}: {e}", dir.display()) })?.count();
+    if dir.join("similera.proj").fs_exists() { return err("PRJ-002", format!("{} already holds a project", dir.display())); }
+    if !dir.fs_exists() { return Ok(true); }
+    if !dir.fs_is_dir() { return err("PRJ-002", format!("{} is a file", dir.display())); }
+    let n = crate::fsx::read_dir(dir).map_err(|e| PrjError { id: "PRJ-003", text: format!("cannot read {}: {e}", dir.display()) })?.count();
     if n > 0 { return err("PRJ-002", format!("{} is not empty ({n} entries)", dir.display())); }
     Ok(false)
 }
@@ -342,9 +343,9 @@ pub fn create(spec: &NewSpec) -> Result<Created, PrjError> {
 struct Written { files: Vec<String>, dirs: Vec<PathBuf>, made: bool }
 impl Written {
     fn undo(&self, dir: &Path) {
-        for w in &self.files { let _ = std::fs::remove_file(w.split('/').fold(dir.to_path_buf(), |a, p| a.join(p))); }
-        for d in self.dirs.iter().rev() { let _ = std::fs::remove_dir(d); }
-        if self.made { let _ = std::fs::remove_dir(dir); }
+        for w in &self.files { let _ = crate::fsx::remove_file(w.split('/').fold(dir.to_path_buf(), |a, p| a.join(p))); }
+        for d in self.dirs.iter().rev() { let _ = crate::fsx::remove_dir(d); }
+        if self.made { let _ = crate::fsx::remove_dir(dir); }
     }
 }
 
@@ -352,7 +353,7 @@ impl Written {
 /// with `/` (a sample's `sdcard/` files): no `\`, drive, empty, `.` or `..` part, so nothing lands outside the project.
 fn write_files(dir: &Path, files: &[(String, Vec<u8>)]) -> Result<Written, PrjError> {
     let made = check_destination(dir)?;
-    std::fs::create_dir_all(dir).map_err(|e| PrjError { id: "PRJ-003", text: format!("cannot create {}: {e}", dir.display()) })?;
+    crate::fsx::create_dir_all(dir).map_err(|e| PrjError { id: "PRJ-003", text: format!("cannot create {}: {e}", dir.display()) })?;
     let mut w = Written { files: vec![], dirs: vec![], made };
     for (n, b) in files {
         let parts: Vec<&str> = n.split('/').collect();
@@ -360,12 +361,12 @@ fn write_files(dir: &Path, files: &[(String, Vec<u8>)]) -> Result<Written, PrjEr
         let target = parts.iter().fold(dir.to_path_buf(), |a, p| a.join(p));
         let mut missing = vec![];
         let mut d = target.parent().unwrap_or(dir).to_path_buf();
-        while d.as_path() != dir && !d.exists() { missing.push(d.clone()); if !d.pop() { break; } }
+        while d.as_path() != dir && !d.fs_exists() { missing.push(d.clone()); if !d.pop() { break; } }
         for m in missing.into_iter().rev() {
-            if let Err(e) = std::fs::create_dir(&m) { w.undo(dir); return err("PRJ-003", format!("cannot create {}: {e}", m.display())); }
+            if let Err(e) = crate::fsx::create_dir(&m) { w.undo(dir); return err("PRJ-003", format!("cannot create {}: {e}", m.display())); }
             w.dirs.push(m);
         }
-        if let Err(e) = std::fs::write(&target, b) { w.undo(dir); return err("PRJ-003", format!("cannot write {n}: {e}")); }
+        if let Err(e) = crate::fsx::write(&target, b) { w.undo(dir); return err("PRJ-003", format!("cannot write {n}: {e}")); }
         w.files.push(n.clone());
     }
     Ok(w)
@@ -375,7 +376,7 @@ fn write_files(dir: &Path, files: &[(String, Vec<u8>)]) -> Result<Written, PrjEr
 mod tests {
     use super::*;
 
-    fn tmp(tag: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("similera-np-{tag}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); d }
+    fn tmp(tag: &str) -> PathBuf { let d = crate::fsx::temp_dir().join(format!("similera-np-{tag}-{}", std::process::id())); let _ = crate::fsx::remove_dir_all(&d); d }
 
     #[test]
     fn names() {
@@ -401,17 +402,17 @@ mod tests {
             let mut s = NewSpec::new(d.clone(), "demo ä");
             s.starter = Starter::Example(ex.into());
             let pl = plan(&s).unwrap();
-            assert!(!d.exists(), "plan writes nothing");
+            assert!(!d.fs_exists(), "plan writes nothing");
             let c = create(&s).unwrap();
-            let on_disk = std::fs::read_to_string(d.join("similera.proj")).unwrap();
+            let on_disk = crate::fsx::read_to_string(d.join("similera.proj")).unwrap();
             assert_eq!(on_disk, pl.proj_text);
             assert_eq!((c.project.name.as_str(), c.project.top.as_str(), c.project.part.as_str()), ("demo ä", pl.top.as_str(), "xc7a100tcsg324-1"));
             assert_eq!(c.project.get("board"), Some("nexys_a7_100"));
             assert_eq!(c.project.format, PROJ_FORMAT);
             assert!(c.project.get("constraints").is_some_and(|x| x.ends_with(".xdc")) && c.project.get("sim_top").is_some());
             assert!(c.project.docs.iter().any(|d| d.kind == Kind::Sim) && c.project.docs.iter().any(|d| d.kind == Kind::Constraint));
-            assert!(d.join(".gitignore").exists());
-            let _ = std::fs::remove_dir_all(d.parent().unwrap());
+            assert!(d.join(".gitignore").fs_exists());
+            let _ = crate::fsx::remove_dir_all(d.parent().unwrap());
         }
     }
 
@@ -424,11 +425,11 @@ mod tests {
         let c = create(&s).unwrap();
         assert_eq!(c.project.top, "cnt16");
         assert!(c.files.contains(&"cnt16.sv".to_string()) && c.files.contains(&"cnt.xdc".to_string()));
-        let x = std::fs::read_to_string(d.join("cnt.xdc")).unwrap();
+        let x = crate::fsx::read_to_string(d.join("cnt.xdc")).unwrap();
         assert!(x.contains("set_property PACKAGE_PIN E3 [get_ports clk]") && x.contains("create_clock -period 10.000 [get_ports clk]"), "{x}");
-        assert!(std::fs::read_to_string(d.join("cnt16.sv")).unwrap().contains("[16-1:0] q"));
+        assert!(crate::fsx::read_to_string(d.join("cnt16.sv")).unwrap().contains("[16-1:0] q"));
         assert!(c.notes.is_empty());
-        let _ = std::fs::remove_dir_all(d.parent().unwrap());
+        let _ = crate::fsx::remove_dir_all(d.parent().unwrap());
     }
 
     #[test]
@@ -439,47 +440,47 @@ mod tests {
         s.constraints = Constraints::BoardClock;
         let c = create(&s).unwrap();
         assert!(c.notes.iter().any(|n| n.id == "PRJ-006") && c.project.get("constraints").is_none());
-        let _ = std::fs::remove_dir_all(d.parent().unwrap());
+        let _ = crate::fsx::remove_dir_all(d.parent().unwrap());
     }
 
     #[test]
     fn refusals_leave_nothing_behind() {
-        let base = tmp("ref"); std::fs::create_dir_all(&base).unwrap();
+        let base = tmp("ref"); crate::fsx::create_dir_all(&base).unwrap();
         // not empty
-        let busy = base.join("busy"); std::fs::create_dir_all(&busy).unwrap(); std::fs::write(busy.join("x.txt"), "x").unwrap();
+        let busy = base.join("busy"); crate::fsx::create_dir_all(&busy).unwrap(); crate::fsx::write(busy.join("x.txt"), "x").unwrap();
         assert_eq!(create(&NewSpec::new(busy.clone(), "busy")).err().unwrap().id, "PRJ-002");
-        assert!(busy.join("x.txt").exists() && !busy.join("similera.proj").exists());
+        assert!(busy.join("x.txt").fs_exists() && !busy.join("similera.proj").fs_exists());
         // existing empty folder is fine and stays after a refusal
-        let empty = base.join("empty"); std::fs::create_dir_all(&empty).unwrap();
+        let empty = base.join("empty"); crate::fsx::create_dir_all(&empty).unwrap();
         let mut bad = NewSpec::new(empty.clone(), "empty"); bad.starter = Starter::Example("nope".into());
         assert_eq!(create(&bad).err().unwrap().id, "PRJ-004");
-        assert!(empty.exists() && std::fs::read_dir(&empty).unwrap().count() == 0);
+        assert!(empty.fs_exists() && crate::fsx::read_dir(&empty).unwrap().count() == 0);
         // bad name: the folder is not created
-        let n = base.join("ab"); assert_eq!(create(&NewSpec::new(n.clone(), "a&b")).err().unwrap().id, "PRJ-001"); assert!(!n.exists());
+        let n = base.join("ab"); assert_eq!(create(&NewSpec::new(n.clone(), "a&b")).err().unwrap().id, "PRJ-001"); assert!(!n.fs_exists());
         // bad board, bad template value, snippet template, bad source file
         let mut s = NewSpec::new(base.join("b1"), "b1"); s.board = "zedboard".into(); assert_eq!(plan(&s).err().unwrap().id, "PRJ-004");
         let mut s = NewSpec::new(base.join("t1"), "t1"); s.starter = Starter::Template { id: "counter".into(), values: [("width".to_string(), "99".to_string())].into() }; assert_eq!(plan(&s).err().unwrap().id, "TPL-001");
         let mut s = NewSpec::new(base.join("t2"), "t2"); s.starter = Starter::Template { id: "always_ff_block".into(), values: BTreeMap::new() }; assert_eq!(plan(&s).err().unwrap().id, "PRJ-004");
-        let junk = base.join("notes.txt"); std::fs::write(&junk, "x").unwrap();
+        let junk = base.join("notes.txt"); crate::fsx::write(&junk, "x").unwrap();
         let mut s = NewSpec::new(base.join("s1"), "s1"); s.starter = Starter::Sources(vec![junk.clone()]); assert_eq!(plan(&s).err().unwrap().id, "PRJ-005");
-        assert!(!base.join("b1").exists() && !base.join("t1").exists() && !base.join("s1").exists());
+        assert!(!base.join("b1").fs_exists() && !base.join("t1").fs_exists() && !base.join("s1").fs_exists());
         // a second create on a created project
         let ok = base.join("ok"); create(&NewSpec::new(ok.clone(), "ok")).unwrap();
         assert_eq!(create(&NewSpec::new(ok.clone(), "ok")).err().unwrap().id, "PRJ-002");
-        let _ = std::fs::remove_dir_all(&base);
+        let _ = crate::fsx::remove_dir_all(&base);
     }
 
     #[test]
     fn existing_sources_and_imported_constraints() {
-        let base = tmp("src"); std::fs::create_dir_all(&base).unwrap();
-        std::fs::write(base.join("top.sv"), "module top_x (input logic clk, output logic q);\n  always_ff @(posedge clk) q <= ~q;\nendmodule\n").unwrap();
-        std::fs::write(base.join("pins.xdc"), "# mine\n").unwrap();
+        let base = tmp("src"); crate::fsx::create_dir_all(&base).unwrap();
+        crate::fsx::write(base.join("top.sv"), "module top_x (input logic clk, output logic q);\n  always_ff @(posedge clk) q <= ~q;\nendmodule\n").unwrap();
+        crate::fsx::write(base.join("pins.xdc"), "# mine\n").unwrap();
         let mut s = NewSpec::new(base.join("out"), "out"); s.starter = Starter::Sources(vec![base.join("top.sv")]); s.constraints = Constraints::Import(base.join("pins.xdc"));
         let c = create(&s).unwrap();
         assert_eq!(c.project.top, "top_x");
         assert_eq!(c.project.get("constraints"), Some("pins.xdc"));
         assert_eq!(c.project.get("sources"), Some("top.sv"));
-        let _ = std::fs::remove_dir_all(&base);
+        let _ = crate::fsx::remove_dir_all(&base);
     }
 
     /// U-6 (T6f): a sample is copied whole, its `sdcard/` and `tools/` subfolders included, byte for byte; the project file takes the new name,
@@ -489,15 +490,15 @@ mod tests {
     fn a_sample_s_prebuilt_program_is_copied() {
         let samples = tmp("pre-samples");
         let src = sample_dir(None, "lab-station").unwrap();
-        for (rel, bytes) in sample_files(&src).unwrap() { let t = samples.join("lab-station").join(&rel); std::fs::create_dir_all(t.parent().unwrap()).unwrap(); std::fs::write(t, bytes).unwrap(); }
-        std::fs::create_dir_all(samples.join("lab-station/prebuilt")).unwrap();
-        std::fs::write(samples.join("lab-station/prebuilt/sim.exe"), b"MZ").unwrap();
-        std::fs::write(samples.join("lab-station/prebuilt/manifest.txt"), "key=1\r\n").unwrap();
+        for (rel, bytes) in sample_files(&src).unwrap() { let t = samples.join("lab-station").join(&rel); crate::fsx::create_dir_all(t.parent().unwrap()).unwrap(); crate::fsx::write(t, bytes).unwrap(); }
+        crate::fsx::create_dir_all(samples.join("lab-station/prebuilt")).unwrap();
+        crate::fsx::write(samples.join("lab-station/prebuilt/sim.exe"), b"MZ").unwrap();
+        crate::fsx::write(samples.join("lab-station/prebuilt/manifest.txt"), "key=1\r\n").unwrap();
         let d = tmp("pre-new").join("p");
         let mut s = NewSpec::new(d.clone(), "p"); s.starter = Starter::Example("lab-station".into()); s.samples = Some(samples);
         let c = create(&s).unwrap();
-        assert_eq!(std::fs::read(d.join("prebuilt/sim.exe")).unwrap(), b"MZ");
-        assert!(d.join("prebuilt/manifest.txt").is_file() && !c.project.docs.iter().any(|x| x.name.contains("prebuilt")));
+        assert_eq!(crate::fsx::read(d.join("prebuilt/sim.exe")).unwrap(), b"MZ");
+        assert!(d.join("prebuilt/manifest.txt").fs_is_file() && !c.project.docs.iter().any(|x| x.name.contains("prebuilt")));
     }
 
     #[test]
@@ -509,10 +510,10 @@ mod tests {
             s.starter = Starter::Example(id.into()); s.board = "nexys_a7_50".into(); s.keys = vec![("sim_timeout_s".into(), "60".into()), ("runs_keep".into(), "5".into())];
             let c = create(&s).unwrap();
             for f in ["sdcard/SIMILERA.BMP", "sdcard/SAJIDLAB.BMP", "LICENSE-ARTWORK.txt", "README.md", ".gitignore"] {
-                assert_eq!(std::fs::read(d.join(f)).unwrap(), std::fs::read(src.join(f)).unwrap(), "{id}: {f}");
+                assert_eq!(crate::fsx::read(d.join(f)).unwrap(), crate::fsx::read(src.join(f)).unwrap(), "{id}: {f}");
                 assert!(c.files.iter().any(|w| w == f), "{id}: {f} listed");
             }
-            if id == "logo-breaker" { assert!(d.join("tools").join("make_bmp.py").is_file() && d.join("logo_rom.mem").is_file()); }
+            if id == "logo-breaker" { assert!(d.join("tools").join("make_bmp.py").fs_is_file() && d.join("logo_rom.mem").fs_is_file()); }
             assert_eq!((c.project.name.as_str(), c.project.part.as_str()), ("my sample", "xc7a100tcsg324-1"));
             assert_eq!(c.project.get("board"), Some("nexys_a7_100"), "the sample's board, not the chosen one");
             assert!(crate::boardsim::pgo_of(&c.project), "{id}: the samples build their Verilator program profile-guided (report 74)");
@@ -520,7 +521,7 @@ mod tests {
             assert_eq!(c.project.get("runs_keep"), Some("5"));
             assert_eq!(c.project.top, id.replace('-', "_"));
             assert!(c.project.get("sources").is_some_and(|x| x.split(',').all(|f| !f.contains('/') && !f.starts_with("tb_"))));
-            let _ = std::fs::remove_dir_all(d.parent().unwrap());
+            let _ = crate::fsx::remove_dir_all(d.parent().unwrap());
         }
         // a sample that is not there: a clear refusal, nothing written
         let none = tmp("sd-none");
@@ -533,15 +534,15 @@ mod tests {
     /// the bundle script copies every sample folder.
     #[test]
     fn sample_bitmaps_ship_with_licence_file() {
-        let bundle_script = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("tools").join("make-bundle.ps1")).unwrap();
+        let bundle_script = crate::fsx::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("tools").join("make-bundle.ps1")).unwrap();
         for ex in EXAMPLES.iter().filter(|e| e.folder) {
             let d = sample_dir(None, ex.id).unwrap();
-            let lic = std::fs::read_to_string(d.join("LICENSE-ARTWORK.txt")).unwrap();
+            let lic = crate::fsx::read_to_string(d.join("LICENSE-ARTWORK.txt")).unwrap();
             assert!(lic.contains("CC BY-NC-ND 4.0") && lic.contains("https://creativecommons.org/licenses/by-nc-nd/4.0/"), "{}", ex.id);
-            let bmps: Vec<String> = std::fs::read_dir(d.join("sdcard")).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.to_ascii_lowercase().ends_with(".bmp")).collect();
+            let bmps: Vec<String> = crate::fsx::read_dir(d.join("sdcard")).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.to_ascii_lowercase().ends_with(".bmp")).collect();
             assert!(!bmps.is_empty());
             for b in &bmps { assert!(lic.contains(&format!("sdcard/{b}")), "{}: {b} named in the licence file", ex.id); }
-            assert!(!d.join("sdcard").join("LICENSE-ARTWORK.txt").exists());
+            assert!(!d.join("sdcard").join("LICENSE-ARTWORK.txt").fs_exists());
             assert!(ex.board == Some("nexys_a7_100") && !ex.text.to_ascii_lowercase().contains("tested"), "{}: no board claim before the board run", ex.id);
             assert!(bundle_script.contains(&format!("'{}'", ex.id)), "make-bundle.ps1 copies the sample {}", ex.id);
         }
@@ -556,7 +557,7 @@ mod tests {
             let mut files = plan(&s).unwrap().files; files.push((bad.to_string(), b"x".to_vec()));
             // the planned files first, then the bad name: the files written before it are removed again
             assert_eq!(write_files(&d, &files).err().map(|e| e.id), Some("PRJ-005"), "{bad}");
-            assert!(!d.exists(), "{bad}: nothing left behind");
+            assert!(!d.fs_exists(), "{bad}: nothing left behind");
         }
     }
 
@@ -567,10 +568,10 @@ mod tests {
         let mut s = NewSpec::new(d.clone(), "p"); s.starter = Starter::Empty; s.constraints = Constraints::None;
         let c = create(&s).unwrap_or_else(|e| panic!("{e}"));
         assert!(c.project.docs.is_empty() && c.project.top.is_empty());
-        assert!(d.join("similera.proj").is_file());
+        assert!(d.join("similera.proj").fs_is_file());
         assert!(Project::load(&d).is_ok(), "it opens again");
         // a file added later is a source of the project
-        std::fs::write(d.join("a.v"), "module a(input x, output y); assign y = x; endmodule\n").unwrap();
+        crate::fsx::write(d.join("a.v"), "module a(input x, output y); assign y = x; endmodule\n").unwrap();
         assert_eq!(Project::load(&d).unwrap().docs.len(), 1);
     }
 

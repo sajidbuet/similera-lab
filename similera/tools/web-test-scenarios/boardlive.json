@@ -1,0 +1,39 @@
+{
+  "name": "boardlive: live board simulation in the browser (report 78 section 12): the web-board fixture, Board Simulation, SCAN_BITS=10, Live; while it runs SW3 is flipped and BTNC pressed on the board: the running simulation takes them (the LEDs change, no new run); the row shows LIVE and the measured speed; Stop ends the run as stopped (the Worker's answer says cancelled) and the picture stays; no console error",
+  "comment": "Copyright (c) 2026 Sajid Muhaimin Choudhury. Licensed under the Apache License, Version 2.0. Coordinates: CSS px of the layout of feature/web-boardlive (2026-12-23) at 1440x900, the centre pane maximized (as boardsim.json).",
+  "allow": [],
+  "viewports": [
+    {"name": "live-1440x900", "width": 1440, "height": 900, "steps": [
+      {"wait": 3000, "note": "let the first start store its files and settings first"},
+      {"seedFiles": "core/tests/fixtures/web-board", "to": "/home/similera/projects/web_board", "note": "the web-board fixture (16 switches, buttons, 16 LEDs = switches XOR a press counter, eight digits)"},
+      {"reload": true},
+      {"click": [100, 439], "note": "Flow Navigator > Board Simulation"},
+      {"wait": 1500},
+      {"click": [1040, 178], "note": "maximize the centre pane"},
+      {"wait": 1500},
+      {"screenshot": "board-pane"},
+      {"click": [612, 269], "note": "SCAN_BITS (simulation-only override: a digit every 1024 cycles)"}, {"key": "a", "modifiers": ["ctrl"]}, {"type": "10"},
+      {"key": "Tab"}, {"wait": 400},
+      {"screenshot": "leds-before", "region": [455, 735, 530, 25]},
+      {"click": [350, 206], "note": "Live (no WEB-001 any more: the page is cross-origin isolated)"},
+      {"expectLive": 3, "timeout": 120000, "note": "the Worker streams VCD pieces while vvp runs"},
+      {"wait": 2500},
+      {"screenshot": "live-running", "note": "LIVE <time> and 'simulated ... per second' beside Stop"},
+      {"screenshot": "live-row", "region": [0, 192, 840, 28]},
+      {"screenshot": "leds-live-1", "region": [455, 735, 530, 25]},
+      {"click": [866, 800], "note": "SW3 on, at the live end"},
+      {"wait": 300},
+      {"click": [888, 640], "note": "BTNC pressed at the live end (for the press length, 1 ms of simulated time)"},
+      {"wait": 4000},
+      {"screenshot": "live-after-inputs"},
+      {"screenshot": "leds-live-2", "region": [455, 735, 530, 25], "unlike": "leds-live-1", "minChange": 0.3, "note": "LD3 (SW3) and LD0 (the counter, BTNC) lit by the running simulation"},
+      {"click": [272, 206], "note": "Stop (in place of Simulate while the run goes)"},
+      {"expectFlow": "\"stopped\":\"cancelled\"", "timeout": 30000, "note": "the Worker answers the live run as stopped (Stopped::Cancelled), with what was simulated"},
+      {"wait": 2000},
+      {"screenshot": "after-stop"},
+      {"screenshot": "leds-after-stop", "region": [440, 730, 560, 25], "minColours": 60, "note": "the picture of the run stays: LD3 and LD0 still lit (the board is drawn a little larger and higher once the run row is gone, so no pixel compare with leds-live-2)"},
+      {"expectStore": "^/home/similera/projects/web_board/build/board\\.vcd$", "contains": "similera_live_t", "note": "the live run's VCD (with the heartbeat) is in the browser's file system"},
+      {"expectNoError": true}
+    ]}
+  ]
+}

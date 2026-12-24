@@ -10,6 +10,7 @@
 //   * The installed fonts are listed by a scan on a worker thread (never on the UI thread). A font counts as fixed-pitch when the advance
 //     widths of 'i' and 'W' are equal; the `post` table flag is used only when those glyphs are missing.
 //   * `mono(base)` is the font of log and console text; with "follow the editor size" on, those texts scale with the editor size.
+#[cfg(test)] use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx (used by the tests)
 use crate::config::{Config, EDITOR_PT_MAX, EDITOR_PT_MIN};
 use crate::theme::Palette;
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily, FontId, RichText};
@@ -86,14 +87,14 @@ pub fn pitch_of(face: &FontRef) -> Pitch {
 /// Every readable face (`.ttf`, `.otf`, `.ttc` first face) of a folder. Slow (reads every font file): call it on a worker thread.
 pub fn scan_dir(dir: &Path) -> Vec<SysFont> {
     let mut out = vec![];
-    let Ok(rd) = std::fs::read_dir(dir) else { return out };
+    let Ok(rd) = similera_core::fsx::read_dir(dir) else { return out };
     for e in rd.flatten() {
         let path = e.path();
         let ext = path.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
         if !matches!(ext.as_str(), "ttf" | "otf" | "ttc") { continue; }
         let Ok(md) = e.metadata() else { continue };
         if !md.is_file() || md.len() > MAX_FONT_BYTES { continue; }
-        let Ok(bytes) = std::fs::read(&path) else { continue };
+        let Ok(bytes) = similera_core::fsx::read(&path) else { continue };
         if let Some(Some((family, style, pitch))) = with_face(&bytes, |f| family_name(f).map(|n| (n, style_name(f), pitch_of(f)))) {
             out.push(SysFont { family, style, file: path, pitch });
         }
@@ -124,10 +125,10 @@ pub struct Loaded { pub family: String, pub pitch: Pitch, pub bytes: Vec<u8> }
 /// Reads and checks a font file: a file, at most 20 MiB, a font that parses, with a character map that has the plain letters and digits.
 /// The error text is the reason shown to the user (FNT-001 when a saved font fails at start, FNT-002 when a picked file is refused).
 pub fn load_font(path: &Path) -> Result<Loaded, String> {
-    let md = std::fs::metadata(path).map_err(|e| format!("{}: cannot be read ({e})", path.display()))?;
+    let md = similera_core::fsx::metadata(path).map_err(|e| format!("{}: cannot be read ({e})", path.display()))?;
     if !md.is_file() { return Err(format!("{}: not a file", path.display())); }
     if md.len() > MAX_FONT_BYTES { return Err(format!("{}: larger than 20 MiB ({:.1} MiB)", path.display(), md.len() as f64 / 1048576.0)); }
-    let bytes = std::fs::read(path).map_err(|e| format!("{}: cannot be read ({e})", path.display()))?;
+    let bytes = similera_core::fsx::read(path).map_err(|e| format!("{}: cannot be read ({e})", path.display()))?;
     let info = with_face(&bytes, |f| {
         let cm = f.charmap();
         let usable = ['A', 'a', 'i', 'W', '0', '{'].iter().all(|c| cm.map(*c).is_some());
@@ -153,7 +154,7 @@ pub fn build(choice: &Choice) -> Built {
     let mut note = String::new();
     let mut fallback = None;
     if !skip {
-        if let Ok(b) = std::fs::read(dir.join("segoeui.ttf")) {
+        if let Ok(b) = similera_core::fsx::read(dir.join("segoeui.ttf")) {
             fonts.font_data.insert("segoe".to_owned(), Arc::new(FontData::from_owned(b)));
             fonts.families.get_mut(&FontFamily::Proportional).unwrap().insert(0, "segoe".to_owned());
             note.push_str("segoeui.ttf ");
@@ -241,8 +242,8 @@ fn start_scan(ctx: &egui::Context) {
     let go = st(|u| { if matches!(u.scan, Scan::Idle) { u.scan = Scan::Running; true } else { false } });
     if !go { return; }
     let ctx = ctx.clone();
-    std::thread::spawn(move || {
-        let t = std::time::Instant::now();
+    similera_core::task::spawn(move || {
+        let t = web_time::Instant::now();
         let all = scan_dir(&fonts_dir());
         let fonts = family_list(&all);
         st(|u| u.scan = Scan::Done { fonts, ms: t.elapsed().as_millis() });
@@ -388,7 +389,7 @@ fn try_custom(ctx: &egui::Context, cfg: &mut Config, path: &str, out: &mut Outco
 }
 
 fn pick_font_file() -> Option<PathBuf> {
-    rfd::FileDialog::new().set_title("Editor font file").add_filter("Fonts (.ttf, .otf)", &["ttf", "otf"]).pick_file()
+    crate::dlgutil::FileDialog::new().set_title("Editor font file").add_filter("Fonts (.ttf, .otf)", &["ttf", "otf"]).pick_file()
 }
 
 #[cfg(test)]
@@ -413,14 +414,14 @@ mod tests {
     #[test]
     fn a_text_file_named_ttf_is_refused() {
         let d = std::env::temp_dir().join(format!("similera-font-test-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&d);
+        let _ = similera_core::fsx::create_dir_all(&d);
         let f = d.join("notes.ttf");
-        std::fs::write(&f, "this is not a font").unwrap();
+        similera_core::fsx::write(&f, "this is not a font").unwrap();
         let e = load_font(&f).err().expect("refused");
         assert!(e.contains("not a font file"), "{e}");
         // too large (a sparse-ish file just over the cap is not written: the size check is on metadata, tested through a small cap-sized file)
         let big = d.join("big.ttf");
-        let h = std::fs::File::create(&big).unwrap();
+        let h = similera_core::fsx::File::create(&big).unwrap();
         h.set_len(MAX_FONT_BYTES + 1).unwrap();
         let e = load_font(&big).err().expect("refused");
         assert!(e.contains("larger than 20 MiB"), "{e}");
@@ -428,21 +429,21 @@ mod tests {
         assert!(e.contains("cannot be read"), "{e}");
         let e = load_font(&d).err().expect("a folder is refused");
         assert!(e.contains("not a file") || e.contains("cannot be read"), "{e}");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn installed_fixed_pitch_fonts_are_found_and_proportional_ones_are_not() {
-        let t = std::time::Instant::now();
+        let t = web_time::Instant::now();
         let all = scan_dir(&fonts_dir());
         let ms = t.elapsed().as_millis();
         let list = family_list(&all);
         let fixed: Vec<&str> = list.iter().filter(|f| f.pitch == Pitch::Fixed).map(|f| f.family.as_str()).collect();
         let other = list.iter().filter(|f| f.pitch == Pitch::Unknown).count();
         eprintln!("scan: {} faces, {} families, {} fixed-pitch, {} pitch unknown, {} ms; fixed: {:?}", all.len(), list.len(), fixed.len(), other, ms, fixed);
-        if win_font("consola.ttf").exists() { assert!(fixed.contains(&"Consolas"), "Consolas not listed: {fixed:?}"); }
-        if win_font("cour.ttf").exists() { assert!(fixed.contains(&"Courier New"), "Courier New not listed: {fixed:?}"); }
-        if win_font("segoeui.ttf").exists() { assert!(!fixed.contains(&"Segoe UI"), "Segoe UI must not be listed as fixed-pitch"); }
+        if win_font("consola.ttf").fs_exists() { assert!(fixed.contains(&"Consolas"), "Consolas not listed: {fixed:?}"); }
+        if win_font("cour.ttf").fs_exists() { assert!(fixed.contains(&"Courier New"), "Courier New not listed: {fixed:?}"); }
+        if win_font("segoeui.ttf").fs_exists() { assert!(!fixed.contains(&"Segoe UI"), "Segoe UI must not be listed as fixed-pitch"); }
         for f in &list { assert_eq!(list.iter().filter(|g| g.family.eq_ignore_ascii_case(&f.family)).count(), 1, "one face per family"); }
     }
 
@@ -450,7 +451,7 @@ mod tests {
     #[test]
     fn changing_the_family_changes_the_monospace_font_on_the_next_frame() {
         let consolas = win_font("consola.ttf");
-        if !consolas.exists() { eprintln!("skipped: Consolas is not installed"); return; }
+        if !consolas.fs_exists() { eprintln!("skipped: Consolas is not installed"); return; }
         let ctx = egui::Context::default();
         let run = |ctx: &egui::Context| { let mut w = 0.0f32; let _ = ctx.run_ui(egui::RawInput::default(), |ui| { w = ui.ctx().fonts_mut(|f| f.glyph_width(&FontId::monospace(40.0), 'i')); }); w };
         install(&ctx, &Choice { family: BUILTIN.into(), path: String::new() });
@@ -472,16 +473,16 @@ mod tests {
         let mut cfg = Config::default();
         let mut out = Outcome::default();
         let d = std::env::temp_dir().join(format!("similera-font-test2-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&d);
+        let _ = similera_core::fsx::create_dir_all(&d);
         let f = d.join("fake.ttf");
-        std::fs::write(&f, "not a font").unwrap();
+        similera_core::fsx::write(&f, "not a font").unwrap();
         cfg.editor_font = BUILTIN.into();
         try_custom(&ctx, &mut cfg, &f.display().to_string(), &mut out);
         assert_eq!(cfg.editor_font, BUILTIN, "the old family stays");
         assert_eq!(out.msgs.len(), 1);
         assert_eq!(out.msgs[0].0, "FNT-002");
         let consolas = win_font("consola.ttf");
-        if consolas.exists() {
+        if consolas.fs_exists() {
             let mut out = Outcome::default();
             try_custom(&ctx, &mut cfg, &format!("\"{}\"", consolas.display()), &mut out);
             assert_eq!(cfg.editor_font, CUSTOM);
@@ -490,13 +491,13 @@ mod tests {
             assert!(out.toast.is_none(), "a fixed-pitch font gives no hint");
         }
         let segoe = win_font("segoeui.ttf");
-        if segoe.exists() {
+        if segoe.fs_exists() {
             let mut out = Outcome::default();
             try_custom(&ctx, &mut cfg, &segoe.display().to_string(), &mut out);
             assert_eq!(cfg.editor_font, CUSTOM, "a proportional font is allowed");
             assert!(out.toast.as_ref().is_some_and(|t| t.1.contains("proportional")), "{:?}", out.toast);
         }
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     #[test]

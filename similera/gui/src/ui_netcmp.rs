@@ -5,6 +5,7 @@
 // rows per compared signal (`name (RTL)`, `name (netlist)`), puts a marker at every clock edge where they differ, lists the differences (a click
 // moves cursor A there and scrolls to it), and keeps the note N-1 on screen. The note also goes into exports (see `Wave::export_scene`).
 // It never shows a delay: the netlist runs without delays, and the note says that real delays belong to the vendor's timing model.
+#[cfg(test)] use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx (used by the tests)
 use crate::theme::Palette;
 use crate::vcd::{self, Vcd};
 use crate::wave::Wave;
@@ -18,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 pub const TITLE: &str = "Compare RTL vs netlist";
 /// The project key of the size limit of the netlist VCD (a project key, MiB; default 200, spec DEC-28).
@@ -78,7 +79,7 @@ pub struct NetCmp {
 impl Default for NetCmp { fn default() -> Self { NetCmp::new() } }
 
 fn read_vcd(p: &Path) -> Result<Vcd, String> {
-    let b = std::fs::read(p).map_err(|e| format!("cannot read {}: {e}", p.display()))?;
+    let b = similera_core::fsx::read(p).map_err(|e| format!("cannot read {}: {e}", p.display()))?;
     vcd::parse(&String::from_utf8_lossy(&b)).map_err(|e| format!("{}: {e}", p.display()))
 }
 
@@ -111,26 +112,28 @@ impl NetCmp {
 
     fn spawn(&mut self, ctx: &egui::Context, dir: PathBuf, tools: Tools, opts: Opts, mutate: Option<String>) {
         if self.job.is_some() { return; }
+        // SIMILERA Web (EW-4): Yosys and the desktop simulator are not in a browser; the log says why (the shell's action gives WEB-001)
+        if crate::web::WEB { self.log = vec![crate::web::text(crate::web::Need::SimNet)]; return; }
         let (tx, rx) = channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let c2 = cancel.clone();
         let ctx2 = ctx.clone();
         self.log.clear();
         self.sel = None;
-        std::thread::spawn(move || {
+        similera_core::task::spawn(move || {
             let txl = tx.clone();
             let ctxl = ctx2.clone();
             let mut log = move |l: &str| { let _ = txl.send(Ev::Log(l.to_string())); ctxl.request_repaint(); };
             let mut r = simnet::run(&dir, &tools, &opts, Some(&c2), &mut log);
             if let (Some(cell), Ok(first)) = (&mutate, &r) {
                 // the second run uses the flipped netlist; its files are kept outside the project folder (every .v of the folder is a design source)
-                let flipped = std::fs::read_to_string(&first.mapped).ok().and_then(|src| simnet::invert_lut_init(&src, cell));
+                let flipped = similera_core::fsx::read_to_string(&first.mapped).ok().and_then(|src| simnet::invert_lut_init(&src, cell));
                 match flipped {
                     Some(text) => {
-                        let aux = std::env::temp_dir().join(format!("similera-netcmp-mut-{}", std::process::id()));
-                        let _ = std::fs::create_dir_all(&aux);
+                        let aux = similera_core::plat::temp_dir().join(format!("similera-netcmp-mut-{}", similera_core::plat::pid()));
+                        let _ = similera_core::fsx::create_dir_all(&aux);
                         let mp = aux.join("mapped_mut.v");
-                        if std::fs::write(&mp, text).is_ok() {
+                        if similera_core::fsx::write(&mp, text).is_ok() {
                             log(&format!("the INIT of LUT cell {cell} is flipped in a copy of the netlist; running again with it"));
                             let o2 = Opts { mapped_override: Some(mp), record: false, ..opts.clone() };
                             r = simnet::run(&dir, &tools, &o2, Some(&c2), &mut log);
@@ -389,13 +392,13 @@ mod tests {
     /// Needs SIMILERA_BUNDLE (it prints `skipped` and passes without).
     #[test]
     fn mini_cpu_through_the_worker_thread_matches_and_a_flipped_lut_is_marked() {
-        let Some(b) = std::env::var("SIMILERA_BUNDLE").ok().filter(|b| Path::new(b).join("xilinx").join("nextpnr-himbaechel.exe").exists()) else { eprintln!("skipped: SIMILERA_BUNDLE not set"); return };
+        let Some(b) = std::env::var("SIMILERA_BUNDLE").ok().filter(|b| Path::new(b).join("xilinx").join("nextpnr-himbaechel.exe").fs_exists()) else { eprintln!("skipped: SIMILERA_BUNDLE not set"); return };
         let tools = Tools::from_bundle(Path::new(&b));
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("core").join("tests").join("fixtures").join("mini-cpu");
         let d = std::env::temp_dir().join(format!("similera-netcmp-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        for e in std::fs::read_dir(&src).unwrap() { let e = e.unwrap(); if e.path().is_file() { std::fs::copy(e.path(), d.join(e.file_name())).unwrap(); } }
+        let _ = similera_core::fsx::remove_dir_all(&d);
+        similera_core::fsx::create_dir_all(&d).unwrap();
+        for e in similera_core::fsx::read_dir(&src).unwrap() { let e = e.unwrap(); if e.path().fs_is_file() { similera_core::fsx::copy(e.path(), d.join(e.file_name())).unwrap(); } }
         let ctx = egui::Context::default();
         let wait = |n: &mut NetCmp| -> Finished {
             let t0 = Instant::now();
@@ -435,7 +438,7 @@ mod tests {
         assert!(!s3.compared && !s3.ok && !f3.show && h.wave.sigs.is_empty() && h.wave.marks.is_empty(), "{s3:?}");
         assert!(f3.msgs.iter().any(|x| x.id == "SIM-001"), "{:?}", f3.msgs.iter().map(|x| x.id.clone()).collect::<Vec<_>>());
         assert!(s3.notes.iter().any(|n| n.starts_with("SIM-001") && n.contains("69")), "{:?}", s3.notes);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     #[test]

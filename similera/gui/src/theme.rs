@@ -245,11 +245,11 @@ fn user_themes() -> &'static Vec<User> {
     U.get_or_init(|| {
         let mut out = vec![];
         let dir = crate::config::dir().join("themes");
-        let Ok(rd) = std::fs::read_dir(&dir) else { return out };
+        let Ok(rd) = similera_core::fsx::read_dir(&dir) else { return out };
         for e in rd.flatten() {
             let path = e.path();
             if path.extension().map_or(true, |x| x != "json") { continue; }
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let Ok(text) = similera_core::fsx::read_to_string(&path) else { continue };
             let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
             let id = v.get("id").and_then(|x| x.as_str()).map(|s| s.to_string()).or_else(|| path.file_stem().map(|s| s.to_string_lossy().to_string())).unwrap_or_default();
             if id.is_empty() || BUILTIN.iter().any(|(b, _)| *b == id) { continue; }

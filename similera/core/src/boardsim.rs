@@ -6,6 +6,7 @@
 //
 // What it is (spec 7.1 GS-21, fixed there): a design-level simulation wired to the board picture. It never writes to a board and has no
 // connection to the programmer; the picture says "Simulation, not the board" while it shows simulated values.
+use crate::fsx::PathExt as _;
 use crate::board::{BoardPack, PinTable, PortBit};
 use crate::project::{module_names, parse_ports, Kind, Port, Project};
 use std::collections::BTreeMap;
@@ -69,6 +70,9 @@ pub struct BoardMap {
     pub prims: Vec<&'static str>,
     /// the project asks for the parts' clock lines in the VCD (`VCD_CLOCKS_KEY`; default no: ETH_REFCLK alone was 85 % of a run's VCD, report 69)
     pub vcd_clocks: bool,
+    /// SIMILERA Web (author 2026-12-23, `basic`): the port bits left out of the map because their part is not simulated in the browser, as
+    /// (bit, idle level of an input, the part in words); empty on the desktop
+    pub left_out: Vec<(String, bool, String)>,
 }
 
 /// Project key: 1 records the parts' clock lines (`Dump::Clock`: ETH_REFCLK) in the VCD of runs that are not live (author 2026-12-09).
@@ -191,6 +195,53 @@ fn map_table(top: &str, ports: Vec<Port>, t: &PinTable, b: &BoardPack) -> BoardM
         }
     }
     m
+}
+
+// ------------------------------------------------------------------------------------------------------------------------- basic parts
+/// The board resource groups (`board.json` `group`) the browser's board simulation keeps (author 2026-12-23): the 16 LEDs, the seven-segment
+/// display, the push buttons, the CPU reset button, the slide switches, and the clock. Every other part (the RGB LEDs, VGA, audio, microphone,
+/// Ethernet, PS/2, microSD, Quad-SPI flash, the sensors, the Pmod headers, the USB-UART) is left out.
+pub const BASIC_GROUPS: &[&str] = &["leds", "7_segment_display", "buttons", "cpu_reset_button", "switches", "clock_signal"];
+/// The part models kept with them (the PC's arrow keys press the buttons; it has no model in the testbench).
+pub const BASIC_PART_MODELS: &[&str] = &["arrow-keys"];
+
+/// A resource group in words, for the line that names what is not simulated.
+pub fn group_words(group: &str) -> String {
+    match group {
+        "rgb_leds" => "RGB LEDs".into(), "vga_connector" => "VGA".into(), "pwm_audio_amplifier" => "audio output".into(),
+        "omnidirectional_microphone" => "microphone".into(), "smsc_ethernet_phy" => "Ethernet".into(), "usb_hid_ps_2" => "PS/2".into(),
+        "micro_sd_connector" => "microSD".into(), "quad_spi_flash" => "Quad-SPI flash".into(), "temperature_sensor" => "temperature sensor".into(),
+        "accelerometer" => "accelerometer".into(), "usb_rs232_interface" => "USB-UART".into(), "pmod_header_jxadc" => "XADC header JXADC".into(),
+        g if g.starts_with("pmod_header_") => format!("Pmod {}", g.trim_start_matches("pmod_header_").to_uppercase()),
+        "" => "other pins".into(),
+        g => g.replace('_', " "),
+    }
+}
+
+/// The map with only the basic parts (`BASIC_GROUPS`): the bits on other resources move to `left_out` (with the idle level an input keeps, so
+/// the testbench ties it there), the parts other than `BASIC_PART_MODELS` are dropped (none of their models is in the testbench) and the notes
+/// about them go. A design that uses a left-out part still simulates; its lines are not drawn or driven.
+pub fn basic(m: &BoardMap, b: &BoardPack) -> BoardMap {
+    let keep = |res: &str| b.by_id(res).map_or(false, |r| BASIC_GROUPS.contains(&r.group.as_str()));
+    let mut o = m.clone();
+    o.left_out = m.bits.iter().filter(|x| !keep(&x.res)).map(|x| (x.bit.clone(), x.input && idle_level(m, &x.res), group_words(b.by_id(&x.res).map_or("", |r| r.group.as_str())))).collect();
+    o.bits.retain(|x| keep(&x.res));
+    o.parts.retain(|d| BASIC_PART_MODELS.contains(&d.model.as_str()));
+    // the notes of `map` are about the parts (pull-ups, the card, the flash, the PHY, the XADC) but those of reading the XDC
+    o.notes.retain(|n| n.starts_with("PIN-"));
+    if m.prims.contains(&"XADC") { o.left_out.push((String::new(), false, "XADC (it reads fixed values: 25 C, 0 V)".into())); }
+    o
+}
+
+/// The one line about what `basic` left out (WEB-002), or None when the design uses only the basic parts.
+pub fn left_out_text(m: &BoardMap) -> Option<String> {
+    if m.left_out.is_empty() { return None; }
+    let mut parts: Vec<String> = vec![];
+    for (_, _, w) in &m.left_out { if !parts.contains(w) { parts.push(w.clone()); } }
+    let bits: Vec<&str> = m.left_out.iter().map(|x| x.0.as_str()).filter(|b| !b.is_empty()).collect();
+    let list = if bits.len() <= 6 { bits.join(", ") } else { format!("{} and {} more", bits[..6].join(", "), bits.len() - 6) };
+    Some(format!("Not simulated in the browser: {}{}. SIMILERA Web simulates the LEDs, the seven-segment display, the buttons and the slide switches; inputs of the other parts are held at their idle level, outputs are not shown. The desktop SIMILERA simulates every part.",
+                 parts.join(", "), if list.is_empty() { String::new() } else { format!(" ({list})") }))
 }
 
 /// The simulator's name of the port bit the constraints file calls `xdc_name` (unchanged when it is not a port bit or the names agree).
@@ -737,7 +788,7 @@ pub fn parse_sd(s: &str, base: &Path) -> Result<SdSrc, String> {
     if s.is_empty() { return Err("the card's source is empty (a folder, an image file, blank:<n>MiB or none)".into()); }
     let p = Path::new(s);
     let p = if p.is_absolute() { p.to_path_buf() } else { base.join(p) };
-    if p.is_dir() { Ok(SdSrc::Folder(p)) } else if p.is_file() { Ok(SdSrc::Image(p)) } else { Err(format!("{} is neither a folder nor a file", p.display())) }
+    if p.fs_is_dir() { Ok(SdSrc::Folder(p)) } else if p.fs_is_file() { Ok(SdSrc::Image(p)) } else { Err(format!("{} is neither a folder nor a file", p.display())) }
 }
 
 /// The card's source in the words of `--sd` (paths as they are).
@@ -770,7 +821,7 @@ pub fn sd_resolve(dir: &Path, build: &Path, card: Option<&SdCard>) -> Result<SdR
     let kind = if hc { "SDHC" } else { "SDSC" };
     let (src, how) = match card.and_then(|c| c.src.clone()) {
         Some(s) => (s, ""),
-        None if dir.join(SD_DIR).is_dir() => (SdSrc::Folder(dir.join(SD_DIR)), " (found in the project)"),
+        None if dir.join(SD_DIR).fs_is_dir() => (SdSrc::Folder(dir.join(SD_DIR)), " (found in the project)"),
         None => (SdSrc::Blank(SD_DEFAULT_BLANK), " (the project has no sdcard/ folder)"),
     };
     let rel = |p: &Path| p.strip_prefix(dir).map(|r| format!("{}/", r.display())).unwrap_or_else(|_| p.display().to_string());
@@ -779,13 +830,13 @@ pub fn sd_resolve(dir: &Path, build: &Path, card: Option<&SdCard>) -> Result<SdR
         SdSrc::None => SdResolved { image: None, blocks: SD_DEFAULT_BLANK / 512, hc, present: false, text: "no card in the slot".into(), notes: vec![] },
         SdSrc::Blank(n) => SdResolved { image: None, blocks: n / 512, hc, present: true, text: format!("blank card of {}{how}", mib(*n)), notes: vec![] },
         SdSrc::Folder(p) => {
-            std::fs::create_dir_all(build).map_err(|e| format!("cannot create {}: {e}", build.display()))?;
+            crate::fsx::create_dir_all(build).map_err(|e| format!("cannot create {}: {e}", build.display()))?;
             let img = fat::folder_image(p, &build.join(SD_BASE))?;
             SdResolved { image: Some(img.path.clone()), blocks: img.bytes / 512, hc, present: true, text: format!("folder {}{how}: FAT16 image of {}{}", rel(p), mib(img.bytes), if img.rebuilt { "" } else { ", unchanged" }), notes: img.notes }
         }
         SdSrc::Image(p) => {
             if !crate::ascii_path::is_ascii_path(p) { return Err(format!("the card image {} has a path with letters other than ASCII, which the simulators cannot open; copy it to a folder whose path has only ASCII letters", p.display())); }
-            let n = std::fs::metadata(p).map_err(|e| format!("cannot read the card image {}: {e}", p.display()))?.len();
+            let n = crate::fsx::metadata(p).map_err(|e| format!("cannot read the card image {}: {e}", p.display()))?.len();
             if n < 512 || n % 512 != 0 { return Err(format!("the card image {} has {} bytes; an image is a whole number of 512-byte blocks", p.display(), crate::simnet::grp(n))); }
             if n >= SD_MAX_IMAGE { return Err(format!("the card image {} has {} bytes; images must be smaller than 2 GiB (the simulators' file offsets are 32-bit)", p.display(), crate::simnet::grp(n))); }
             SdResolved { image: Some(p.clone()), blocks: n / 512, hc, present: true, text: format!("image {}", rel(p)), notes: vec![] }
@@ -801,17 +852,17 @@ pub fn sd_resolve(dir: &Path, build: &Path, card: Option<&SdCard>) -> Result<SdR
 /// block), into `out`. Returns the number of journal blocks applied.
 pub fn sd_save(build: &Path, out: &Path) -> Result<usize, String> {
     use std::io::{Seek, SeekFrom, Write};
-    let info = std::fs::read_to_string(build.join(SD_INFO)).map_err(|_| "no simulation run has used the microSD card yet".to_string())?;
+    let info = crate::fsx::read_to_string(build.join(SD_INFO)).map_err(|_| "no simulation run has used the microSD card yet".to_string())?;
     let get = |k: &str| info.lines().find_map(|l| l.strip_prefix(&format!("{k}="))).map(|v| v.trim().to_string());
     let blocks: u64 = get("blocks").and_then(|v| v.parse().ok()).ok_or("the card's description in the build folder is damaged")?;
     let image = get("image").filter(|v| !v.is_empty());
     if let Some(i) = &image {
         if Path::new(i) == out { return Err("Save card image cannot write over the card's source".into()); }
-        std::fs::copy(i, out).map_err(|e| format!("cannot copy {i} to {}: {e}", out.display()))?;
+        crate::fsx::copy(i, out).map_err(|e| format!("cannot copy {i} to {}: {e}", out.display()))?;
     }
-    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(image.is_none()).open(out).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
+    let mut f = crate::fsx::OpenOptions::new().write(true).create(true).truncate(image.is_none()).open(out).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
     f.set_len(blocks * 512).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
-    let jnl = std::fs::read(build.join(SD_JNL)).unwrap_or_default();
+    let jnl = crate::fsx::read(build.join(SD_JNL)).unwrap_or_default();
     let mut n = 0;
     for ch in jnl.chunks_exact(516) {
         let b = u32::from_be_bytes([ch[0], ch[1], ch[2], ch[3]]) as u64;
@@ -1281,7 +1332,7 @@ pub fn force_line(seq: u64, vals: &[(bool, u64)]) -> String {
 /// The signals a design offers to force, from the netlist of the last Check Design (`lint::NETLIST` in the build folder; flattened, so a
 /// signal inside an instance is `u_core.state`): (path, width), sorted. Empty when there is none (the force row then takes typed names).
 pub fn force_candidates(build: &Path, top: &str) -> Vec<(String, u32)> {
-    let Ok(text) = std::fs::read_to_string(build.join(crate::lint::NETLIST)) else { return vec![] };
+    let Ok(text) = crate::fsx::read_to_string(build.join(crate::lint::NETLIST)) else { return vec![] };
     let Ok(j) = serde_json::from_str::<serde_json::Value>(&text) else { return vec![] };
     let Some(nets) = j.get("modules").and_then(|m| m.get(top)).and_then(|m| m.get("netnames")).and_then(|n| n.as_object()) else { return vec![] };
     let mut v: Vec<(String, u32)> = nets.iter()
@@ -1444,7 +1495,9 @@ pub fn testbench(m: &BoardMap, spec: &SimSpec) -> Result<String, String> {
             let mut v: u64 = 0;
             for i in 0..p.width as usize {
                 let bit = if p.width > 1 { format!("{}[{i}]", p.name) } else { p.name.clone() };
-                let lvl = spec.initial.get(&bit).copied().unwrap_or_else(|| m.by_bit(&bit).map_or(false, |b| idle_level(m, &b.res)));
+                // a bit `basic` left out keeps its part's idle level (SIMILERA Web)
+                let lvl = spec.initial.get(&bit).copied().or_else(|| m.left_out.iter().find(|x| x.0 == bit).map(|x| x.1))
+                    .unwrap_or_else(|| m.by_bit(&bit).map_or(false, |b| idle_level(m, &b.res)));
                 if lvl { v |= 1 << i; }
             }
             o.push_str(&format!("  reg  {rng}{}{} = {}'b{:0w$b};\n", if gp.contains(&p.name) { "similera_lvl_" } else { "" }, p.name, p.width, v, w = p.width as usize));
@@ -1629,8 +1682,11 @@ pub struct RunOpts {
     /// report 74, "waveform detail: coarse": Verilator's fast path records the outputs every `harness::WAVE_COARSE_EVERY`-th evaluation (and
     /// when an input changes) instead of after each; the design itself is still simulated clock for clock, only the VCD's timing is coarser
     pub coarse_wave: bool,
+    /// SIMILERA Web (author 2026-12-23): simulate only the LEDs, the seven-segment display, the buttons and the slide switches (`basic`);
+    /// Icarus only, no netlist run
+    pub basic: bool,
 }
-impl Default for RunOpts { fn default() -> Self { RunOpts { vcd_cap: crate::simnet::DEFAULT_VCD_CAP, record: true, timeout: None, low_priority: false, netlist: None, coarse_wave: false } } }
+impl Default for RunOpts { fn default() -> Self { RunOpts { vcd_cap: crate::simnet::DEFAULT_VCD_CAP, record: true, timeout: None, low_priority: false, netlist: None, coarse_wave: false, basic: false } } }
 
 impl RunOpts {
     /// The VCD cap of a project: `board_vcd_cap_mb`, else `netlist_vcd_cap_mb` (the cap of DEC-28 shared with GS-14 b), else 200 MiB.
@@ -1678,7 +1734,7 @@ pub fn estimate(build: &Path, cycles: u64) -> (f64, String) { estimate_for(build
 
 /// [`estimate`] for an engine (each keeps its own stored rate; before its first run Verilator assumes 5 times the Icarus fallback).
 pub fn estimate_for(build: &Path, cycles: u64, e: Engine) -> (f64, String) {
-    let stored = std::fs::read_to_string(build.join(rate_file(e))).ok().and_then(|t| t.trim().strip_prefix("cycles_per_s=").and_then(|v| v.trim().parse::<f64>().ok())).filter(|r| *r > 0.0);
+    let stored = crate::fsx::read_to_string(build.join(rate_file(e))).ok().and_then(|t| t.trim().strip_prefix("cycles_per_s=").and_then(|v| v.trim().parse::<f64>().ok())).filter(|r| *r > 0.0);
     match stored {
         Some(r) => (cycles as f64 / r, format!("the last run here ({:.2} million cycles per second)", r / 1e6)),
         None if e == Engine::Verilator => (cycles as f64 / (5.0 * FALLBACK_RATE), format!("no Verilator run yet; assumed {:.1} million cycles per second", 5.0 * FALLBACK_RATE / 1e6)),
@@ -1686,7 +1742,7 @@ pub fn estimate_for(build: &Path, cycles: u64, e: Engine) -> (f64, String) {
     }
 }
 
-fn file_len(p: &Path) -> u64 { std::fs::metadata(p).map(|m| m.len()).unwrap_or(0) }
+fn file_len(p: &Path) -> u64 { crate::fsx::metadata(p).map(|m| m.len()).unwrap_or(0) }
 fn now_hms() -> String { crate::timeutil::now().hms() }
 pub fn bsim_msg(id: &str, sev: crate::messages::Sev, text: String) -> crate::messages::Msg {
     crate::messages::Msg { id: id.into(), key: if id == "SIM-004" { "vcd-too-large".into() } else { "board-sim".into() }, sev, tool: "board-sim".into(), text, t: now_hms(), loc: None, col: None, log_ref: None }
@@ -1702,13 +1758,14 @@ fn watched(run: &mut Option<crate::runlog::Run>, tool: &str, exe: &Path, args: &
     let make = move |_e: bool| -> crate::exec::LineSink { let b = b2.clone(); Box::new(move |t: &str, n: Option<(u32, u32)>| b.lock().unwrap().push((t.trim_end().to_string(), n))) };
     let (local, done, capped) = (AtomicBool::new(false), AtomicBool::new(false), AtomicBool::new(false));
     let r = std::thread::scope(|sc| {
-        sc.spawn(|| {
+        // SIMILERA Web: no threads in a browser; there the host stops vvp at the cap (webproto::set_watch) and the size is checked after
+        if crate::task::THREADS { sc.spawn(|| {
             while !done.load(Ordering::Relaxed) {
                 if cancel.map_or(false, |c| c.load(Ordering::Relaxed)) { local.store(true, Ordering::Relaxed); }
                 if let Some((f, cap)) = watch { if file_len(f) > cap { capped.store(true, Ordering::Relaxed); local.store(true, Ordering::Relaxed); } }
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
-        });
+        }); } else if let Some((f, cap)) = watch { crate::webproto::set_watch(Some((crate::exec::fwd(f), cap))); }
         let x = crate::exec::Exec { tool, exe, args, cwd, stdin: None, stdout_file: None, timeout, cancel: Some(&local), low_priority: low, env: &[] };
         let r = crate::exec::run(run, &x, &make);
         done.store(true, Ordering::Relaxed);
@@ -1724,14 +1781,17 @@ fn watched(run: &mut Option<crate::runlog::Run>, tool: &str, exe: &Path, args: &
 pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::Tools, o: &RunOpts, cancel: Option<&std::sync::atomic::AtomicBool>, log: &mut dyn FnMut(&str)) -> Result<BoardRun, String> {
     use crate::messages::{Parser, Sev};
     let cfg = crate::flow::Cfg::from_project(p, tools);
-    let m = map(p, b);
-    startup_count(p)?;
+    let m = if o.basic { basic(&map(p, b), b) } else { map(p, b) };
+    if o.basic && spec.engine == Engine::Verilator { return Err("SIMILERA Web simulates the board with Icarus Verilog only".into()); }
+    if o.basic && o.netlist.is_some() { return Err("SIMILERA Web does not simulate the mapped netlist (it needs Yosys)".into()); }
+    if !o.basic { startup_count(p)?; }
+    if let Some(t) = left_out_text(&m) { log(&format!("  {t}")); }
     let mut res = BoardRun { cycles: cycles(&m, spec.run_ns), ..Default::default() };
     if !spec.overrides.is_empty() {
         let text = p.docs.iter().find(|d| d.kind == Kind::Design && module_names(&d.text).iter().any(|x| *x == p.top)).map(|d| d.text.clone()).unwrap_or_default();
         check_overrides(&top_params(&text, &p.top), &spec.overrides)?;
     }
-    std::fs::create_dir_all(&cfg.build).map_err(|e| format!("cannot create {}: {e}", cfg.build.display()))?;
+    crate::fsx::create_dir_all(&cfg.build).map_err(|e| format!("cannot create {}: {e}", cfg.build.display()))?;
     // G-13: the netlist run keeps its own files, so that the RTL run of the same stimulus stays for the compare
     let net = o.netlist.is_some();
     if net && spec.engine == Engine::Verilator { return Err("the netlist run uses Icarus: choose the Icarus engine".into()); }
@@ -1755,7 +1815,7 @@ pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::To
     if parts::has(&m, "pdm-mic") {
         if let Some((rate, s, notes)) = mic_wav(&p.dir, &spec)? {
             let hex: String = s.iter().map(|x| format!("{:04x}\n", *x as u16)).collect();
-            std::fs::write(&mic, hex).map_err(|e| format!("cannot write {}: {e}", mic.display()))?;
+            crate::fsx::write(&mic, hex).map_err(|e| format!("cannot write {}: {e}", mic.display()))?;
             log(&format!("  microphone: {} samples at {rate} per second from the WAV file", s.len()));
             for n in &notes { log(&format!("  microphone: {n}")); }
             (spec.mic_n, spec.mic_rate) = (s.len(), rate);
@@ -1763,29 +1823,29 @@ pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::To
     }
     // the VGA monitor's frames: a fresh folder for each run
     let vga_dir = cfg.build.join(VGA_DIR);
-    let _ = std::fs::remove_dir_all(&vga_dir);
-    if parts::has(&m, "vga") { std::fs::create_dir_all(&vga_dir).map_err(|e| format!("cannot create {}: {e}", vga_dir.display()))?; }
+    let _ = crate::fsx::remove_dir_all(&vga_dir);
+    if parts::has(&m, "vga") { crate::fsx::create_dir_all(&vga_dir).map_err(|e| format!("cannot create {}: {e}", vga_dir.display()))?; }
     spec.vga_dir = crate::exec::fwd(&vga_dir);
     spec.build = crate::exec::fwd(&cfg.build);
     // the microSD card (report 65): what it holds comes in plusargs; the last run's log and journal go first
     let sd_log = cfg.build.join(SD_LOG);
-    let _ = std::fs::remove_file(&sd_log);
+    let _ = crate::fsx::remove_file(&sd_log);
     let xadc_log = cfg.build.join(crate::xprims::XADC_LOG_BOARD);
-    let _ = std::fs::remove_file(&xadc_log);
-    let _ = std::fs::remove_file(cfg.build.join(SD_JNL));
+    let _ = crate::fsx::remove_file(&xadc_log);
+    let _ = crate::fsx::remove_file(cfg.build.join(SD_JNL));
     if parts::has(&m, "sd-spi") {
         let r = sd_resolve(&p.dir, &cfg.build, spec.timeline.sd.as_ref())?;
         log(&format!("  microSD card: {}", r.text));
         for n in &r.notes { log(&format!("  microSD card: {n}")); }
         let info = format!("image={}\nblocks={}\nhc={}\ntext={}\n", r.image.as_ref().map_or(String::new(), |i| i.display().to_string()), r.blocks, r.hc as u8, r.text);
-        std::fs::write(cfg.build.join(SD_INFO), info).map_err(|e| format!("cannot write {}: {e}", cfg.build.join(SD_INFO).display()))?;
+        crate::fsx::write(cfg.build.join(SD_INFO), info).map_err(|e| format!("cannot write {}: {e}", cfg.build.join(SD_INFO).display()))?;
         res.sd = Some(r);
     }
     let mut sd_args = res.sd.as_ref().map_or(vec![], |r| r.plusargs());
     // the Quad-SPI flash (report 67 section 3.4): the project's state copied to the build folder; the last run's journal and log go first
     let qspi_log = cfg.build.join(parts::QSPI_LOG);
-    let _ = std::fs::remove_file(&qspi_log);
-    let _ = std::fs::remove_file(cfg.build.join(parts::QSPI_JNL));
+    let _ = crate::fsx::remove_file(&qspi_log);
+    let _ = crate::fsx::remove_file(cfg.build.join(parts::QSPI_JNL));
     if parts::has(&m, "qspi-flash") {
         let fc = spec.timeline.qspi.clone().unwrap_or_default();
         let r = qspi::resolve(&p.dir, &cfg.build, &fc, &cfg.build.join(format!("{}.bit", cfg.top)), qspi::device_bitend(&b.part.name))?;
@@ -1796,8 +1856,8 @@ pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::To
     // the Ethernet PHY (report 68 section 3.7): the frames the PC sends into the RX file, the settings in plusargs; the last run's files go first
     let eth_log = cfg.build.join(eth::LOG);
     let eth_jnl = cfg.build.join(eth::JNL);
-    let _ = std::fs::remove_file(&eth_log);
-    let _ = std::fs::remove_file(&eth_jnl);
+    let _ = crate::fsx::remove_file(&eth_log);
+    let _ = crate::fsx::remove_file(&eth_jnl);
     if parts::has(&m, "eth-rmii") {
         let ec = spec.timeline.eth.clone().unwrap_or_default();
         eth::write_rx(&cfg.build.join(eth::RX_FILE), &ec.frames)?;
@@ -1808,7 +1868,7 @@ pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::To
     }
     if spec.mic_trace {
         let t = cfg.build.join(MIC_TRACE);
-        let _ = std::fs::remove_file(&t);
+        let _ = crate::fsx::remove_file(&t);
         sd_args.push(format!("+similera_mic_trace={}", crate::exec::fwd(&t)));
     }
     if spec.force_file.is_empty() { spec.force_file = crate::exec::fwd(&cfg.build.join(FORCE_FILE)); }
@@ -1818,7 +1878,7 @@ pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::To
     let stim_f = cfg.build.join("board_stim.txt");
     let (tb, prims) = if vlt {
         // one compiled program for every run of the design: the stimulus, the live control and the microphone come at run time
-        if spec.live.is_none() { std::fs::write(&stim_f, stim_text(&m, &spec)?).map_err(|e| format!("cannot write {}: {e}", stim_f.display()))?; }
+        if spec.live.is_none() { crate::fsx::write(&stim_f, stim_text(&m, &spec)?).map_err(|e| format!("cannot write {}: {e}", stim_f.display()))?; }
         if spec.mic_n > 0 {
             vlt_args.push(format!("+similera_mic_n={}", spec.mic_n));
             vlt_args.push(format!("+similera_mic_rate={}", spec.mic_rate));
@@ -1841,7 +1901,7 @@ pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::To
     if !prims.is_empty() {
         log(&format!("simulation models added for {} (SIMILERA's behavioural models, not the silicon; their notes are the SIMILERA lines of the simulator output)", prims.join(", ")));
     }
-    std::fs::write(&res.tb, &tb).map_err(|e| format!("cannot write {}: {e}", res.tb.display()))?;
+    crate::fsx::write(&res.tb, &tb).map_err(|e| format!("cannot write {}: {e}", res.tb.display()))?;
     let mut run = if o.record { crate::runlog::Run::create(&p.dir, if net { "Board-level simulation of the mapped netlist" } else { "Board-level simulation" }, &p.top).ok() } else { None };
     res.run_dir = run.as_ref().map(|r| r.dir.clone());
     if let Some(r) = run.as_ref() { r.save_input(&res.tb, None); }
@@ -1851,7 +1911,7 @@ pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::To
     let finish = |run: &Option<crate::runlog::Run>, ok: bool| { if let Some(r) = run.as_ref() { r.finish(if ok { "ok" } else { "failed" }, if ok { None } else { r.steps.iter().rev().find(|x| x.rc != Some(0)).map(|x| x.n) }); } };
     let push = |res: &mut BoardRun, tool: &str, lines: &[(String, Option<(u32, u32)>)]| { let mut pz = Parser::new(tool); for (t, n) in lines { if let Some(mm) = pz.feed(t, &now_hms(), *n) { res.msgs.push(mm); } } };
     // compile
-    let _ = std::fs::remove_file(&res.vcd);
+    let _ = crate::fsx::remove_file(&res.vcd);
     let (sim_exe, sim_args, sim_tool) = if let Some((vt, srcs, plan)) = vplan.take() {
         let built = vlt_build_plan(p, &m, &cfg.build, &spec.overrides, &vt, &srcs, plan, &res.tb, &cfg.dir, &mut run, cancel, log);
         match built {
@@ -1900,7 +1960,7 @@ pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::To
     // into the run folder
     if res.qspi.is_some() {
         match qspi::merge(&p.dir, &cfg.build) { Ok(n) => log(&format!("  Quad-SPI flash: {n} journal record(s) merged into {}", p.dir.join(qspi::STATE_DIR).display())), Err(e) => log(&format!("  Quad-SPI flash: {e}")) }
-        if let (Some(rd), true) = (run.as_ref(), qspi_log.is_file()) { let _ = std::fs::copy(&qspi_log, rd.dir.join(parts::QSPI_LOG)); }
+        if let (Some(rd), true) = (run.as_ref(), qspi_log.fs_is_file()) { let _ = crate::fsx::copy(&qspi_log, rd.dir.join(parts::QSPI_LOG)); }
     }
     let mut seen: Vec<&str> = vec![];
     for (l, _) in &lines {
@@ -1920,7 +1980,7 @@ pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::To
         seen.push(w);
         res.msgs.push(bsim_msg("BSIM-005", Sev::Warning, format!("microSD card: {w}")));
     }
-    if let (Some(rd), true) = (run.as_ref(), sd_log.is_file()) { let _ = std::fs::copy(&sd_log, rd.dir.join(SD_LOG)); }
+    if let (Some(rd), true) = (run.as_ref(), sd_log.fs_is_file()) { let _ = crate::fsx::copy(&sd_log, rd.dir.join(SD_LOG)); }
     // the XADC model's warnings (report 66), once each
     let mut seen: Vec<&str> = vec![];
     for (l, _) in &lines {
@@ -1930,7 +1990,7 @@ pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::To
         seen.push(w);
         res.msgs.push(bsim_msg("BSIM-006", Sev::Warning, format!("XADC: {w}")));
     }
-    if let (Some(rd), true) = (run.as_ref(), xadc_log.is_file()) { let _ = std::fs::copy(&xadc_log, rd.dir.join(crate::xprims::XADC_LOG_BOARD)); }
+    if let (Some(rd), true) = (run.as_ref(), xadc_log.fs_is_file()) { let _ = crate::fsx::copy(&xadc_log, rd.dir.join(crate::xprims::XADC_LOG_BOARD)); }
     // the Ethernet PHY's warnings (once each) and notes; its log and journal into the run folder
     let mut seen: Vec<&str> = vec![];
     for (l, _) in &lines {
@@ -1942,8 +2002,8 @@ pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::To
         res.msgs.push(bsim_msg("BSIM-008", sev, format!("Ethernet PHY: {w}")));
     }
     if let Some(rd) = run.as_ref() {
-        if eth_log.is_file() { let _ = std::fs::copy(&eth_log, rd.dir.join(eth::LOG)); }
-        if eth_jnl.is_file() { let _ = std::fs::copy(&eth_jnl, rd.dir.join(eth::JNL)); }
+        if eth_log.fs_is_file() { let _ = crate::fsx::copy(&eth_log, rd.dir.join(eth::LOG)); }
+        if eth_jnl.fs_is_file() { let _ = crate::fsx::copy(&eth_jnl, rd.dir.join(eth::JNL)); }
     }
     res.sim_s = r.info.secs;
     res.vcd_bytes = file_len(&res.vcd);
@@ -1964,11 +2024,11 @@ pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::To
         let rate = res.cycles as f64 / res.sim_s as f64;
         res.rate = Some(rate);
         // start-up dominates short runs (1 ms of led4: 0.55 vs 1.68 million cycles per second [M]); only runs of 2 s or more set the estimate
-        if res.sim_s >= MIN_RATE_SECS && !net { let _ = std::fs::write(cfg.build.join(rate_file(spec.engine)), format!("cycles_per_s={rate:.0}\n")); }
+        if res.sim_s >= MIN_RATE_SECS && !net { let _ = crate::fsx::write(cfg.build.join(rate_file(spec.engine)), format!("cycles_per_s={rate:.0}\n")); }
     }
     log(&format!("  finished: {:.1} s, VCD {} bytes", res.sim_s, crate::simnet::grp(res.vcd_bytes)));
     if parts::has(&res.map, "vga") {
-        let ev = vga_index(&std::fs::read_to_string(vga_dir.join(VGA_INDEX)).unwrap_or_default());
+        let ev = vga_index(&crate::fsx::read_to_string(vga_dir.join(VGA_INDEX)).unwrap_or_default());
         let frames: Vec<usize> = ev.iter().filter_map(|e| match e { VgaEvent::Frame { mode, .. } => Some(*mode), _ => None }).collect();
         match (frames.last(), ev.iter().rev().find_map(|e| match e { VgaEvent::Unknown { lines, hz, .. } => Some((*lines, *hz)), _ => None })) {
             (Some(m), _) => log(&format!("  VGA: {} frame(s), {} (in {})", frames.len(), VGA_MODES[*m].name, vga_dir.display())),
@@ -2031,11 +2091,11 @@ pub fn run_netlist_compare(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &c
     let mut srun = if o.record { crate::runlog::Run::create(&p.dir, "Mapped netlist for the board simulation", &p.top).ok() } else { None };
     let (_ys, args) = crate::simnet::netlist_script(p, tools, &cfg, &p.top, srun.as_ref().map(|r| r.dir.as_path()))?;
     out.mapped = cfg.build.join(format!("{}_mapped.v", p.top));
-    let _ = std::fs::remove_file(&out.mapped);
+    let _ = crate::fsx::remove_file(&out.mapped);
     let (r, lines, _) = watched(&mut srun, "yosys", &tools.yosys, &args, &cfg.dir, Some(std::time::Duration::from_secs(600)), cancel, None, false);
     out.synth_s = r.info.secs;
     if let Some(rr) = srun.as_ref() { rr.finish(if r.info.ok { "ok" } else { "failed" }, None); }
-    if !r.info.ok || !out.mapped.is_file() {
+    if !r.info.ok || !out.mapped.fs_is_file() {
         let mut pz = crate::messages::Parser::new("yosys");
         for (t, n) in &lines { if let Some(mm) = pz.feed(t, &now_hms(), *n) { if mm.sev == Sev::Error { out.msgs.push(mm); } } }
         out.msgs.push(bsim_msg("BSIM-001", Sev::Error, "writing the mapped netlist failed (Yosys); see the run folder".into()));
@@ -2139,7 +2199,7 @@ pub fn vlt_plan(p: &Project, m: &BoardMap, build: &Path, overrides: &[(String, S
         // a PGO build is another program: the line puts it under its own cache key
         if pgo { main.push_str("// SIMILERA: profile-guided build (board_pgo=1)\n"); }
         let key = crate::vlt::design_key(vt, K::Harness, &format!("{top_text}{main}"), srcs);
-        if !timing_marker(&build.join("vlt"), &key).is_file() {
+        if !timing_marker(&build.join("vlt"), &key).fs_is_file() {
             return Ok(VltPlan { kind: K::Harness, top_text, top: harness::TOP, main: Some(main), prims, key, pgo });
         }
     }
@@ -2154,17 +2214,17 @@ fn vlt_build_plan(p: &Project, m: &BoardMap, build: &Path, overrides: &[(String,
                   plan: VltPlan, top_file: &Path, include: &Path, run: &mut Option<crate::runlog::Run>, cancel: Option<&std::sync::atomic::AtomicBool>,
                   log: &mut dyn FnMut(&str)) -> Result<(crate::vlt::Built, VltPlan), String> {
     let cache = build.join("vlt");
-    std::fs::write(top_file, &plan.top_text).map_err(|e| format!("cannot write {}: {e}", top_file.display()))?;
-    if plan.kind == crate::vlt::Kind::Harness && !crate::vlt::exe_path(&cache, &plan.key).is_file() {
+    crate::fsx::write(top_file, &plan.top_text).map_err(|e| format!("cannot write {}: {e}", top_file.display()))?;
+    if plan.kind == crate::vlt::Kind::Harness && !crate::vlt::exe_path(&cache, &plan.key).fs_is_file() {
         if let Some(b) = use_prebuilt(p, &plan, srcs, &cache, log) { return Ok((b, plan)); }
     }
     match crate::vlt::build_pgo(vt, plan.kind, &cache, top_file, plan.top, plan.main.as_deref(), srcs, include, plan.pgo, run, cancel, log) {
         Err(e) if plan.kind == crate::vlt::Kind::Harness && e.starts_with(crate::vlt::NEEDS_TIMING) => {
             log(&format!("  Verilator: {e}; building the timing testbench (slower) instead"));
-            let _ = std::fs::create_dir_all(&cache);
-            let _ = std::fs::write(timing_marker(&cache, &plan.key), e.as_bytes());
+            let _ = crate::fsx::create_dir_all(&cache);
+            let _ = crate::fsx::write(timing_marker(&cache, &plan.key), e.as_bytes());
             let tp = vlt_plan(p, m, build, overrides, vt, srcs, true)?;
-            std::fs::write(top_file, &tp.top_text).map_err(|e| format!("cannot write {}: {e}", top_file.display()))?;
+            crate::fsx::write(top_file, &tp.top_text).map_err(|e| format!("cannot write {}: {e}", top_file.display()))?;
             let b = crate::vlt::build(vt, tp.kind, &cache, top_file, tp.top, None, srcs, include, run, cancel, log)?;
             Ok((b, tp))
         }
@@ -2192,18 +2252,18 @@ pub fn prebuilt_key(p: &Project, plan: &VltPlan, srcs: &[(std::path::PathBuf, St
 fn prebuilt_for(p: &Project, plan: &VltPlan, srcs: &[(std::path::PathBuf, String)]) -> Option<std::path::PathBuf> {
     if plan.kind != crate::vlt::Kind::Harness { return None; }
     let d = p.dir.join(PREBUILT_DIR);
-    let man = std::fs::read_to_string(d.join("manifest.txt")).ok()?;
+    let man = crate::fsx::read_to_string(d.join("manifest.txt")).ok()?;
     let k = man.lines().find_map(|l| l.trim().strip_prefix("key="))?.trim().to_string();
-    (k == prebuilt_key(p, plan, srcs) && d.join("sim.exe").is_file()).then(|| d.join("sim.exe"))
+    (k == prebuilt_key(p, plan, srcs) && d.join("sim.exe").fs_is_file()).then(|| d.join("sim.exe"))
 }
 
 /// Put the prebuilt program into the build cache under the plan's key (the first build of an unchanged sample needs no compiler).
 fn use_prebuilt(p: &Project, plan: &VltPlan, srcs: &[(std::path::PathBuf, String)], cache: &Path, log: &mut dyn FnMut(&str)) -> Option<crate::vlt::Built> {
     let src = prebuilt_for(p, plan, srcs)?;
     let exe = crate::vlt::exe_path(cache, &plan.key);
-    let ok = exe.parent().map_or(false, |d| std::fs::create_dir_all(d).is_ok()) && std::fs::copy(&src, &exe).is_ok();
+    let ok = exe.parent().map_or(false, |d| crate::fsx::create_dir_all(d).is_ok()) && crate::fsx::copy(&src, &exe).is_ok();
     if !ok { log("  Verilator: the sample's prebuilt program could not be copied; building it"); return None; }
-    if let Some(d) = exe.parent() { let _ = std::fs::write(d.join("used"), ""); }
+    if let Some(d) = exe.parent() { let _ = crate::fsx::write(d.join("used"), ""); }
     log("  Verilator: the sample's prebuilt program is used (built with the SIMILERA bundle; no build needed until the design is changed)");
     Some(crate::vlt::Built { exe, cached: true, secs: 0.0, kind: plan.kind })
 }
@@ -2226,10 +2286,10 @@ pub fn prebuild_cli(a: &[String]) -> i32 {
         let plan = vlt_plan(&p, &map(&p, &board), &cfg.build, &[], &vt, &srcs, false)?;
         let k = prebuilt_key(&p, &plan, &srcs);
         let d = p.dir.join(PREBUILT_DIR);
-        std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-        std::fs::copy(&b.exe, d.join("sim.exe")).map_err(|e| format!("cannot copy the program: {e}"))?;
-        std::fs::write(d.join("manifest.txt"), format!("# The Verilator program of this sample, built with the SIMILERA bundle (similera-cli vlt-prebuild, report 74).\r\n# SIMILERA uses it while the design is unchanged; after a change it builds the program on this PC.\r\nkey={k}\r\nsimilera={}\r\nboard={}\r\npgo={}\r\n", env!("CARGO_PKG_VERSION"), board.id, pgo_of(&p) as u8)).map_err(|e| e.to_string())?;
-        for f in ["build", "runs"] { let _ = std::fs::remove_dir_all(p.dir.join(f)); }
+        crate::fsx::create_dir_all(&d).map_err(|e| e.to_string())?;
+        crate::fsx::copy(&b.exe, d.join("sim.exe")).map_err(|e| format!("cannot copy the program: {e}"))?;
+        crate::fsx::write(d.join("manifest.txt"), format!("# The Verilator program of this sample, built with the SIMILERA bundle (similera-cli vlt-prebuild, report 74).\r\n# SIMILERA uses it while the design is unchanged; after a change it builds the program on this PC.\r\nkey={k}\r\nsimilera={}\r\nboard={}\r\npgo={}\r\n", env!("CARGO_PKG_VERSION"), board.id, pgo_of(&p) as u8)).map_err(|e| e.to_string())?;
+        for f in ["build", "runs"] { let _ = crate::fsx::remove_dir_all(p.dir.join(f)); }
         Ok(k)
     })();
     match r { Ok(k) => { println!("prebuilt: {} (key {k})", Path::new(dir).join(PREBUILT_DIR).join("sim.exe").display()); 0 } Err(e) => { eprintln!("{e}"); 1 } }
@@ -2246,7 +2306,7 @@ pub fn vlt_status(p: &Project, b: &BoardPack, overrides: &[(String, String)], to
     check_top_overrides(p, overrides)?;
     let plan = vlt_plan(p, &map(p, b), &cfg.build, overrides, &vt, &vlt_sources(p, &cfg), false)?;
     let exe = crate::vlt::exe_path(&cfg.build.join("vlt"), &plan.key);
-    let built = exe.is_file() || prebuilt_for(p, &plan, &vlt_sources(p, &cfg)).is_some();
+    let built = exe.fs_is_file() || prebuilt_for(p, &plan, &vlt_sources(p, &cfg)).is_some();
     Ok(VltStatus { built, tools: vt, exe, kind: plan.kind })
 }
 
@@ -2262,7 +2322,7 @@ pub fn vlt_build(p: &Project, b: &BoardPack, overrides: &[(String, String)], too
     let vt = crate::vlt::find(&tools.root)?;
     let cfg = crate::flow::Cfg::base(p, tools);
     check_top_overrides(p, overrides)?;
-    std::fs::create_dir_all(&cfg.build).map_err(|e| format!("cannot create {}: {e}", cfg.build.display()))?;
+    crate::fsx::create_dir_all(&cfg.build).map_err(|e| format!("cannot create {}: {e}", cfg.build.display()))?;
     let m = map(p, b);
     let srcs = vlt_sources(p, &cfg);
     let plan = vlt_plan(p, &m, &cfg.build, overrides, &vt, &srcs, false)?;
@@ -2278,7 +2338,7 @@ pub fn vlt_build(p: &Project, b: &BoardPack, overrides: &[(String, String)], too
 
 /// Value of each mapped output port at the end of the VCD (for the command line and the tests): `(port, text)`.
 pub fn final_outputs(r: &BoardRun) -> Vec<(String, String)> {
-    let Ok(text) = std::fs::read_to_string(&r.vcd) else { return vec![] };
+    let Ok(text) = crate::fsx::read_to_string(&r.vcd) else { return vec![] };
     let Ok(v) = crate::vcd::parse(&text) else { return vec![] };
     let mut out = vec![];
     for p in r.map.ports.iter().filter(|p| !p.input && r.map.bits.iter().any(|b| b.port == p.name)) {
@@ -2358,7 +2418,7 @@ impl Replay {
     }
     /// The replay of a finished run (reads its VCD).
     pub fn of_run(r: &BoardRun, run_ns: u64) -> Result<Replay, String> {
-        let b = std::fs::read(&r.vcd).map_err(|e| format!("cannot read {}: {e}", r.vcd.display()))?;
+        let b = crate::fsx::read(&r.vcd).map_err(|e| format!("cannot read {}: {e}", r.vcd.display()))?;
         Replay::from_text(r.map.clone(), &String::from_utf8_lossy(&b), run_ns).map_err(|e| format!("{}: {e}", r.vcd.display()))
     }
     fn units(&self, t_ns: u64) -> u64 { (t_ns as f64 * 1000.0 / self.vcd.ps_per_unit + 1e-6).floor() as u64 }
@@ -2499,7 +2559,7 @@ pub fn eth_frames_cli(a: &[String]) -> i32 {
         let r = match a[i].as_str() {
             "--eth-pc" => a.get(i + 1).ok_or("--eth-pc needs <mac>,<ip>".to_string()).and_then(|v| eth::parse_addr(v)).map(|x| { (c.pc_mac, c.pc_ip) = x; i += 1; }),
             "--eth-board" => a.get(i + 1).ok_or("--eth-board needs <mac>,<ip>".to_string()).and_then(|v| eth::parse_addr(v)).map(|x| { (c.board_mac, c.board_ip) = x; i += 1; }),
-            s => eth::parse_timed_send(s).and_then(|(t, x)| c.send(t, &x, &std::env::current_dir().unwrap_or_default()).map(|_| ())),
+            s => eth::parse_timed_send(s).and_then(|(t, x)| c.send(t, &x, &crate::fsx::current_dir().unwrap_or_default()).map(|_| ())),
         };
         if let Err(e) = r { eprintln!("{}: {e}", a[i]); return 2; }
         i += 1;
@@ -2612,7 +2672,7 @@ pub fn cli(a: &[String]) -> i32 {
             if !parts::has(&m, "sd-spi") { return Err(format!("{f}: {}", sd_unbound_text(&board))); }
         }
         if let Some(v) = vals("--sd").last() {
-            let cwd = std::env::current_dir().unwrap_or_default();
+            let cwd = crate::fsx::current_dir().unwrap_or_default();
             spec.timeline.sd_card().src = Some(parse_sd(v, &cwd).map_err(|e| format!("--sd {v}: {e}"))?);
         }
         if let Some(v) = vals("--sd-type").last() { spec.timeline.sd_card().hc = parse_sd_type(v).ok_or(format!("--sd-type {v}: expected sdhc or sdsc"))?; }
@@ -2631,7 +2691,7 @@ pub fn cli(a: &[String]) -> i32 {
         // the microphone (report 71 section 3.5): settings in order; a relative WAV path against the current folder
         let mics = vals("--mic");
         if !mics.is_empty() && !parts::has(&m, "pdm-mic") { return Err("--mic: the design has no microphone (no port on M_CLK/M_DATA)".into()); }
-        let cwd = std::env::current_dir().unwrap_or_default();
+        let cwd = crate::fsx::current_dir().unwrap_or_default();
         for s in mics { parse_mic(&mut spec.timeline, &s, Some(&cwd))?; }
         // the Quad-SPI flash (report 67 section 3.5)
         let flash_flags = ["--flash-source", "--flash-file", "--flash-chip", "--flash-timing", "--flash-sr1", "--flash-cr1", "--flash-save"];
@@ -2683,12 +2743,12 @@ pub fn cli(a: &[String]) -> i32 {
                  r.rate.map_or(String::new(), |x| format!(" ({:.2} million cycles per second)", x / 1e6)), crate::simnet::grp(r.vcd_bytes), r.vcd.display());
         if let Some(d) = &r.run_dir { println!("run folder {}", d.display()); }
         if let Some(sd) = &r.sd {
-            let lines = sd_log_until(&std::fs::read_to_string(r.tb.with_file_name(SD_LOG)).unwrap_or_default(), u64::MAX);
+            let lines = sd_log_until(&crate::fsx::read_to_string(r.tb.with_file_name(SD_LOG)).unwrap_or_default(), u64::MAX);
             println!("  microSD card: {}; log ({} line(s), time in ps):", sd.text, lines.len());
             for l in &lines { println!("    {l}"); }
         }
         if let Some(q) = &r.qspi {
-            let text = std::fs::read_to_string(r.tb.with_file_name(parts::QSPI_LOG)).unwrap_or_default();
+            let text = crate::fsx::read_to_string(r.tb.with_file_name(parts::QSPI_LOG)).unwrap_or_default();
             println!("  Quad-SPI flash: {}; log ({} line(s), time in ps):", q.text, text.lines().count());
             for l in text.lines() { println!("    {l}"); }
             if let Some(out) = vals("--flash-save").last() {
@@ -2696,8 +2756,8 @@ pub fn cli(a: &[String]) -> i32 {
             }
         }
         if let Some(t) = &r.eth {
-            let text = std::fs::read_to_string(r.tb.with_file_name(eth::LOG)).unwrap_or_default();
-            let fs = eth::records(&std::fs::read(r.tb.with_file_name(eth::JNL)).unwrap_or_default());
+            let text = crate::fsx::read_to_string(r.tb.with_file_name(eth::LOG)).unwrap_or_default();
+            let fs = eth::records(&crate::fsx::read(r.tb.with_file_name(eth::JNL)).unwrap_or_default());
             println!("  Ethernet PHY: {t}; log ({} line(s), time in ps):", text.lines().count());
             for l in text.lines() { println!("    {l}"); }
             println!("  Ethernet frames: {}", fs.len());
@@ -2747,7 +2807,7 @@ pub fn cli(a: &[String]) -> i32 {
     }
     let tb = match testbench(&m, &spec) { Ok(t) => t, Err(e) => { eprintln!("{e}"); return 1 } };
     match vals("--out").last() {
-        Some(f) => { if let Err(e) = std::fs::write(f, &tb) { eprintln!("{f}: {e}"); return 1; } eprintln!("wrote {f}"); }
+        Some(f) => { if let Err(e) = crate::fsx::write(f, &tb) { eprintln!("{f}: {e}"); return 1; } eprintln!("wrote {f}"); }
         None => print!("{tb}"),
     }
     0
@@ -2808,6 +2868,37 @@ mod tests {
         assert!(tb.contains(&format!("$dumpvars(0, {TB_MODULE}.led);")), "the clock is never dumped:\n{tb}");
         assert!(tb.contains("led4 dut (.clk(clk), .led(led));"), "{tb}");
         assert_eq!(timed(&tb), vec![(2_000_000, "$finish;".to_string())]);
+    }
+
+    /// SIMILERA Web (author 2026-12-23): `basic` keeps the LEDs, the seven-segment display, the buttons, the switches and the clock; the RGB
+    /// LEDs, the sensors, the microphone, the audio and VGA go to `left_out` (inputs with their idle level), no part model reaches the testbench,
+    /// and the desktop map is unchanged.
+    #[test]
+    fn basic_keeps_only_leds_display_buttons_and_switches() {
+        let p = fixture("board-demo");
+        let full = map(&p, &nexys());
+        assert!(full.left_out.is_empty() && left_out_text(&full).is_none(), "the desktop map leaves nothing out");
+        let m = basic(&full, &nexys());
+        for r in ["led0", "led15", "ca", "an7", "dp", "sw0", "btnc"] { assert!(m.by_res(r).is_some(), "{r} kept"); }
+        assert_eq!(m.clock.as_deref(), Some("clk"));
+        for r in ["led16_r", "led17_b", "vga_hs", "tmp_scl", "acl_miso", "m_data", "aud_pwm"] { assert!(m.by_res(r).is_none(), "{r} left out"); }
+        assert!(parts::bound(&m).iter().all(|b| BASIC_PART_MODELS.contains(&b.kind.name)), "no sensor, audio or VGA part is bound");
+        let lo: Vec<&str> = m.left_out.iter().map(|x| x.0.as_str()).collect();
+        assert!(lo.contains(&"led16_r") && lo.contains(&"vga_hs") && lo.contains(&"acl_miso"), "{lo:?}");
+        let t = left_out_text(&m).unwrap();
+        assert!(t.starts_with("Not simulated in the browser: ") && t.contains("RGB LEDs") && t.contains("VGA") && t.contains("accelerometer"), "{t}");
+        let tb = testbench(&m, &SimSpec { run_ns: 1_000, ..Default::default() }).unwrap();
+        assert!(!tb.contains("module similera_adt7420") && !tb.contains("similera_vga") && !tb.contains("similera_pdm"), "no part model:\n{tb}");
+        assert!(tb.contains("reg  acl_miso = 1'b0;") && tb.contains(&format!("{TB_MODULE}.led")) && !tb.contains(&format!("{TB_MODULE}.led16_r")), "{tb}");
+        // an input the basic map leaves out keeps its part's idle level (the USB-UART's input idles high)
+        let mut q = fixture("led4");
+        let i = q.docs.iter().position(|d| d.kind == Kind::Design).unwrap();
+        q.docs[i].text = q.docs[i].text.replace("output wire [3:0] led", "output wire [3:0] led, input wire uart_txd_in");
+        let j = q.docs.iter().position(|d| d.kind == Kind::Constraint).unwrap();
+        q.docs[j].text.push_str("\nset_property PACKAGE_PIN C4 [get_ports uart_txd_in]\n");
+        let mb = basic(&map(&q, &nexys()), &nexys());
+        assert_eq!(mb.left_out, vec![("uart_txd_in".to_string(), true, "USB-UART".to_string())]);
+        assert!(testbench(&mb, &SimSpec { run_ns: 10, ..Default::default() }).unwrap().contains("reg  uart_txd_in = 1'b1;"));
     }
 
     /// GS-21 acceptance 3: switches set in the picture appear in the generated testbench as the same values at the same times.
@@ -2890,21 +2981,21 @@ mod tests {
         let Ok(b) = std::env::var("SIMILERA_BUNDLE") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
         let b = PathBuf::from(b);
         let (iv, vvp) = (b.join("oss/bin/iverilog.exe"), b.join("oss/bin/vvp.exe"));
-        if !iv.is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
-        let work = std::env::temp_dir().join(format!("similera-boardsim-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work); std::fs::create_dir_all(&work).unwrap();
+        if !iv.fs_is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
+        let work = crate::fsx::temp_dir().join(format!("similera-boardsim-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&work); crate::fsx::create_dir_all(&work).unwrap();
         let p = fixture("mini-cpu");
         let m = map(&p, &nexys());
         let ov = vec![("SLOW_BITS".to_string(), "8".to_string()), ("DEBOUNCE_CYCLES".to_string(), "16".to_string())];
         let tb = testbench(&m, &SimSpec { run_ns: 2_000_000, overrides: ov, vcd: "board.vcd".into(), ..Default::default() }).unwrap();
-        std::fs::write(work.join("tb.v"), &tb).unwrap();
+        crate::fsx::write(work.join("tb.v"), &tb).unwrap();
         let mut args: Vec<String> = vec!["-g2012".into(), "-o".into(), "sim.vvp".into(), "-I".into(), p.dir.display().to_string(), "tb.v".into()];
         args.extend(p.docs.iter().filter(|d| d.kind == Kind::Design && d.name.ends_with(".sv")).map(|d| d.path.display().to_string()));
         let o = std::process::Command::new(&iv).args(&args).current_dir(&work).output().unwrap();
         assert!(o.status.success(), "iverilog: {}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
         let o = std::process::Command::new(&vvp).arg("sim.vvp").current_dir(&work).output().unwrap();
         assert!(o.status.success(), "vvp: {}", String::from_utf8_lossy(&o.stderr));
-        let vcd = std::fs::read_to_string(work.join("board.vcd")).unwrap();
+        let vcd = crate::fsx::read_to_string(work.join("board.vcd")).unwrap();
         let v = crate::vcd::parse(&vcd).expect("vcd parses");
         assert!(v.find("clk", None).is_none(), "the clock is not dumped");
         let led = v.find("led", None).expect("led in the VCD");
@@ -2912,10 +3003,10 @@ mod tests {
         for (_, val) in &v.ch[led] { if let Some(x) = val.as_u64() { let out = x & 0xff; if seen.last() != Some(&out) { seen.push(out); } } }
         println!("led[7:0] values: {seen:?}");
         for want in [5u64, 9, 12, 14, 15] { assert!(seen.contains(&want), "{want} missing in {seen:?}"); }
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
-    fn board_vcd(name: &str) -> String { std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/board-vcd").join(name)).unwrap() }
+    fn board_vcd(name: &str) -> String { crate::fsx::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/board-vcd").join(name)).unwrap() }
 
     /// B3: the replay of led4's stored run (0.9 s, `tests/fixtures/board-vcd`) gives each LED bit as the VCD has it, X never (the counter starts
     /// at 0), and Step goes from one output change to the next.
@@ -2935,11 +3026,11 @@ mod tests {
     /// The persistence model's fraction: a digit enable and a segment both active for part of a window.
     #[test]
     fn both_fraction_integrates_over_the_window() {
-        let dir = std::env::temp_dir().join(format!("similera-bsfrac-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("d.v"), "module d (input wire clk, output wire [6:0] seg, output wire [7:0] an);\nendmodule\n").unwrap();
-        std::fs::write(dir.join("d.xdc"), "set_property PACKAGE_PIN T10 [get_ports {seg[0]}]\nset_property PACKAGE_PIN J17 [get_ports {an[0]}]\nset_property PACKAGE_PIN E3 [get_ports clk]\n").unwrap();
-        std::fs::write(dir.join("similera.proj"), "format=1\nname=d\ntop=d\npart=xc7a100tcsg324-1\n").unwrap();
+        let dir = crate::fsx::temp_dir().join(format!("similera-bsfrac-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&dir); crate::fsx::create_dir_all(&dir).unwrap();
+        crate::fsx::write(dir.join("d.v"), "module d (input wire clk, output wire [6:0] seg, output wire [7:0] an);\nendmodule\n").unwrap();
+        crate::fsx::write(dir.join("d.xdc"), "set_property PACKAGE_PIN T10 [get_ports {seg[0]}]\nset_property PACKAGE_PIN J17 [get_ports {an[0]}]\nset_property PACKAGE_PIN E3 [get_ports clk]\n").unwrap();
+        crate::fsx::write(dir.join("similera.proj"), "format=1\nname=d\ntop=d\npart=xc7a100tcsg324-1\n").unwrap();
         let m = map(&Project::load(&dir).unwrap(), &nexys());
         // an[0] low (active) from 0 to 4 ms, high to 8 ms, low again; seg[0] low (active) from 2 ms on
         let vcd = "$timescale 1ns $end\n$scope module similera_board_tb $end\n$var wire 7 ! seg [6:0] $end\n$var wire 8 \" an [7:0] $end\n$upscope $end\n$enddefinitions $end\n#0\nb1111111 !\nb11111110 \"\n#2000000\nb1111110 !\n#4000000\nb11111111 \"\n#8000000\nb11111110 \"\n#10000000\n";
@@ -2949,17 +3040,17 @@ mod tests {
         assert!((r.both_fraction(s, false, a, false, 3_000_000, 5_000_000) - 0.5).abs() < 1e-9);
         assert_eq!(r.both_fraction(s, false, a, false, 3_000_000, 3_000_000), 1.0, "an empty window is the instant value");
         assert_eq!(r.both_fraction(s, false, a, false, 5_000_000, 5_000_000), 0.0);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::fsx::remove_dir_all(&dir);
     }
 
     /// Q7 (author 2026-12-09): a pulsing bit gives its duty cycle over two periods; a steady bit, or one that changed once, gives `None`.
     #[test]
     fn pwm_duty_averages_a_pulsing_bit_only() {
-        let dir = std::env::temp_dir().join(format!("similera-bspwm-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("d.v"), "module d (input wire clk, output wire r, output wire g, output wire b);\nendmodule\n").unwrap();
-        std::fs::write(dir.join("d.xdc"), "set_property PACKAGE_PIN N15 [get_ports r]\nset_property PACKAGE_PIN M16 [get_ports g]\nset_property PACKAGE_PIN R12 [get_ports b]\nset_property PACKAGE_PIN E3 [get_ports clk]\n").unwrap();
-        std::fs::write(dir.join("similera.proj"), "format=1\nname=d\ntop=d\npart=xc7a100tcsg324-1\n").unwrap();
+        let dir = crate::fsx::temp_dir().join(format!("similera-bspwm-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&dir); crate::fsx::create_dir_all(&dir).unwrap();
+        crate::fsx::write(dir.join("d.v"), "module d (input wire clk, output wire r, output wire g, output wire b);\nendmodule\n").unwrap();
+        crate::fsx::write(dir.join("d.xdc"), "set_property PACKAGE_PIN N15 [get_ports r]\nset_property PACKAGE_PIN M16 [get_ports g]\nset_property PACKAGE_PIN R12 [get_ports b]\nset_property PACKAGE_PIN E3 [get_ports clk]\n").unwrap();
+        crate::fsx::write(dir.join("similera.proj"), "format=1\nname=d\ntop=d\npart=xc7a100tcsg324-1\n").unwrap();
         let m = map(&Project::load(&dir).unwrap(), &nexys());
         // r: high 1 us of every 4 us (25 %); g: high from 0; b: low, then high from 30 us
         let mut vcd = String::from("$timescale 1ns $end\n$scope module similera_board_tb $end\n$var wire 1 ! r $end\n$var wire 1 \" g $end\n$var wire 1 # b $end\n$upscope $end\n$enddefinitions $end\n#0\n0!\n1\"\n0#\n");
@@ -2973,7 +3064,7 @@ mod tests {
         assert_eq!(r.pwm_duty(gb, true, 36_500, PERSIST_WINDOW_NS), None, "steady");
         assert_eq!(r.pwm_duty(bb, true, 31_000, PERSIST_WINDOW_NS), None, "switched on once");
         assert_eq!(r.pwm_duty(rb, true, 36_500, 3_000), None, "the previous activation is outside the window");
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::fsx::remove_dir_all(&dir);
     }
 
     #[test]
@@ -3068,7 +3159,7 @@ mod tests {
         assert_eq!(final_outputs(&r).iter().find(|(n, _)| n == "led").map(|(_, v)| v.trim_start_matches('0').to_string()), Some(format!("{:b}", b'k')));
         // what was sent into the design is on the input line in the VCD too
         assert_eq!(rp.serial(UART_IN_RES, DEFAULT_BAUD).unwrap().iter().map(|b| b.byte).collect::<Vec<_>>(), b"ok".to_vec());
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
     /// The serial calculator demo (fixture `uart-square`, own code) in Icarus: "Ready", then "12" -> "144", "hi" -> "Hello!", nine digits ->
@@ -3092,7 +3183,7 @@ mod tests {
         println!("{text:?}");
         assert!(got.iter().all(|b| b.ok), "{got:?}");
         assert_eq!(text, "Ready\r\n144\r\nHello!\r\nToo big\r\n169\r\n");
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
     #[test]
@@ -3222,7 +3313,7 @@ mod tests {
         let shown = |t: u64| (0..6).rev().map(|k| digit_char(&rp, k, t)).collect::<String>();
         assert_eq!(shown(7_900_000).trim(), "200C");
         assert_eq!(shown(15_900_000).trim(), "315C");
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
     /// The sensor demo's audio in Icarus: SW0 on with a 1.5 kHz tone at the microphone for 6 ms, then BTNC held from 7 to 13 ms (the 1 kHz beep);
@@ -3251,7 +3342,7 @@ mod tests {
         assert!((mic - 1500.0).abs() < 30.0, "{mic}");
         assert!((beep - 1000.0).abs() < 20.0, "{beep}");
         assert!(ms(6.2, 6.8).iter().all(|x| *x == 0.0));
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
     /// Report 71 section 3.6: the microphone's generator, its samples traced (`SimSpec::mic_trace`) and compared within 1 LSB with a Rust
@@ -3269,9 +3360,9 @@ mod tests {
         if !have_vlt(e, &tools) { return; }
         let p = if timing {
             let f = work.join("sensor_demo.v");
-            let t = std::fs::read_to_string(&f).unwrap();
+            let t = crate::fsx::read_to_string(&f).unwrap();
             let i = t.rfind("endmodule").unwrap();
-            std::fs::write(&f, format!("{}  reg similera_dly = 1'b0;\n  always #7 similera_dly = ~similera_dly;\n{}", &t[..i], &t[i..])).unwrap();
+            crate::fsx::write(&f, format!("{}  reg similera_dly = 1'b0;\n  always #7 similera_dly = ~similera_dly;\n{}", &t[..i], &t[i..])).unwrap();
             Project::load(&work).unwrap()
         } else { p };
         let m = map(&p, &nexys());
@@ -3288,7 +3379,7 @@ mod tests {
             let r = run(&p, &nexys(), &spec, &tools, &RunOpts { record: false, ..Default::default() }, None, &mut |l| { log.push_str(l); log.push('\n'); }).unwrap();
             assert_eq!((r.exit, r.stopped.clone()), (0, None), "{:?}\n{log}", r.msgs);
             if e == Engine::Verilator { assert_eq!(vlt_status(&p, &nexys(), &[], &tools).unwrap().kind, if timing { crate::vlt::Kind::Timing } else { crate::vlt::Kind::Harness }); }
-            let trace = std::fs::read_to_string(work.join("build").join(MIC_TRACE)).unwrap();
+            let trace = crate::fsx::read_to_string(work.join("build").join(MIC_TRACE)).unwrap();
             let (worst, n, segs) = mic_reference(&spec.timeline.mic, &trace);
             let want_segs = spec.timeline.mic.model_segs().len();
             println!("{} square={square}: {n} samples, {segs} segments, worst difference {worst} LSB", e.key());
@@ -3302,14 +3393,14 @@ mod tests {
                 assert!((f1 - 1000.0).abs() < 20.0 && (f2 - 2000.0).abs() < 40.0, "{f1} {f2}");
             }
         }
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
     /// Report 71 section 3.3: a WAV file is cut to the run's length (a live run keeps all of it) and in Verilator to `MIC_MAXN`, with a note;
     /// a missing file stops the run with its error. The two model files share one `step` task.
     #[test]
     fn the_wav_file_is_cut_to_the_run_and_to_the_verilator_limit() {
-        let dir = std::env::temp_dir().join(format!("similera-micwav-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::fsx::temp_dir().join(format!("similera-micwav-{}", std::process::id()));
+        crate::fsx::create_dir_all(&dir).unwrap();
         let n = MIC_MAXN + 10;
         wav::write16(&dir.join("long.wav"), 48_000, 1, &vec![1i16; n]).unwrap();
         let mut spec = SimSpec { run_ns: 1_000_000, ..Default::default() };
@@ -3326,7 +3417,7 @@ mod tests {
         assert_eq!(got(&spec).map(|g| g.1), Some(n));
         spec.timeline.mic = Mic::Wav { path: "none.wav".into() };
         assert_eq!(mic_wav(&dir, &spec).unwrap_err(), format!("the WAV file {} was not found", dir.join("none.wav").display()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::fsx::remove_dir_all(&dir);
         let task = |s: &str| s[s.find("  task step;").unwrap()..].to_string();
         assert_eq!(task(MODEL_MIC), task(MODEL_MIC_RT));
     }
@@ -3344,19 +3435,19 @@ mod tests {
         let m = map(&p, &nexys());
         let fields = live_fields(&m);
         let build = work.join("build");
-        std::fs::create_dir_all(&build).unwrap();
+        crate::fsx::create_dir_all(&build).unwrap();
         let (ctl, vcd) = (build.join("board_live.txt"), build.join("board.vcd"));
-        let sim_t = || -> u64 { let t = std::fs::read_to_string(&vcd).unwrap_or_default(); let cut = t.rfind("\n#").unwrap_or(0); crate::vcd::parse(&t[..cut]).map_or(0, |v| v.end_ns() as u64) };
-        let wait = |ns: u64| { let t0 = std::time::Instant::now(); while sim_t() < ns { assert!(t0.elapsed().as_secs() < 120, "live run stalled at {} ns", sim_t()); std::thread::sleep(std::time::Duration::from_millis(100)); } sim_t() };
+        let sim_t = || -> u64 { let t = crate::fsx::read_to_string(&vcd).unwrap_or_default(); let cut = t.rfind("\n#").unwrap_or(0); crate::vcd::parse(&t[..cut]).map_or(0, |v| v.end_ns() as u64) };
+        let wait = |ns: u64| { let t0 = web_time::Instant::now(); while sim_t() < ns { assert!(t0.elapsed().as_secs() < 120, "live run stalled at {} ns", sim_t()); std::thread::sleep(std::time::Duration::from_millis(100)); } sim_t() };
         // 1 ms of a 1 kHz sine, never 0 (so a sample read past the end without the loop shows)
         let one: Vec<i16> = (0..48).map(|i| (8000.0 * (2.0 * std::f64::consts::PI * i as f64 / 48.0).sin()).round() as i16 + 1).collect();
         wav::write16(&work.join("one_ms.wav"), 48_000, 1, &one).unwrap();
         for wav_run in [false, true] {
-            let _ = std::fs::remove_file(&vcd);
+            let _ = crate::fsx::remove_file(&vcd);
             let mut tl = Timeline::default();
             tl.set(&m, "sw0", 0, true).unwrap();
             tl.mic = if wav_run { Mic::Wav { path: "one_ms.wav".into() } } else { Mic::tone(1000.0, 0.5) };
-            std::fs::write(&ctl, live_line(&m, &fields, 1, &tl, 0)).unwrap();
+            crate::fsx::write(&ctl, live_line(&m, &fields, 1, &tl, 0)).unwrap();
             let spec = SimSpec { timeline: tl.clone(), live: Some(Live { ctl: crate::exec::fwd(&ctl), poll_ns: LIVE_POLL_NS }), engine: e, mic_trace: true, ..Default::default() };
             let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let (c2, p2, t2, s2) = (cancel.clone(), Project::load(&work).unwrap(), tools.clone(), spec.clone());
@@ -3364,13 +3455,13 @@ mod tests {
             let t_change = wait(1_000_000);
             if !wav_run {
                 tl.mic_hold(t_change, 3000.0);
-                std::fs::write(&ctl, live_line(&m, &fields, 2, &tl, t_change)).unwrap();
+                crate::fsx::write(&ctl, live_line(&m, &fields, 2, &tl, t_change)).unwrap();
             }
             let t_end = wait(t_change + 1_500_000);
             cancel.store(true, std::sync::atomic::Ordering::Relaxed);
             let r = h.join().unwrap().unwrap();
             assert_eq!(r.stopped, Some(Stopped::Cancelled), "{:?}", r.msgs);
-            let trace = std::fs::read_to_string(build.join(MIC_TRACE)).unwrap();
+            let trace = crate::fsx::read_to_string(build.join(MIC_TRACE)).unwrap();
             if wav_run {
                 let w: Vec<(usize, i64)> = trace.lines().filter_map(|l| l.strip_prefix("w ")).map(|l| { let (a, b) = l.split_once(' ').unwrap(); (a.parse().unwrap(), b.parse().unwrap()) }).collect();
                 println!("{}: WAV samples traced up to index {:?}", e.key(), w.last());
@@ -3383,7 +3474,7 @@ mod tests {
                 assert!(segs == 2 && worst <= 1 && t0 >= t_change as f64 && t0 < t_end as f64, "{segs} segments, worst {worst}, taken at {t0}");
             }
         }
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
     /// The model's generator (report 71 section 3.2) in Rust over the traced sample indices, with the segment times the model took (its `seg`
     /// lines): (largest difference from the traced samples, samples, segments).
@@ -3449,10 +3540,10 @@ mod tests {
         let m = map(&p, &nexys());
         let fields = live_fields(&m);
         let ctl = work.join("build").join("board_live.txt");
-        std::fs::create_dir_all(work.join("build")).unwrap();
+        crate::fsx::create_dir_all(work.join("build")).unwrap();
         let mut tl = Timeline::default();
         tl.set_temp(0, 20.0);
-        std::fs::write(&ctl, live_line(&m, &fields, 1, &tl, 0)).unwrap();
+        crate::fsx::write(&ctl, live_line(&m, &fields, 1, &tl, 0)).unwrap();
         let ov = [("POLL_CYCLES", "5000"), ("I2C_DIV", "25"), ("SPI_DIV", "5"), ("SCAN_BITS", "10")].map(|(a, b)| (a.to_string(), b.to_string())).to_vec();
         let spec = SimSpec { overrides: ov, timeline: tl.clone(), live: Some(Live { ctl: crate::exec::fwd(&ctl), poll_ns: LIVE_POLL_NS }), engine: e, ..Default::default() };
         let vcd = work.join("build").join("board.vcd");
@@ -3460,12 +3551,12 @@ mod tests {
         let (c2, p2, t2, s2) = (cancel.clone(), Project::load(&work).unwrap(), tools.clone(), spec.clone());
         let h = std::thread::spawn(move || run(&p2, &nexys(), &s2, &t2, &RunOpts { record: false, ..Default::default() }, Some(&c2), &mut |_| {}));
         // the simulated time so far, from the heartbeat in the VCD (cut at the last complete time stamp)
-        let sim_t = || -> u64 { let t = std::fs::read_to_string(&vcd).unwrap_or_default(); let cut = t.rfind("\n#").unwrap_or(0); crate::vcd::parse(&t[..cut]).map_or(0, |v| v.end_ns() as u64) };
-        let wait = |ns: u64| { let t0 = std::time::Instant::now(); while sim_t() < ns { assert!(t0.elapsed().as_secs() < 120, "live run stalled at {} ns", sim_t()); std::thread::sleep(std::time::Duration::from_millis(100)); } sim_t() };
+        let sim_t = || -> u64 { let t = crate::fsx::read_to_string(&vcd).unwrap_or_default(); let cut = t.rfind("\n#").unwrap_or(0); crate::vcd::parse(&t[..cut]).map_or(0, |v| v.end_ns() as u64) };
+        let wait = |ns: u64| { let t0 = web_time::Instant::now(); while sim_t() < ns { assert!(t0.elapsed().as_secs() < 120, "live run stalled at {} ns", sim_t()); std::thread::sleep(std::time::Duration::from_millis(100)); } sim_t() };
         let t_change = wait(1_500_000);
         tl.set_temp(t_change, 31.5);
         tl.set_tilt(t_change, -30.0, 0.0);
-        std::fs::write(&ctl, live_line(&m, &fields, 2, &tl, t_change)).unwrap();
+        crate::fsx::write(&ctl, live_line(&m, &fields, 2, &tl, t_change)).unwrap();
         let t_end = wait(t_change + 1_500_000);
         cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         let r = h.join().unwrap().unwrap();
@@ -3479,7 +3570,7 @@ mod tests {
         let shown = |t: u64| (0..6).rev().map(|k| digit_char(&rp, k, t)).collect::<String>();
         assert_eq!(shown(t_change - 100_000).trim(), "200C");
         assert_eq!(shown(t_end - 10_000).trim(), "315C");
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
     /// The VGA demo's map has the monitor: its testbench instance takes the twelve colour bits (most significant first) and the sync lines, the
@@ -3595,16 +3686,16 @@ mod tests {
             let r = run(&p, &nexys(), &spec, &tools, &RunOpts { record: false, ..Default::default() }, None, &mut |l| log.push(l.to_string())).unwrap();
             assert_eq!((r.exit, r.stopped.clone()), (0, None), "{:?}", r.msgs);
             let dir = work.join("build").join(VGA_DIR);
-            let ev = vga_index(&std::fs::read_to_string(dir.join(VGA_INDEX)).unwrap());
+            let ev = vga_index(&crate::fsx::read_to_string(dir.join(VGA_INDEX)).unwrap());
             println!("mode {mode}: {ev:?}, {:.1} s, VCD {} bytes; {}", r.sim_s, r.vcd_bytes, log.last().unwrap());
             let VgaEvent::Frame { n, t_ns, mode: got } = ev[0].clone() else { panic!("{ev:?}") };
             assert_eq!((n, got, VGA_MODES[got].w as usize, VGA_MODES[got].h as usize), (0, mode, w, h));
             assert!(t_ns > 30_000_000 && t_ns < 34_000_000, "{t_ns}");
-            let (px, bad) = vga_frame(&std::fs::read_to_string(vga_file(&dir, 0)).unwrap(), w as u32, h as u32);
+            let (px, bad) = vga_frame(&crate::fsx::read_to_string(vga_file(&dir, 0)).unwrap(), w as u32, h as u32);
             assert_eq!(bad, 0);
             check_vga_demo_frame(&px, w, h, boxc);
             assert!(r.vcd_bytes < 10_000, "the VGA lines are not dumped: {} bytes", r.vcd_bytes);
-            let _ = std::fs::remove_dir_all(&work);
+            let _ = crate::fsx::remove_dir_all(&work);
         }
     }
 
@@ -3632,14 +3723,14 @@ mod tests {
             assert!(log.iter().any(|l| l.starts_with("simulation models added for MMCME2_BASE, BUFG")), "{log:?}");
             let f0 = if mode == 0 { "CLKOUT0 25.1724 MHz" } else { "CLKOUT0 40.0000 MHz" };
             assert!(log.iter().any(|l| l.starts_with("SIMILERA MMCME2_BASE") && l.contains(f0)) && !log.iter().any(|l| l.contains("SIMILERA warning")), "{log:?}");
-            let tb = std::fs::read_to_string(&r.tb).unwrap();
+            let tb = crate::fsx::read_to_string(&r.tb).unwrap();
             assert!(tb.contains("module MMCME2_BASE") && tb.contains("module BUFG") && !tb.contains("module PLLE2_BASE"));
             let dir = work.join("build").join(VGA_DIR);
-            let ev = vga_index(&std::fs::read_to_string(dir.join(VGA_INDEX)).unwrap());
+            let ev = vga_index(&crate::fsx::read_to_string(dir.join(VGA_INDEX)).unwrap());
             println!("mode {mode}: {ev:?}, {:.1} s; msgs {:?}", r.sim_s, r.msgs.iter().map(|m| m.text.clone()).collect::<Vec<_>>());
             let VgaEvent::Frame { n, mode: got, .. } = ev[0].clone() else { panic!("{ev:?}") };
             assert_eq!((n, got), (0, mode));
-            let (px, bad) = vga_frame(&std::fs::read_to_string(vga_file(&dir, 0)).unwrap(), w as u32, h as u32);
+            let (px, bad) = vga_frame(&crate::fsx::read_to_string(vga_file(&dir, 0)).unwrap(), w as u32, h as u32);
             assert_eq!(bad, 0);
             let at = |x: usize, y: usize| { let i = (y * w + x) * 3; [px[i], px[i + 1], px[i + 2]] };
             let bar = w / 8;
@@ -3647,9 +3738,9 @@ mod tests {
                               (bar * 5 + bar / 2, h / 2, [0xff, 0x00, 0x00]), (bar * 7 + bar / 2, h / 2, [0x00, 0x00, 0x00]), (w - 1, h / 2, [0xff, 0xff, 0xff])] {
                 assert_eq!(at(x, y), c, "pixel ({x}, {y}) of mode {mode}");
             }
-            let led = Replay::from_text(map(&p, &nexys()), &std::fs::read_to_string(&r.vcd).unwrap(), run_ns).unwrap();
+            let led = Replay::from_text(map(&p, &nexys()), &crate::fsx::read_to_string(&r.vcd).unwrap(), run_ns).unwrap();
             assert_eq!(led.res_at("led0", run_ns - 1), Some(crate::value4::Bit4::H), "LD0 shows LOCKED");
-            let _ = std::fs::remove_dir_all(&work);
+            let _ = crate::fsx::remove_dir_all(&work);
         }
     }
 
@@ -3719,9 +3810,9 @@ mod tests {
         if !have_vlt(e, &tools) { return; }
         if timing {
             let f = work.join("pmod_demo.v");
-            let t = std::fs::read_to_string(&f).unwrap();
+            let t = crate::fsx::read_to_string(&f).unwrap();
             let i = t.rfind("endmodule").unwrap();
-            std::fs::write(&f, format!("{}    reg similera_dly = 1'b0;\n    always #7 similera_dly = ~similera_dly;\n{}", &t[..i], &t[i..])).unwrap();
+            crate::fsx::write(&f, format!("{}    reg similera_dly = 1'b0;\n    always #7 similera_dly = ~similera_dly;\n{}", &t[..i], &t[i..])).unwrap();
         }
         let p = Project::load(&work).unwrap();
         let m = map(&p, &nexys());
@@ -3730,7 +3821,7 @@ mod tests {
             let mut log = vec![];
             let r = run(&p, &nexys(), &spec, &tools, &RunOpts { record: false, ..Default::default() }, None, &mut |l| log.push(l.to_string())).unwrap();
             assert_eq!((r.exit, r.stopped.clone()), (0, None), "{:?}\n{log:?}", r.msgs);
-            let text = std::fs::read_to_string(&r.vcd).unwrap();
+            let text = crate::fsx::read_to_string(&r.vcd).unwrap();
             if e == Engine::Verilator { assert_eq!(text.contains("(Verilator, fast path)"), !timing, "{log:?}"); }
             Replay::from_text(r.map.clone(), &text, 200_000).unwrap()
         };
@@ -3766,7 +3857,7 @@ mod tests {
         let ch = rp.res_changes_of("jb2").unwrap();
         let rises = ch.windows(2).filter(|w| w[0].1 == Bit4::L && w[1].1 == Bit4::H).count();
         assert_eq!((rises, ch.iter().find(|c| c.1 == Bit4::H).map(|c| c.0), nib(&rp, 7, 150_000)), (100, Some(10_000), 4), "{}: {:?}", e.name(), &ch[..4.min(ch.len())]);
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
     /// The PS/2 keyboard on the ps2-keys fixture (report 62 acceptance 1 to 5) in Icarus.
@@ -3786,7 +3877,7 @@ mod tests {
             let r = run(&p, &nexys(), &spec, &tools, &RunOpts { record: false, ..Default::default() }, None, &mut |l| log.push(l.to_string())).unwrap();
             assert_eq!((r.exit, r.stopped.clone()), (0, None), "{:?}\n{log:?}", r.msgs);
             assert!(!log.iter().any(|l| l.contains("SIMILERA ps2")), "{log:?}");
-            let rp = Replay::from_text(map(&p, &nexys()), &std::fs::read_to_string(&r.vcd).unwrap(), run_ns).unwrap();
+            let rp = Replay::from_text(map(&p, &nexys()), &crate::fsx::read_to_string(&r.vcd).unwrap(), run_ns).unwrap();
             let b = rp.ps2().unwrap();
             assert!(b.iter().all(|x| x.ok), "{b:?}");
             (b.iter().map(|x| (x.from_host, x.byte, x.t_ns)).collect(), rp)
@@ -3840,7 +3931,7 @@ mod tests {
         let (b, _) = go(2_600_000, tl);
         assert_eq!(b.iter().map(|x| x.1).collect::<Vec<_>>(), vec![0xAA, 0x1C, 0xF0, 0x1C, 0x32, 0xF0, 0x32], "{b:x?}");
         assert_eq!((b[3].2 - b[2].2, b[6].2 - b[5].2), (98_000, 98_000), "{b:?}");
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
     /// The PS/2 mouse on the ps2-mouse fixture (report 72 acceptance 1 to 4) in Icarus.
@@ -3859,7 +3950,7 @@ mod tests {
             let r = run(&p, &nexys(), &spec, &tools, &RunOpts { record: false, ..Default::default() }, None, &mut |l| log.push(l.to_string())).unwrap();
             assert_eq!((r.exit, r.stopped.clone()), (0, None), "{:?}\n{log:?}", r.msgs);
             assert!(!log.iter().any(|l| l.contains("SIMILERA ps2")), "{log:?}");
-            let rp = Replay::from_text(map(&p, &nexys()), &std::fs::read_to_string(&r.vcd).unwrap(), run_ns).unwrap();
+            let rp = Replay::from_text(map(&p, &nexys()), &crate::fsx::read_to_string(&r.vcd).unwrap(), run_ns).unwrap();
             let b = rp.ps2().unwrap();
             assert!(b.iter().all(|x| x.ok), "{b:?}");
             (b, rp)
@@ -3920,7 +4011,7 @@ mod tests {
         let mut kb = Timeline::default();
         kb.ps2_fast(0, true);
         assert_eq!((kb.ps2_mode_at(0), tl.ps2_mode_at(0)), (2, 6));
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
     /// The mouse in the timeline: the text of a move, the split of a large move, the packet the model reads, keys and moves sharing the
@@ -3958,8 +4049,8 @@ mod tests {
     /// The missing PULLUP of a PS/2 line is a warning of the map (report 62 acceptance 6), and the part binds on both Nexys A7 packs.
     #[test]
     fn ps2_lines_without_pullup_are_warned() {
-        let dir = std::env::temp_dir().join(format!("similera-ps2pu-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::fsx::temp_dir().join(format!("similera-ps2pu-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&dir);
         copy_dir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ps2-keys"), &dir);
         for id in ["nexys_a7_100", "nexys_a7_50"] {
             let m = map(&Project::load(&dir).unwrap(), &BoardPack::builtin(id).unwrap());
@@ -3968,12 +4059,12 @@ mod tests {
             assert!(m.notes.is_empty(), "{:?}", m.notes);
         }
         let x = dir.join("ps2_keys.xdc");
-        let t = std::fs::read_to_string(&x).unwrap();
-        std::fs::write(&x, t.lines().filter(|l| !l.contains("PULLUP") || !l.contains("ps2_data")).collect::<Vec<_>>().join("\n")).unwrap();
+        let t = crate::fsx::read_to_string(&x).unwrap();
+        crate::fsx::write(&x, t.lines().filter(|l| !l.contains("PULLUP") || !l.contains("ps2_data")).collect::<Vec<_>>().join("\n")).unwrap();
         let m = map(&Project::load(&dir).unwrap(), &nexys());
         assert_eq!(m.notes.iter().filter(|n| n.contains("PULLUP")).count(), 1, "{:?}", m.notes);
         assert!(m.notes[0].contains("`ps2_data`"), "{:?}", m.notes);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::fsx::remove_dir_all(&dir);
     }
 
     /// The paddle-and-ball demo in Icarus, 52 ms: two frames; the ball (white 8x8) one move apart between them (10 right, 6 down: the design
@@ -3995,10 +4086,10 @@ mod tests {
         let r = run(&p, &nexys(), &spec, &tools, &RunOpts { record: false, ..Default::default() }, None, &mut |_| {}).unwrap();
         assert_eq!((r.exit, r.stopped.clone()), (0, None), "{:?}", r.msgs);
         let dir = work.join("build").join(VGA_DIR);
-        let ev = vga_index(&std::fs::read_to_string(dir.join(VGA_INDEX)).unwrap());
+        let ev = vga_index(&crate::fsx::read_to_string(dir.join(VGA_INDEX)).unwrap());
         println!("{ev:?}, {:.1} s", r.sim_s);
         assert_eq!(ev.len(), 2, "{ev:?}");
-        let frame = |n: u64| vga_frame(&std::fs::read_to_string(vga_file(&dir, n)).unwrap(), 640, 480).0;
+        let frame = |n: u64| vga_frame(&crate::fsx::read_to_string(vga_file(&dir, n)).unwrap(), 640, 480).0;
         let find = |px: &[u8], c: [u8; 3]| -> (usize, usize, usize) {
             let hits: Vec<(usize, usize)> = (0..480).flat_map(|y| (0..640).map(move |x| (x, y))).filter(|(x, y)| px[(y * 640 + x) * 3..(y * 640 + x) * 3 + 3] == c).collect();
             (hits.iter().map(|h| h.0).min().unwrap_or(0), hits.iter().map(|h| h.1).min().unwrap_or(0), hits.len())
@@ -4008,7 +4099,7 @@ mod tests {
         assert_eq!(find(&f1, [255; 3]), (336, 248, 64), "the ball in frame 1");
         assert_eq!((find(&f0, [0, 255, 255]).0, find(&f0, [0, 255, 255]).2, find(&f0, [255, 136, 0]).0, find(&f0, [255, 136, 0]).2), (24, 512, 608, 512));
         assert_eq!(find(&f0, [0x88; 3]), (0, 0, 2 * 8 * 640));
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
     /// Verilator's fast path takes designs without delays (with clock models too since 2026-12-08, report 61 L5); a design with a delay is
@@ -4021,9 +4112,9 @@ mod tests {
         let Some((_, tools, work)) = scratch("vga-paddle", "delays") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
         if !have_vlt(Engine::Verilator, &tools) { return; }
         let f = work.join("vga_paddle.v");
-        let t = std::fs::read_to_string(&f).unwrap();
+        let t = crate::fsx::read_to_string(&f).unwrap();
         let i = t.rfind("endmodule").unwrap();
-        std::fs::write(&f, format!("{}  reg similera_dly = 1'b0;\n  always #7 similera_dly = ~similera_dly;\n{}", &t[..i], &t[i..])).unwrap();
+        crate::fsx::write(&f, format!("{}  reg similera_dly = 1'b0;\n  always #7 similera_dly = ~similera_dly;\n{}", &t[..i], &t[i..])).unwrap();
         let p = Project::load(&work).unwrap();
         assert_eq!(vlt_status(&p, &nexys(), &[], &tools).unwrap().kind, crate::vlt::Kind::Harness);
         let mut log = String::new();
@@ -4034,7 +4125,7 @@ mod tests {
         let spec = SimSpec { run_ns: 1_000_000, engine: Engine::Verilator, ..Default::default() };
         let r = run(&p, &nexys(), &spec, &tools, &RunOpts { record: false, ..Default::default() }, None, &mut |_| {}).unwrap();
         assert_eq!((r.exit, r.stopped.clone()), (0, None), "{:?}", r.msgs);
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
     /// The 320x240 game in the board simulator: in the simulation mode by default (the simulator defines SIMILERA_BOARD_SIM), 3 ms simulated
@@ -4055,12 +4146,12 @@ mod tests {
         let r = run(&p, &nexys(), &spec, &tools, &RunOpts { record: false, ..Default::default() }, None, &mut |_| {}).unwrap();
         assert_eq!((r.exit, r.stopped.clone()), (0, None), "{:?}", r.msgs);
         let dir = work.join("build").join(VGA_DIR);
-        let ev = vga_index(&std::fs::read_to_string(dir.join(VGA_INDEX)).unwrap());
+        let ev = vga_index(&crate::fsx::read_to_string(dir.join(VGA_INDEX)).unwrap());
         println!("{ev:?}, {:.2} s", r.sim_s);
         let mode = if board { 0 } else { VGA_SIM_MODE };
         assert!(ev.len() >= 2 && ev.iter().all(|x| matches!(x, VgaEvent::Frame { mode: m, .. } if *m == mode)), "{ev:?}");
         let (w, h, s) = if board { (640usize, 480usize, 2usize) } else { (320, 240, 1) };
-        let frame = |n: u64| vga_frame(&std::fs::read_to_string(vga_file(&dir, n)).unwrap(), w as u32, h as u32);
+        let frame = |n: u64| vga_frame(&crate::fsx::read_to_string(vga_file(&dir, n)).unwrap(), w as u32, h as u32);
         let find = |px: &[u8], c: [u8; 3]| -> (usize, usize, usize) {
             let hits: Vec<(usize, usize)> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).filter(|(x, y)| px[(y * w + x) * 3..(y * w + x) * 3 + 3] == c).collect();
             (hits.iter().map(|h| h.0).min().unwrap_or(0), hits.iter().map(|h| h.1).min().unwrap_or(0), hits.len())
@@ -4074,7 +4165,7 @@ mod tests {
         assert_eq!(find(&f0, [0x88; 3]), (0, 0, 2 * 4 * 320 * s * s), "the walls");
         let (l, rt) = (find(&f0, [0, 255, 255]), find(&f0, [255, 136, 0]));
         assert_eq!((l.0, l.2, rt.0, rt.2), (12 * s, 4 * 32 * s * s, 304 * s, 4 * 32 * s * s), "the paddles");
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
     /// Live, the 320x240 game in Verilator's fast path: at most 15 frames a second (the harness paces live runs, harness::LIVE_MAX_FPS).
@@ -4096,31 +4187,31 @@ mod tests {
         vlt_build(&p, &nexys(), &[], &tools, None, &mut |_| {}).unwrap();
         let m = map(&p, &nexys());
         let ctl = work.join("build").join("board_live.txt");
-        std::fs::write(&ctl, live_line(&m, &live_fields(&m), 1, &Timeline::default(), 0)).unwrap();
+        crate::fsx::write(&ctl, live_line(&m, &live_fields(&m), 1, &Timeline::default(), 0)).unwrap();
         let spec = SimSpec { live: Some(Live { ctl: crate::exec::fwd(&ctl), poll_ns: LIVE_POLL_NS }), engine: Engine::Verilator, ..Default::default() };
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (c2, p2, t2) = (cancel.clone(), Project::load(&work).unwrap(), tools.clone());
         let h = std::thread::spawn(move || run(&p2, &nexys(), &spec, &t2, &RunOpts { record: false, ..Default::default() }, Some(&c2), &mut |_| {}));
         let idx = work.join("build").join(VGA_DIR).join(VGA_INDEX);
-        let frames = || std::fs::read_to_string(&idx).map_or(0, |t| t.lines().filter(|l| l.starts_with("frame ")).count());
-        let t0 = std::time::Instant::now();
+        let frames = || crate::fsx::read_to_string(&idx).map_or(0, |t| t.lines().filter(|l| l.starts_with("frame ")).count());
+        let t0 = web_time::Instant::now();
         while frames() < 5 { assert!(t0.elapsed().as_secs() < 60, "no frames"); std::thread::sleep(std::time::Duration::from_millis(20)); }
-        let (n0, t1) = (frames(), std::time::Instant::now());
+        let (n0, t1) = (frames(), web_time::Instant::now());
         std::thread::sleep(std::time::Duration::from_secs(3));
         let (n1, secs) = (frames(), t1.elapsed().as_secs_f64());
         cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         let _ = h.join().unwrap();
         let fps = (n1 - n0) as f64 / secs;
         println!("{fps:.1} frames a second");
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
         Some(fps)
     }
 
     fn copy_dir(from: &Path, to: &Path) {
-        std::fs::create_dir_all(to).unwrap();
-        for e in std::fs::read_dir(from).unwrap().flatten() {
+        crate::fsx::create_dir_all(to).unwrap();
+        for e in crate::fsx::read_dir(from).unwrap().flatten() {
             let (s, d) = (e.path(), to.join(e.file_name()));
-            if s.is_dir() { if e.file_name() != "build" && e.file_name() != "runs" { copy_dir(&s, &d); } } else { std::fs::copy(&s, &d).unwrap(); }
+            if s.fs_is_dir() { if e.file_name() != "build" && e.file_name() != "runs" { copy_dir(&s, &d); } } else { crate::fsx::copy(&s, &d).unwrap(); }
         }
     }
     /// A fresh copy of a fixture in the temp folder (runs write into the project's build and run folders), and the bundle's tools.
@@ -4132,13 +4223,13 @@ mod tests {
         let tools = crate::bundle::Tools::from_bundle(&PathBuf::from(bd));
         for e in [Engine::Icarus, Engine::Verilator] {
             if e == Engine::Verilator && crate::vlt::find(&tools.root).is_err() { println!("skipped: no Verilator"); continue; }
-            let work = std::env::temp_dir().join(format!("similera-bsrange-{}-{}", e.key(), std::process::id()));
-            let _ = std::fs::remove_dir_all(&work); std::fs::create_dir_all(&work).unwrap();
-            std::fs::write(work.join("similera.proj"), "format=1\nname=rng\ntop=rng\npart=xc7a100tcsg324-1\nconstraints=rng.xdc\n").unwrap();
-            std::fs::write(work.join("rng.v"), "module rng (input wire CLK100MHZ, input wire [4:1] JD, output wire [4:1] JA, output wire [1:1] LED);\n  assign JA = {JD[4], 3'b101};\n  assign LED[1] = JD[1];\nendmodule\n").unwrap();
+            let work = crate::fsx::temp_dir().join(format!("similera-bsrange-{}-{}", e.key(), std::process::id()));
+            let _ = crate::fsx::remove_dir_all(&work); crate::fsx::create_dir_all(&work).unwrap();
+            crate::fsx::write(work.join("similera.proj"), "format=1\nname=rng\ntop=rng\npart=xc7a100tcsg324-1\nconstraints=rng.xdc\n").unwrap();
+            crate::fsx::write(work.join("rng.v"), "module rng (input wire CLK100MHZ, input wire [4:1] JD, output wire [4:1] JA, output wire [1:1] LED);\n  assign JA = {JD[4], 3'b101};\n  assign LED[1] = JD[1];\nendmodule\n").unwrap();
             let pins = [("CLK100MHZ", "E3"), ("JA[1]", "C17"), ("JA[2]", "D18"), ("JA[3]", "E18"), ("JA[4]", "G17"), ("JD[1]", "H4"), ("JD[4]", "G3"), ("LED[1]", "K15"),
                         ("JD[2]", "H1"), ("JD[3]", "G1")];
-            std::fs::write(work.join("rng.xdc"), pins.iter().map(|(p, pin)| format!("set_property PACKAGE_PIN {pin} [get_ports {{{p}}}]\nset_property IOSTANDARD LVCMOS33 [get_ports {{{p}}}]\n")).collect::<String>()).unwrap();
+            crate::fsx::write(work.join("rng.xdc"), pins.iter().map(|(p, pin)| format!("set_property PACKAGE_PIN {pin} [get_ports {{{p}}}]\nset_property IOSTANDARD LVCMOS33 [get_ports {{{p}}}]\n")).collect::<String>()).unwrap();
             let p = Project::load(&work).unwrap();
             let m = map(&p, &nexys());
             assert!(m.unmapped.is_empty(), "{:?}", m.unmapped);
@@ -4154,15 +4245,15 @@ mod tests {
             let at = |res: &str, t: u64| rp.res_at(res, t);
             assert_eq!([at("ja4", 500), at("ja3", 500), at("ja2", 500), at("ja1", 500), at("led1", 500)], [Some(L), Some(H), Some(L), Some(H), Some(L)], "{e:?}");
             assert_eq!([at("ja4", 2_500), at("led1", 2_500)], [Some(H), Some(H)], "{e:?}");
-            let _ = std::fs::remove_dir_all(&work);
+            let _ = crate::fsx::remove_dir_all(&work);
         }
     }
 
     fn scratch(name: &str, tag: &str) -> Option<(Project, crate::bundle::Tools, PathBuf)> {
         let b = PathBuf::from(std::env::var("SIMILERA_BUNDLE").ok()?);
-        if !b.join("oss/bin/iverilog.exe").is_file() { return None; }
-        let work = std::env::temp_dir().join(format!("similera-bsrun-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        if !b.join("oss/bin/iverilog.exe").fs_is_file() { return None; }
+        let work = crate::fsx::temp_dir().join(format!("similera-bsrun-{tag}-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&work);
         copy_dir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name), &work);
         Some((Project::load(&work).unwrap(), crate::bundle::Tools::from_bundle(&b), work))
     }
@@ -4188,12 +4279,12 @@ mod tests {
         let k = c.first_known.as_ref().expect("a mismatch with known values");
         assert_eq!((k.signal.as_str(), k.net.as_str(), k.rtl.as_str(), k.t_ps), ("led", "11", "1", 100_004_999), "{k:?}");
         assert!(r.exit == 1 && r.msgs.iter().any(|m| m.id == "SIM-002" && m.key == "netlist-mismatch" && m.text.contains("led is 11 instead of 1 at 100004 ns")), "{:?}", r.msgs);
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
         let Some((p, tools, work)) = scratch("led4", "g13b") else { return };
         let r = run_netlist_compare(&p, &nexys(), &SimSpec { run_ns: 200_000, ..Default::default() }, &tools, &RunOpts { record: false, ..Default::default() }, None, &mut |_| {}).unwrap();
         let c = r.compare.as_ref().expect("compared");
         assert!(r.exit == 0 && c.n_mismatches == 0 && c.samples == 19_999, "{:?} {:?}", c, r.msgs);
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
     /// G-12: force names, values and the control line; the live testbench forces and releases below `dut`; only live Icarus runs force.
@@ -4222,7 +4313,7 @@ mod tests {
         // a name the design does not have: the compile fails with a Force message (the run stops at the compile, before any live loop)
         let r = run(&p, &nexys(), &SimSpec { forces: vec!["nope".into()], live: spec.live.clone(), ..Default::default() }, &tools, &o, None, &mut |_| {}).unwrap();
         assert!(r.exit == 1 && r.msgs.iter().any(|m| m.id == "BSIM-001" && m.text.contains("Force: `nope` is not a signal of `led4`")), "{:?}", r.msgs);
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
     /// G-12 in a live Icarus run of led4: forcing the counter to 0x5000000 shows 5 on LD3..LD0, a new value while forced (0x7000000) shows 7,
@@ -4232,26 +4323,26 @@ mod tests {
         let Some((p, tools, work)) = scratch("led4", "g12live") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
         let m = map(&p, &nexys());
         let build = work.join("build");
-        std::fs::create_dir_all(&build).unwrap();
+        crate::fsx::create_dir_all(&build).unwrap();
         let ctl = build.join("board_live.txt");
         let ff = build.join(FORCE_FILE);
         let tl = Timeline::default();
-        std::fs::write(&ctl, live_line(&m, &live_fields(&m), 1, &tl, 0)).unwrap();
-        std::fs::write(&ff, force_line(1, &[(false, 0)])).unwrap();
+        crate::fsx::write(&ctl, live_line(&m, &live_fields(&m), 1, &tl, 0)).unwrap();
+        crate::fsx::write(&ff, force_line(1, &[(false, 0)])).unwrap();
         let spec = SimSpec { timeline: tl, live: Some(Live { ctl: crate::exec::fwd(&ctl), poll_ns: LIVE_POLL_NS }), forces: vec!["cnt".into()], ..Default::default() };
         let vcd = build.join("board.vcd");
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (c2, p2, t2, s2) = (cancel.clone(), Project::load(&work).unwrap(), tools.clone(), spec.clone());
         let _ = p;
         let h = std::thread::spawn(move || run(&p2, &nexys(), &s2, &t2, &RunOpts { record: false, ..Default::default() }, Some(&c2), &mut |_| {}));
-        let sim_t = || -> u64 { let t = std::fs::read_to_string(&vcd).unwrap_or_default(); let cut = t.rfind("\n#").unwrap_or(0); crate::vcd::parse(&t[..cut]).map_or(0, |v| v.end_ns() as u64) };
-        let wait = |ns: u64| { let t0 = std::time::Instant::now(); while sim_t() < ns { assert!(t0.elapsed().as_secs() < 120, "live run stalled at {} ns", sim_t()); std::thread::sleep(std::time::Duration::from_millis(50)); } sim_t() };
+        let sim_t = || -> u64 { let t = crate::fsx::read_to_string(&vcd).unwrap_or_default(); let cut = t.rfind("\n#").unwrap_or(0); crate::vcd::parse(&t[..cut]).map_or(0, |v| v.end_ns() as u64) };
+        let wait = |ns: u64| { let t0 = web_time::Instant::now(); while sim_t() < ns { assert!(t0.elapsed().as_secs() < 120, "live run stalled at {} ns", sim_t()); std::thread::sleep(std::time::Duration::from_millis(50)); } sim_t() };
         let t1 = wait(1_000_000);
-        std::fs::write(&ff, force_line(2, &[(true, 0x500_0000)])).unwrap();
+        crate::fsx::write(&ff, force_line(2, &[(true, 0x500_0000)])).unwrap();
         let t2 = wait(t1 + 1_000_000);
-        std::fs::write(&ff, force_line(3, &[(true, 0x700_0000)])).unwrap();
+        crate::fsx::write(&ff, force_line(3, &[(true, 0x700_0000)])).unwrap();
         let t3 = wait(t2 + 1_000_000);
-        std::fs::write(&ff, force_line(4, &[(false, 0x700_0000)])).unwrap();
+        crate::fsx::write(&ff, force_line(4, &[(false, 0x700_0000)])).unwrap();
         let t4 = wait(t3 + 1_000_000);
         cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         let r = h.join().unwrap().unwrap();
@@ -4263,19 +4354,19 @@ mod tests {
         assert_eq!(led(t2 - 1), 5);
         assert_eq!(led(t3 - 1), 7);
         assert_eq!(led(t4 - 1), 7, "released: counts on from 0x7000000");
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
     #[test]
     fn estimate_uses_the_stored_rate_else_the_fallback() {
-        let d = std::env::temp_dir().join(format!("similera-bsest-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-bsest-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d); crate::fsx::create_dir_all(&d).unwrap();
         let (s, src) = estimate(&d, 400_000);
         assert!((s - 1.0).abs() < 1e-9 && src.contains("no run yet"), "{s} {src}");
-        std::fs::write(d.join(RATE_FILE), "cycles_per_s=2000000\n").unwrap();
+        crate::fsx::write(d.join(RATE_FILE), "cycles_per_s=2000000\n").unwrap();
         let (s, src) = estimate(&d, 500_000_000);
         assert!((s - 250.0).abs() < 1e-9 && src.contains("2.00 million"), "{s} {src}");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     /// B2: a run from the program writes the testbench and VCD to the build folder, records a run folder and stores the rate.
@@ -4286,14 +4377,14 @@ mod tests {
         let mut log = vec![];
         let r = run(&p, &nexys(), &spec, &tools, &RunOpts::default(), None, &mut |l| log.push(l.to_string())).unwrap();
         assert_eq!((r.exit, r.stopped.clone()), (0, None), "{:?}\n{log:?}", r.msgs);
-        assert!(r.tb.is_file() && r.vcd_bytes > 0 && r.run_dir.as_ref().map_or(false, |d| d.is_dir()));
-        let v = crate::vcd::parse(&std::fs::read_to_string(&r.vcd).unwrap()).unwrap();
+        assert!(r.tb.fs_is_file() && r.vcd_bytes > 0 && r.run_dir.as_ref().map_or(false, |d| d.fs_is_dir()));
+        let v = crate::vcd::parse(&crate::fsx::read_to_string(&r.vcd).unwrap()).unwrap();
         assert!(v.find("clk", None).is_none() && v.find("led", None).is_some());
         assert_eq!(r.cycles, 200_000);
         assert!(log[0].contains("estimated") && log[0].contains("no run yet"), "{log:?}");
-        assert_eq!(work.join("build").join(RATE_FILE).is_file(), r.sim_s >= MIN_RATE_SECS, "only runs of 2 s or more set the estimate");
+        assert_eq!(work.join("build").join(RATE_FILE).fs_is_file(), r.sim_s >= MIN_RATE_SECS, "only runs of 2 s or more set the estimate");
         assert_eq!(final_outputs(&r).len(), 1);
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 
     /// GS-21 acceptance 7 (mechanism): a VCD over the cap stops the simulation with SIM-004; Stop (the cancel flag) ends it as cancelled.
@@ -4302,11 +4393,11 @@ mod tests {
         let Some((_, tools, work)) = scratch("led4", "cap") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
         // led4 with the low counter bits on the LEDs: the VCD grows every clock cycle
         let f = work.join("led4.v");
-        std::fs::write(&f, std::fs::read_to_string(&f).unwrap().replace("cnt[27:24]", "cnt[3:0]")).unwrap();
+        crate::fsx::write(&f, crate::fsx::read_to_string(&f).unwrap().replace("cnt[27:24]", "cnt[3:0]")).unwrap();
         let p = Project::load(&work).unwrap();
         let spec = SimSpec { run_ns: 5_000_000_000, ..Default::default() };
-        let t0 = std::time::Instant::now();
-        let r = run(&p, &nexys(), &spec, &tools, &RunOpts { vcd_cap: 64 * 1024, record: true, timeout: Some(std::time::Duration::from_secs(120)), low_priority: false, netlist: None, coarse_wave: false }, None, &mut |_| {}).unwrap();
+        let t0 = web_time::Instant::now();
+        let r = run(&p, &nexys(), &spec, &tools, &RunOpts { vcd_cap: 64 * 1024, record: true, timeout: Some(std::time::Duration::from_secs(120)), low_priority: false, netlist: None, coarse_wave: false, basic: false }, None, &mut |_| {}).unwrap();
         assert_eq!(r.stopped, Some(Stopped::Cap), "{:?}", r.msgs);
         assert!(r.msgs.iter().any(|m| m.id == "SIM-004" && m.text.contains("board_vcd_cap_mb")), "{:?}", r.msgs);
         assert!(t0.elapsed().as_secs() < 60, "stopped soon after the cap: {:?}", t0.elapsed());
@@ -4314,6 +4405,6 @@ mod tests {
         let r = run(&p, &nexys(), &spec, &tools, &RunOpts { record: false, ..Default::default() }, Some(&stop), &mut |_| {}).unwrap();
         assert_eq!(r.stopped, Some(Stopped::Cancelled), "{:?}", r.msgs);
         assert!(r.run_dir.is_none());
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 }

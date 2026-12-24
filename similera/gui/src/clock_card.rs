@@ -3,6 +3,7 @@
 // line. The field itself is on the Constraints page of Edit Project (U-5, `ui_editproj`); what is left here is the `clock:` test hook of the shell
 // (type a value and apply it at once, written through `Shell::save_xdc`) and `xdc_index`. The rewriting, the checks and the messages
 // (CLK-001..003) are in `similera_core::clockcfg`.
+#[cfg(test)] use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx (used by the tests)
 use similera_core::clockcfg::{self, Unit};
 use similera_core::project::{Kind, Project};
 
@@ -56,9 +57,9 @@ mod tests {
     fn led4_copy(tag: &str) -> Project {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("core").join("tests").join("fixtures").join("led4");
         let d: PathBuf = std::env::temp_dir().join(format!("similera-clockcard-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        for e in std::fs::read_dir(&src).unwrap() { let e = e.unwrap(); if e.path().is_file() { std::fs::copy(e.path(), d.join(e.file_name())).unwrap(); } }
+        let _ = similera_core::fsx::remove_dir_all(&d);
+        similera_core::fsx::create_dir_all(&d).unwrap();
+        for e in similera_core::fsx::read_dir(&src).unwrap() { let e = e.unwrap(); if e.path().fs_is_file() { similera_core::fsx::copy(e.path(), d.join(e.file_name())).unwrap(); } }
         Project::load(&d).unwrap()
     }
 

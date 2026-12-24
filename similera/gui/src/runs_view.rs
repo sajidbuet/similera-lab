@@ -12,7 +12,7 @@ use similera_core::rundiff::{self, DiffLine, Kind, RunDiff, RunInfo};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration; use web_time::Instant;
 
 const ROW_H: f32 = 17.0;
 
@@ -53,7 +53,7 @@ fn mix(a: Color32, b: Color32, t: f32) -> Color32 { let f = |x: u8, y: u8| (x as
 
 /// The value of `runs_keep` in `similera.proj` (1 to 1000), else 20; read as text so the panel does not load the whole project.
 fn keep_setting_of(dir: &Path) -> usize {
-    std::fs::read_to_string(dir.join("similera.proj")).ok().and_then(|t| t.lines().find_map(|l| l.trim().strip_prefix("runs_keep=").and_then(|v| v.trim().parse::<usize>().ok()))).filter(|n| (1..=1000).contains(n)).unwrap_or(20)
+    similera_core::fsx::read_to_string(dir.join("similera.proj")).ok().and_then(|t| t.lines().find_map(|l| l.trim().strip_prefix("runs_keep=").and_then(|v| v.trim().parse::<usize>().ok()))).filter(|n| (1..=1000).contains(n)).unwrap_or(20)
 }
 
 impl RunsState {
@@ -115,7 +115,7 @@ impl RunsState {
         ids.sort(); // A is the older run
         let slot: Slot = Arc::new(Mutex::new(None));
         let (s2, d2) = (slot.clone(), dir.to_path_buf());
-        std::thread::spawn(move || { let r = rundiff::diff_runs(&d2, &ids[0], &ids[1]).map_err(|e| e.to_string()); *s2.lock().unwrap() = Some(r); });
+        similera_core::task::spawn(move || { let r = rundiff::diff_runs(&d2, &ids[0], &ids[1]).map_err(|e| e.to_string()); *s2.lock().unwrap() = Some(r); });
         self.job = Some(slot);
     }
 
@@ -185,7 +185,7 @@ impl RunsState {
                 if ui.button("Cancel").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { self.confirm_delete = false; }
             } else if ui.add_enabled(n_sel > 0 && !running, egui::Button::new("Delete")).on_hover_text("Delete the chosen run folders (runs marked Keep are skipped)").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { self.confirm_delete = true; }
             if ui.add_enabled(n_sel == 1, egui::Button::new("Open log")).on_hover_text("Show this run in the Build Log").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { acts.push(Action::OpenLog(self.sel[0].clone())); }
-            if ui.add_enabled(n_sel == 1, egui::Button::new("Open folder")).on_hover_text("Open the run folder in Explorer").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            if !crate::web::WEB && ui.add_enabled(n_sel == 1, egui::Button::new("Open folder")).on_hover_text("Open the run folder in Explorer").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 if let Some(r) = self.infos.iter().find(|r| r.id == self.sel[0]) { let _ = std::process::Command::new("explorer.exe").arg(&r.dir).spawn(); }
             }
         });
@@ -317,8 +317,8 @@ mod tests {
 
     fn tmp(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("similera-runsview-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let _ = similera_core::fsx::remove_dir_all(&d);
+        similera_core::fsx::create_dir_all(&d).unwrap();
         d
     }
     fn make(dir: &Path, lines: &[&str]) -> String {
@@ -355,7 +355,7 @@ mod tests {
         assert!(s.state_line().contains("+1 -0"));
         s.test_cmd("rback", "", &d);
         assert!(s.diff.is_none());
-        let _ = std::fs::remove_dir_all(d);
+        let _ = similera_core::fsx::remove_dir_all(d);
     }
 
     #[test]
@@ -380,7 +380,7 @@ mod tests {
         s.test_cmd("rsel", &format!("{a},{b}"), &d);
         s.test_cmd("rdel", "", &d);
         assert!(rundiff::run_infos(&d).is_empty() && s.sel.is_empty());
-        let _ = std::fs::remove_dir_all(d);
+        let _ = similera_core::fsx::remove_dir_all(d);
     }
 
     #[test]
@@ -388,7 +388,7 @@ mod tests {
         let d = tmp("sort");
         let _a = make(&d, &["x"]);
         let _b = make(&d, &["y"]);
-        std::fs::write(d.join("similera.proj"), "format=1\nname=p\nruns_keep=7\n").unwrap();
+        similera_core::fsx::write(d.join("similera.proj"), "format=1\nname=p\nruns_keep=7\n").unwrap();
         let mut s = RunsState::default();
         s.rescan(&d, true);
         assert_eq!(s.keep_n, 7);
@@ -399,6 +399,6 @@ mod tests {
         let v = s.sorted();
         assert!(v[0].id > v[1].id);
         assert_eq!(keep_setting_of(&d.join("nope")), 20);
-        let _ = std::fs::remove_dir_all(d);
+        let _ = similera_core::fsx::remove_dir_all(d);
     }
 }

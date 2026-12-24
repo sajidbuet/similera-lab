@@ -359,7 +359,7 @@ mod tests {
     fn the_board_files_and_the_fixtures_have_only_applied_clocks() {
         let fx = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures");
         for (dir, file, n) in [("mini-cpu", "mini_cpu.xdc", 1), ("twoclk", "twoclk.xdc", 2), ("led4", "led4.xdc", 1)] {
-            let Ok(t) = std::fs::read_to_string(fx.join(dir).join(file)) else { continue };
+            let Ok(t) = crate::fsx::read_to_string(fx.join(dir).join(file)) else { continue };
             let v = check(&t, &[]);
             assert!(v.iter().all(|i| i.msg.is_none()), "{dir}: {:?}", v.iter().filter(|i| i.msg.is_some()).collect::<Vec<_>>());
             assert_eq!(clocks(&v).len(), n, "{dir}");

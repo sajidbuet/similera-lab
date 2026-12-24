@@ -384,8 +384,8 @@ mod tests {
     #[test]
     fn mini_cpu_ram_is_placed_below_the_testbench() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("mini-cpu");
-        let docs: Vec<(String, String)> = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| { let n = e.file_name().to_string_lossy().to_string(); n.ends_with(".sv") || n.ends_with(".svh") })
-            .map(|e| (e.file_name().to_string_lossy().to_string(), std::fs::read_to_string(e.path()).unwrap())).collect();
+        let docs: Vec<(String, String)> = crate::fsx::read_dir(&dir).unwrap().flatten().filter(|e| { let n = e.file_name().to_string_lossy().to_string(); n.ends_with(".sv") || n.ends_with(".svh") })
+            .map(|e| (e.file_name().to_string_lossy().to_string(), crate::fsx::read_to_string(e.path()).unwrap())).collect();
         let designs: Vec<(String, String)> = docs.iter().filter(|x| !x.0.starts_with("tb_")).cloned().collect();
         let p = placed(&designs, &docs, "tb_mini_cpu");
         assert_eq!(p.iter().map(|x| format!("{}.{}", x.path, x.mem.name)).collect::<Vec<_>>(), vec!["tb_mini_cpu.dut.u_ram.mem"], "{p:?}");

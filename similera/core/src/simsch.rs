@@ -8,6 +8,7 @@
 // segment connects every such point that lies on it (ends included), so a wire end or corner on another wire is a T junction, while two segments
 // that only cross do not connect. Labels and ports with the same name connect wherever they are. Names: `x` (one bit), `d[3:0]` (a bus, ranges
 // end at bit 0), `d[2]` (a tap: bit 2 of bus `d`).
+use crate::fsx::PathExt as _;
 use crate::messages::Sev;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -1281,8 +1282,8 @@ pub fn generate(simsch_path: &std::path::Path, text: &str, overwrite: bool) -> G
         Err(e) => return Gen::Failed(format!("internal error: the export does not read back: {e}")),
     }
     let out = gen_path(simsch_path, &d);
-    if out.exists() {
-        let old = match std::fs::read_to_string(&out) { Ok(t) => t, Err(e) => return Gen::Failed(format!("cannot read {}: {e}", out.display())) };
+    if out.fs_exists() {
+        let old = match crate::fsx::read_to_string(&out) { Ok(t) => t, Err(e) => return Gen::Failed(format!("cannot read {}: {e}", out.display())) };
         if old.replace("\r\n", "\n") == v { return Gen::Same(out); }
         if !overwrite {
             match generated_state(&old) {
@@ -1292,7 +1293,7 @@ pub fn generate(simsch_path: &std::path::Path, text: &str, overwrite: bool) -> G
             }
         }
     }
-    match std::fs::write(&out, &v) { Ok(()) => Gen::Written(out, v), Err(e) => Gen::Failed(format!("cannot write {}: {e}", out.display())) }
+    match crate::fsx::write(&out, &v) { Ok(()) => Gen::Written(out, v), Err(e) => Gen::Failed(format!("cannot write {}: {e}", out.display())) }
 }
 
 // ---- reader of exactly the exporter's grammar (the round-trip check)
@@ -1421,7 +1422,7 @@ pub fn read_export(text: &str) -> Result<Netlist, String> {
 pub const USAGE: &str = "usage: similera-cli simsch erc <file.simsch>   (exit 0 no error, 1 errors, 2 usage or unreadable file)\n       similera-cli simsch export <file.simsch> [--out <file.v>]   (default: <module>.v beside the file; exit 0 written, 1 ERC errors, 2)\n       similera-cli simsch fmt <file.simsch>   (rewrite in the canonical layout)";
 
 fn load(path: &str) -> Result<(Doc, String), i32> {
-    let text = match std::fs::read_to_string(path) { Ok(t) => t, Err(e) => { eprintln!("Error: [SCH-008] cannot read {path}: {e}"); return Err(2) } };
+    let text = match crate::fsx::read_to_string(path) { Ok(t) => t, Err(e) => { eprintln!("Error: [SCH-008] cannot read {path}: {e}"); return Err(2) } };
     match parse(&text) { Ok(d) => Ok((d, text)), Err(e) => { eprintln!("Error: [SCH-008] {path}: {e}"); Err(2) } }
 }
 
@@ -1451,14 +1452,14 @@ pub fn cli(a: &[String]) -> i32 {
                 Ok(v) => {
                     // the round-trip guard: the written text must read back as the same netlist
                     match read_export(&v) { Ok(n) if n == analyse(&d).netlist => {}, Ok(_) => { eprintln!("internal error: the export does not read back as the same netlist"); return 1 } Err(e) => { eprintln!("internal error: the export does not read back: {e}"); return 1 } }
-                    if let Err(e) = std::fs::write(&out, v) { eprintln!("cannot write {}: {e}", out.display()); return 2; }
+                    if let Err(e) = crate::fsx::write(&out, v) { eprintln!("cannot write {}: {e}", out.display()); return 2; }
                     println!("wrote {}", out.display());
                     0
                 }
                 Err(errs) => { print_erc(&errs); println!("not exported: {} error(s)", errs.len()); 1 }
             }
         }
-        "fmt" => match std::fs::write(file, to_text(&d)) { Ok(()) => { println!("wrote {file}"); 0 } Err(e) => { eprintln!("cannot write {file}: {e}"); 2 } },
+        "fmt" => match crate::fsx::write(file, to_text(&d)) { Ok(()) => { println!("wrote {file}"); 0 } Err(e) => { eprintln!("cannot write {file}: {e}"); 2 } },
         _ => { eprintln!("{USAGE}"); 2 }
     }
 }
@@ -1652,7 +1653,7 @@ pub(crate) mod tests {
     /// `tests/fixtures/simsch/mini_sch_top.simsch` is this drawing (written again with `SIMILERA_WRITE_FIXTURE=1`).
     pub(crate) fn mini_sch_top() -> Doc {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mini-cpu");
-        let blk = |f: &str| { let t = std::fs::read_to_string(dir.join(f)).unwrap(); source_blocks(&t).into_iter().next().unwrap().1.unwrap() };
+        let blk = |f: &str| { let t = crate::fsx::read_to_string(dir.join(f)).unwrap(); source_blocks(&t).into_iter().next().unwrap().1.unwrap() };
         let mut d = Doc::new("mini_sch_top");
         let (sync, deb, ce, cpu) = (blk("mini_sync.sv"), blk("mini_debounce.sv"), blk("mini_ce_gen.sv"), blk("mini_cpu.sv"));
         // (part, [(pin, net)]): as the instances of mini_board_top.sv
@@ -1699,8 +1700,8 @@ pub(crate) mod tests {
         assert_eq!(read_export(&v).unwrap(), a.netlist);
         let t = to_text(&d);
         let fx = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/simsch/mini_sch_top.simsch");
-        if std::env::var("SIMILERA_WRITE_FIXTURE").is_ok() { std::fs::write(&fx, &t).unwrap(); }
-        assert_eq!(std::fs::read_to_string(&fx).unwrap().replace("\r\n", "\n"), t, "the fixture is this drawing");
+        if std::env::var("SIMILERA_WRITE_FIXTURE").is_ok() { crate::fsx::write(&fx, &t).unwrap(); }
+        assert_eq!(crate::fsx::read_to_string(&fx).unwrap().replace("\r\n", "\n"), t, "the fixture is this drawing");
     }
 
     /// GS-18b: the RTL viewer's netlist of `mini_board_top` (Yosys JSON, read_slang --keep-hierarchy, trimmed to the top module) seeds a drawing:
@@ -1712,7 +1713,7 @@ pub(crate) mod tests {
         let m = nl.module("mini_board_top").unwrap();
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mini-cpu");
         let blocks: Vec<Block> = ["mini_sync.sv", "mini_debounce.sv", "mini_ce_gen.sv", "mini_cpu.sv"].iter()
-            .flat_map(|f| source_blocks(&std::fs::read_to_string(dir.join(f)).unwrap())).filter_map(|(_, b)| b.ok()).collect();
+            .flat_map(|f| source_blocks(&crate::fsx::read_to_string(dir.join(f)).unwrap())).filter_map(|(_, b)| b.ok()).collect();
         let s = seed_from_netlist(m, &blocks, "mini_board_top_sch");
         assert_eq!(s.skipped, Vec::<String>::new());
         assert!(s.doc.notes.is_empty());
@@ -1723,7 +1724,7 @@ pub(crate) mod tests {
                      "    mini_sync u_s_fast (.clk(clk), .d(sw[0]), .q(fast_s));\n", "    mini_debounce u_deb (.clk(clk), .d(btn_s), .press(btn_press));\n", "    not U1 (rst, rstn_s);\n"] {
             assert!(v.contains(want), "missing {want:?} in\n{v}");
         }
-        if let Ok(p) = std::env::var("SIMILERA_SEED_OUT") { std::fs::write(p, to_text(&s.doc)).unwrap(); }
+        if let Ok(p) = std::env::var("SIMILERA_SEED_OUT") { crate::fsx::write(p, to_text(&s.doc)).unwrap(); }
         assert_eq!(s.doc.parts.len(), 8);
         assert_eq!(s.doc.ports.iter().map(|p| (p.name.as_str(), p.width)).collect::<Vec<_>>(), vec![("btnc", 1), ("clk", 1), ("cpu_resetn", 1), ("led", 16), ("sw", 2)]);
         // the text round-trips; no two parts overlap
@@ -2085,8 +2086,8 @@ pub(crate) mod tests {
         let mut bad = half_adder(); bad.wires.remove(3); bad.module = "half_adder_bad".into();
         for (name, d) in [("half_adder", half_adder()), ("div2", div2()), ("mix", with_everything()), ("half_adder_bad", bad)] {
             let p = dir.join(format!("{name}.simsch"));
-            if std::env::var("SIMSCH_WRITE_FIXTURES").is_ok() { std::fs::create_dir_all(&dir).unwrap(); std::fs::write(&p, to_text(&d)).unwrap(); }
-            let t = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())).replace("\r\n", "\n");
+            if std::env::var("SIMSCH_WRITE_FIXTURES").is_ok() { crate::fsx::create_dir_all(&dir).unwrap(); crate::fsx::write(&p, to_text(&d)).unwrap(); }
+            let t = crate::fsx::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())).replace("\r\n", "\n");
             assert_eq!(t, to_text(&d), "{name}");
         }
     }
@@ -2100,9 +2101,9 @@ pub(crate) mod tests {
     }
 
     fn scratch(name: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("similera-simsch-gen-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-simsch-gen-{name}-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(&d).unwrap();
         d
     }
 
@@ -2112,35 +2113,35 @@ pub(crate) mod tests {
         let src = dir.join("ha.simsch");
         let text = to_text(&half_adder());
         let v = match generate(&src, &text, false) { Gen::Written(p, v) => { assert_eq!(p, dir.join("half_adder.v")); v } g => panic!("{g:?}") };
-        assert_eq!(std::fs::read_to_string(dir.join("half_adder.v")).unwrap(), v);
+        assert_eq!(crate::fsx::read_to_string(dir.join("half_adder.v")).unwrap(), v);
         assert_eq!(generate(&src, &text, false), Gen::Same(dir.join("half_adder.v")));
         // a changed drawing rewrites a clean file
         let mut d2 = half_adder();
         d2.notes.push(Note { text: "half adder".into(), x: 0, y: -4, extra: vec![] }); // the netlist and the body stay, the source hash changes
         assert!(matches!(generate(&src, &to_text(&d2), false), Gen::Written(..)));
         // a hand edit is kept until the Overwrite answer
-        let edited = std::fs::read_to_string(dir.join("half_adder.v")).unwrap().replace("xor U1", "xnor U1");
-        std::fs::write(dir.join("half_adder.v"), &edited).unwrap();
+        let edited = crate::fsx::read_to_string(dir.join("half_adder.v")).unwrap().replace("xor U1", "xnor U1");
+        crate::fsx::write(dir.join("half_adder.v"), &edited).unwrap();
         assert_eq!(generate(&src, &text, false), Gen::HandEdited { path: dir.join("half_adder.v"), foreign: false });
-        assert_eq!(std::fs::read_to_string(dir.join("half_adder.v")).unwrap(), edited, "nothing written");
+        assert_eq!(crate::fsx::read_to_string(dir.join("half_adder.v")).unwrap(), edited, "nothing written");
         assert!(matches!(generate(&src, &text, true), Gen::Written(..)));
-        assert_eq!(generated_state(&std::fs::read_to_string(dir.join("half_adder.v")).unwrap()), GenState::Clean { source_sha: crate::pack::sha256_hex(text.as_bytes()) });
-        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(generated_state(&crate::fsx::read_to_string(dir.join("half_adder.v")).unwrap()), GenState::Clean { source_sha: crate::pack::sha256_hex(text.as_bytes()) });
+        let _ = crate::fsx::remove_dir_all(&dir);
     }
 
     #[test]
     fn generate_never_touches_a_foreign_file_and_refuses_erc_errors() {
         let dir = scratch("foreign");
         let src = dir.join("ha.simsch");
-        std::fs::write(dir.join("half_adder.v"), "module half_adder(input a); endmodule\n").unwrap();
+        crate::fsx::write(dir.join("half_adder.v"), "module half_adder(input a); endmodule\n").unwrap();
         assert_eq!(generate(&src, &to_text(&half_adder()), false), Gen::HandEdited { path: dir.join("half_adder.v"), foreign: true });
         let mut bad = half_adder();
         bad.wires.remove(0); // input a of U1 floats
         bad.module = "bad_ha".into();
         match generate(&src, &to_text(&bad), false) { Gen::Refused(e) => assert!(e.iter().any(|x| x.id == "SCH-003")), g => panic!("{g:?}") }
-        assert!(!dir.join("bad_ha.v").exists());
+        assert!(!dir.join("bad_ha.v").fs_exists());
         assert!(matches!(generate(&src, "{ not json", false), Gen::Failed(m) if m.contains("SCH-008")));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::fsx::remove_dir_all(&dir);
     }
 
     #[test]

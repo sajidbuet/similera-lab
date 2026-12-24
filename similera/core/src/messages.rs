@@ -3,14 +3,14 @@
 // Patterns are plain string matchers (no regex dependency, CR7); texts marked [M] in the spec were seen in stored probe output.
 use std::collections::HashSet;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Sev { Info, Warning, Important, Error }
 
 impl Sev {
     pub fn label(self) -> &'static str { match self { Sev::Info => "Info", Sev::Warning => "Warning", Sev::Important => "Important warning", Sev::Error => "Error" } }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Msg {
     pub id: String,
     pub key: String,
@@ -261,6 +261,8 @@ const PATS: &[Pat] = &[
     // B2-09: a tool that Windows could not start or ended (winerr::exit_text: "... (Windows code 0xC0000135); ...")
     Pat { tool: &["flow", "yosys", "iverilog", "vvp", "nextpnr", "fpga-as", "ofl", "verilator", "g++", "yosys-abc"], id: "FLW-003", key: "tool-could-not-start", sev: Sev::Error, m: |l| l.contains("(Windows code 0xC") },
     Pat { tool: &["flow", "yosys", "iverilog", "vvp", "nextpnr", "fpga-as", "ofl"], id: "FLW-001", key: "tool-missing", sev: Sev::Error, m: |l| l.contains(" not found at ") },
+    // SIMILERA Web (report 78): a tool the browser build does not have (webhost.rs; only Icarus Verilog runs in the browser)
+    Pat { tool: &["flow", "yosys", "iverilog", "vvp", "nextpnr", "fpga-as", "ofl", "verilator", "g++", "yosys-abc", "openfpgaloader"], id: "FLW-004", key: "tool-not-in-browser", sev: Sev::Error, m: |l| l.contains(crate::webproto::NOT_IN_BROWSER) },
 ];
 
 /// Stateful parser for one stream of one tool (state: clocks already reported once, spec 4.2).
@@ -362,6 +364,12 @@ pub const CODE_ROWS: &[(&str, &str, Sev, &str)] = &[
     ("LAB-017", "lab-unknown-step", Sev::Error, "a step of the lab file requires a step that the file does not have"),
     // TA session key for the submission code (core/src/labkey.rs, author 2026-12-16)
     ("LAB-020", "lab-session-key-invalid", Sev::Error, "a TA session key is too short, or a line of a keys file holds one"),
+    // SIMILERA Web (report 78, EW-4): an action that needs a desktop program (gui/src/web.rs)
+    ("WEB-001", "not-in-browser", Sev::Warning, "this action needs a program of the desktop SIMILERA, which the browser version does not have"),
+    // SIMILERA Web (author 2026-12-23): the board simulation in the browser has only the LEDs, the seven-segment display, the buttons and the switches
+    ("WEB-002", "board-part-not-in-browser", Sev::Info, "a part of the board that the design uses is not simulated in the browser"),
+    // SIMILERA Web (report 78 section 12): Live needs SharedArrayBuffer, which only a cross-origin isolated page has (gui/src/web.rs)
+    ("WEB-003", "live-not-in-this-page", Sev::Warning, "a live board simulation cannot run in this page: the browser gives it no shared memory"),
 ];
 
 /// Every `(id, key)` this module can raise: the pattern table, the nextpnr frequency report, the status and generic lines, the unknown

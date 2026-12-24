@@ -3,6 +3,7 @@
 // of `similera_core::newproject::plan`; nothing is written until Create, and Cancel (or Esc) leaves no file behind. The same code creates the project as
 // `similera-cli new`. Drawn like Settings: a step list on the left (like the category list), a scrolling body, a button row pinned at the bottom; every colour
 // comes from the Palette, so all themes work.
+use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx
 use crate::config::NewDefaults;
 use crate::icons::{self, Icon};
 use crate::theme::Palette;
@@ -32,7 +33,7 @@ pub struct State {
     templ: String,
     vals: BTreeMap<String, String>,
     vals_for: String,
-    files: Vec<PathBuf>,
+    pub(crate) files: Vec<PathBuf>,   // SIMILERA Web: the browser's picker adds to it (main.rs web_picked)
     top: String,
     board: usize,
     cons: usize, // 0 the example's own, 1 board clock, 2 none, 3 import
@@ -145,7 +146,7 @@ impl State {
         match page {
             0 => np::validate_name(&self.name).err().map(|e| e.to_string())
                 .or_else(|| if self.parent.trim().is_empty() { Some("choose a location".into()) } else { None })
-                .or_else(|| nearest_existing(Path::new(self.parent.trim())).filter(|a| !a.is_dir()).map(|a| format!("{} is a file, a project cannot be created below it", a.display())))
+                .or_else(|| nearest_existing(Path::new(self.parent.trim())).filter(|a| !a.fs_is_dir()).map(|a| format!("{} is a file, a project cannot be created below it", a.display())))
                 .or_else(|| destination_note(&self.dir()).filter(|d| d.0 == Dest::Bad).map(|d| d.1)),
             2 => match &self.plan { Some(Err(e)) if e.id == "TPL-001" || e.id == "PRJ-005" => Some(e.to_string()), _ => if self.kind == Kind::Rtl && self.src == Src::Files && self.files.is_empty() { Some("add at least one file".into()) } else { None } },
             4 => if self.cons == 3 && self.import.trim().is_empty() { Some("choose an .xdc file".into()) } else { None },
@@ -236,15 +237,15 @@ enum Dest { New, Empty, Bad }
 
 /// Destination check shown on the first page (no side effect).
 fn destination_note(dir: &Path) -> Option<(Dest, String)> {
-    if dir.join("similera.proj").exists() { return Some((Dest::Bad, format!("{} already holds a project", dir.display()))); }
-    if dir.is_file() { return Some((Dest::Bad, format!("{} is a file", dir.display()))); }
-    if dir.is_dir() { let n = std::fs::read_dir(dir).map(|r| r.count()).unwrap_or(0); if n > 0 { return Some((Dest::Bad, format!("the folder exists and is not empty ({n} entries)"))); } return Some((Dest::Empty, "the folder exists and is empty: it will be used".into())); }
+    if dir.join("similera.proj").fs_exists() { return Some((Dest::Bad, format!("{} already holds a project", dir.display()))); }
+    if dir.fs_is_file() { return Some((Dest::Bad, format!("{} is a file", dir.display()))); }
+    if dir.fs_is_dir() { let n = similera_core::fsx::read_dir(dir).map(|r| r.count()).unwrap_or(0); if n > 0 { return Some((Dest::Bad, format!("the folder exists and is not empty ({n} entries)"))); } return Some((Dest::Empty, "the folder exists and is empty: it will be used".into())); }
     let _ = Dest::New;
     None
 }
 
 /// The nearest folder that exists above `dir` (a location below a file can never be created).
-fn nearest_existing(dir: &Path) -> Option<PathBuf> { let mut d = Some(dir); while let Some(x) = d { if x.exists() { return Some(x.to_path_buf()); } d = x.parent(); } None }
+fn nearest_existing(dir: &Path) -> Option<PathBuf> { let mut d = Some(dir); while let Some(x) = d { if x.fs_exists() { return Some(x.to_path_buf()); } d = x.parent(); } None }
 
 /// S25: whether the planned top module has a 1-bit clock input (the rule `newproject` uses for "The board's clock only").
 fn has_clock_port(pl: &Planned) -> bool {
@@ -407,7 +408,7 @@ fn page_name(ui: &mut Ui, st: &mut State, p: &Palette, pick_folder: &dyn Fn(&str
         if ui.add(egui::Button::new("Browse...")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { if let Some(d) = pick_folder("Project location", &st.parent) { st.parent = d.display().to_string(); } }
     });
     if st.parent.trim().is_empty() { note(ui, p, Some(true), "choose a location"); }
-    else if let Some(a) = nearest_existing(Path::new(st.parent.trim())) { if !a.is_dir() { note(ui, p, Some(true), &format!("{} is a file, a project cannot be created below it", a.display())); } else { note(ui, p, None, "A missing folder is created."); } }
+    else if let Some(a) = nearest_existing(Path::new(st.parent.trim())) { if !a.fs_is_dir() { note(ui, p, Some(true), &format!("{} is a file, a project cannot be created below it", a.display())); } else { note(ui, p, None, "A missing folder is created."); } }
     ui.add_space(10.0);
     caps(ui, p, "Will be created at");
     egui::Frame::new().fill(p.raised).stroke(Stroke::new(1.0, p.border)).corner_radius(CornerRadius::same(6)).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
@@ -417,7 +418,7 @@ fn page_name(ui: &mut Ui, st: &mut State, p: &Palette, pick_folder: &dyn Fn(&str
     match destination_note(&st.dir()) {
         Some((Dest::Bad, n)) => note(ui, p, Some(true), &n),
         Some((_, n)) => note(ui, p, None, &n),
-        None => { if nearest_existing(Path::new(st.parent.trim())).map_or(true, |a| a.is_dir()) && !st.parent.trim().is_empty() { note(ui, p, None, "a new folder"); } }
+        None => { if nearest_existing(Path::new(st.parent.trim())).map_or(true, |a| a.fs_is_dir()) && !st.parent.trim().is_empty() { note(ui, p, None, "a new folder"); } }
     }
     if !st.dir().to_string_lossy().is_ascii() { note(ui, p, Some(false), "The path has non-ASCII letters. The tools cannot open such paths, so the flow reaches the folder through an ASCII alias; the files stay where they are."); }
     ui.add_space(6.0);
@@ -478,7 +479,7 @@ fn page_sources(ui: &mut Ui, st: &mut State, p: &Palette) {
                 });
                 if add_typed && !st.path_txt.trim().is_empty() {
                     let f = crate::dlgutil::typed_path(&st.path_txt);
-                    if !f.is_file() { st.err = Some(format!("{} is not a file", f.display())); }
+                    if !f.fs_is_file() { st.err = Some(format!("{} is not a file", f.display())); }
                     else { if !st.files.contains(&f) { st.files.push(f); } st.path_txt.clear(); }
                 }
                 let mut rm = None;
@@ -663,7 +664,7 @@ mod tests {
         s.refresh();
         let Some(Ok(pl)) = &s.plan else { panic!("plan failed") };
         assert!(pl.files.iter().any(|f| f.0 == "fsm3.sv") && pl.proj_text.contains("board=nexys_a7_100") && pl.proj_text.contains("top=fsm3"));
-        assert!(!base.exists(), "the wizard writes nothing before Create");
+        assert!(!base.fs_exists(), "the wizard writes nothing before Create");
         assert!(s.tpls.iter().all(|t| t.test == "elab"), "only designs are offered as a starting point");
     }
 
@@ -681,19 +682,19 @@ mod tests {
         assert_eq!(s.blocker(2).as_deref(), Some("add at least one file"));
         s.cons = 3; assert_eq!(s.blocker(4).as_deref(), Some("choose an .xdc file"));
         s.cons = 1; assert!(s.blocker(4).is_none());
-        let busy = base.join("busy"); std::fs::create_dir_all(&busy).unwrap(); std::fs::write(busy.join("x"), "x").unwrap();
+        let busy = base.join("busy"); similera_core::fsx::create_dir_all(&busy).unwrap(); similera_core::fsx::write(busy.join("x"), "x").unwrap();
         s.name = "busy".into(); assert!(s.blocker(0).unwrap().contains("not empty"));
-        let _ = std::fs::remove_dir_all(&base);
+        let _ = similera_core::fsx::remove_dir_all(&base);
     }
 
     /// U-6 (T6f): a Welcome card opens the wizard at its example with the New project defaults' location; Create copies the example from the
     /// bundle's samples folder into the new folder. The shipped copy is not the project and is left unchanged.
     #[test]
     fn welcome_card_copies_not_opens_in_place() {
-        fn copy_dir(a: &Path, b: &Path) { std::fs::create_dir_all(b).unwrap(); for e in std::fs::read_dir(a).unwrap().filter_map(|e| e.ok()) { let t = b.join(e.file_name()); if e.path().is_dir() { if e.file_name() != "build" { copy_dir(&e.path(), &t); } } else { std::fs::copy(e.path(), &t).unwrap(); } } }
-        fn listing(d: &Path) -> Vec<(String, u64)> { let mut v = vec![]; for e in std::fs::read_dir(d).unwrap().filter_map(|e| e.ok()) { if e.path().is_dir() { for (n, l) in listing(&e.path()) { v.push((format!("{}/{n}", e.file_name().to_string_lossy()), l)); } } else { v.push((e.file_name().to_string_lossy().to_string(), e.metadata().unwrap().len())); } } v.sort(); v }
+        fn copy_dir(a: &Path, b: &Path) { similera_core::fsx::create_dir_all(b).unwrap(); for e in similera_core::fsx::read_dir(a).unwrap().filter_map(|e| e.ok()) { let t = b.join(e.file_name()); if e.path().fs_is_dir() { if e.file_name() != "build" { copy_dir(&e.path(), &t); } } else { similera_core::fsx::copy(e.path(), &t).unwrap(); } } }
+        fn listing(d: &Path) -> Vec<(String, u64)> { let mut v = vec![]; for e in similera_core::fsx::read_dir(d).unwrap().filter_map(|e| e.ok()) { if e.path().fs_is_dir() { for (n, l) in listing(&e.path()) { v.push((format!("{}/{n}", e.file_name().to_string_lossy()), l)); } } else { v.push((e.file_name().to_string_lossy().to_string(), e.metadata().unwrap().len())); } } v.sort(); v }
         let base = std::env::temp_dir().join(format!("similera-wizcard-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let _ = similera_core::fsx::remove_dir_all(&base);
         let d = NewDefaults { location: base.join("projects").display().to_string(), board: "nexys_a7_50".into(), ..Default::default() };
         let mut s = State::new("C:\\elsewhere");
         for ex in np::EXAMPLES {
@@ -709,15 +710,15 @@ mod tests {
         let bundle = base.join("bundle");
         let shipped = bundle.join("samples").join("logo-breaker");
         copy_dir(&np::sample_dir(None, "logo-breaker").unwrap(), &shipped);
-        std::fs::write(shipped.join("SHIPPED.txt"), "from the bundle").unwrap();
+        similera_core::fsx::write(shipped.join("SHIPPED.txt"), "from the bundle").unwrap();
         let before = listing(&shipped);
         s.open_example(Some(&bundle), &d, "logo-breaker");
         let c = np::create(&s.spec()).unwrap();
         assert_eq!(c.project.dir, base.join("projects").join("logo_breaker"));
-        assert!(c.project.dir.join("SHIPPED.txt").is_file() && c.project.dir.join("sdcard").join("SIMILERA.BMP").is_file());
+        assert!(c.project.dir.join("SHIPPED.txt").fs_is_file() && c.project.dir.join("sdcard").join("SIMILERA.BMP").fs_is_file());
         assert_eq!(listing(&shipped), before, "the shipped sample is unchanged");
-        assert!(!shipped.join("build").exists() && !shipped.join("runs").exists());
-        let _ = std::fs::remove_dir_all(&base);
+        assert!(!shipped.join("build").fs_exists() && !shipped.join("runs").fs_exists());
+        let _ = similera_core::fsx::remove_dir_all(&base);
     }
 
     /// U-4b: every opening starts from the New project defaults (an edit in one session does not carry over), and the built-in choices when
@@ -757,14 +758,14 @@ mod tests {
     #[test]
     fn u4_new_project_has_default_keys_written() {
         let base = std::env::temp_dir().join(format!("similera-wiz-u4b-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let _ = similera_core::fsx::remove_dir_all(&base);
         let mut s = State::new(&base.display().to_string());
         let mut d = NewDefaults::default();
         d.set_limit("runs_keep", Some(7)); d.set_limit("sim_vcd_cap_mb", Some(50)); d.set_limit("sim_timeout_s", Some(0));
         s.open_with(None, &d);
         s.name = "keys".into();
         let c = np::create(&s.spec()).unwrap();
-        let text = std::fs::read_to_string(c.project.dir.join("similera.proj")).unwrap();
+        let text = similera_core::fsx::read_to_string(c.project.dir.join("similera.proj")).unwrap();
         assert!(text.contains("runs_keep=7") && text.contains("sim_vcd_cap_mb=50") && text.contains("sim_timeout_s=0"), "{text}");
         assert!(!text.contains("netlist_vcd_cap_mb") && !text.contains("board_vcd_cap_mb"), "unset limits are not written: {text}");
         let p = similera_core::project::Project::load(&c.project.dir).unwrap();
@@ -773,9 +774,9 @@ mod tests {
         let mut s = State::new(&base.display().to_string());
         s.open_dialog(None); s.name = "plain".into();
         let c = np::create(&s.spec()).unwrap();
-        let text = std::fs::read_to_string(c.project.dir.join("similera.proj")).unwrap();
+        let text = similera_core::fsx::read_to_string(c.project.dir.join("similera.proj")).unwrap();
         assert!(!text.contains("runs_keep") && !text.contains("vcd_cap_mb") && !text.contains("sim_timeout_s"), "{text}");
-        let _ = std::fs::remove_dir_all(&base);
+        let _ = similera_core::fsx::remove_dir_all(&base);
     }
 
     #[test]
@@ -813,7 +814,7 @@ mod tests {
         s.page = 0; s.name = "a&b".into(); s.dirty = true;
         run_frames(&ctx, &mut s, key(egui::Key::Enter), 3);
         assert_eq!(s.page, 0, "a blocked page does not move on");
-        let _ = std::fs::remove_dir_all(&base);
+        let _ = similera_core::fsx::remove_dir_all(&base);
     }
 
     #[test]
@@ -853,7 +854,7 @@ mod tests {
         // an empty project has no top module: none
         s.open_dialog(None); s.src = Src::Empty; s.dirty = true; s.refresh();
         assert_eq!(s.spec().constraints, Constraints::None);
-        let _ = std::fs::remove_dir_all(&base);
+        let _ = similera_core::fsx::remove_dir_all(&base);
     }
 
     /// S22: Create that fails says why (Out::Failed for Messages, and the reason stays in the wizard).
@@ -861,7 +862,7 @@ mod tests {
     fn s22_create_failure_is_reported() {
         let ctx = egui::Context::default();
         let base = std::env::temp_dir().join(format!("similera-wiz-s22-{}", std::process::id()));
-        let busy = base.join("busy"); std::fs::create_dir_all(&busy).unwrap(); std::fs::write(busy.join("x"), "x").unwrap();
+        let busy = base.join("busy"); similera_core::fsx::create_dir_all(&busy).unwrap(); similera_core::fsx::write(busy.join("x"), "x").unwrap();
         let mut s = State::new(&base.display().to_string());
         s.open_dialog(None);
         s.name = "busy".into(); s.page = 5; s.reached = 5; s.dirty = true;
@@ -877,7 +878,7 @@ mod tests {
         let e = failed.expect("Create was pressed and must report");
         assert!(e.contains("PRJ-002"), "{e}");
         assert!(s.open && s.err.as_deref() == Some(e.as_str()), "the wizard stays open with the reason");
-        let _ = std::fs::remove_dir_all(&base);
+        let _ = similera_core::fsx::remove_dir_all(&base);
     }
 
     /// S23: while the wizard is open a click outside it does not reach the window behind it.

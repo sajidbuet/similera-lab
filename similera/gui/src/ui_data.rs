@@ -3,6 +3,7 @@
 // other parts are imported from a pack file (.zip) or folder (there is no download, DEC-46). A pack found in the index of known packs is VERIFIED; any
 // other pack asks for an explicit "I trust this pack" (DEC-45, the trust log is a record only). The work runs on a worker thread with Cancel.
 // `tick` is called once per frame (polls the worker, draws the confirmation window); `page` draws the Settings page.
+use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx
 use crate::a11y;
 use crate::theme::Palette;
 use eframe::egui::{self, vec2, Color32, RichText, Ui};
@@ -92,7 +93,7 @@ impl DataPage {
         let ctx = ctx.clone();
         self.progress = None;
         self.job = Some(Job { rx, cancel, label: label.to_string() });
-        std::thread::spawn(move || { f(tx, c2); ctx.request_repaint(); });
+        similera_core::task::spawn(move || { f(tx, c2); ctx.request_repaint(); });
     }
 
     /// Starts the check of a pack (file or folder); the answer arrives as a confirmation window.
@@ -233,7 +234,7 @@ impl DataPage {
         ui.add(egui::Label::new(RichText::new("The X-Ray data and chip databases of FPGA parts. The default part (Nexys A7-100T) comes with the program. Other parts are imported from a data pack: a .zip file or a folder that someone prepared. Nothing is downloaded.").size(12.5).color(p.dim)).wrap());
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| { ui.label(RichText::new("Data folder").color(p.dim)); ui.add(egui::Label::new(RichText::new(self.data_dir.display().to_string()).monospace().size(12.0)).selectable(true)); });
-        if !self.data_dir.is_dir() { ui.label(RichText::new("The data folder does not exist: set the tool folder under Tools and paths.").color(p.err)); }
+        if !self.data_dir.fs_is_dir() { ui.label(RichText::new("The data folder does not exist: set the tool folder under Tools and paths.").color(p.err)); }
         if let Some(e) = &self.index_err { ui.add(egui::Label::new(RichText::new(e.to_string()).color(p.err)).wrap()); }
         ui.add_space(6.0);
         let busy = self.busy();
@@ -339,8 +340,8 @@ impl DataPage {
             if ui.add_enabled(!self.trust.is_empty(), egui::Button::new("Clear log")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { act = Some(Act::ClearTrust); }
         });
         match act {
-            Some(Act::PickZip) => { if let Some(f) = rfd::FileDialog::new().set_title("Data pack (.zip)").add_filter("Data pack", &["zip"]).pick_file() { self.start_import(ctx, f); } }
-            Some(Act::PickFolder) => { if let Some(f) = rfd::FileDialog::new().set_title("Data pack folder").pick_folder() { self.start_import(ctx, f); } }
+            Some(Act::PickZip) => { if let Some(f) = crate::dlgutil::FileDialog::new().set_title("Data pack (.zip)").add_filter("Data pack", &["zip"]).pick_file() { self.start_import(ctx, f); } }
+            Some(Act::PickFolder) => { if let Some(f) = crate::dlgutil::FileDialog::new().set_title("Data pack folder").pick_folder() { self.start_import(ctx, f); } }
             Some(Act::Import(f)) => self.start_import(ctx, f),
             Some(Act::Remove(id)) => self.start_remove(ctx, id),
             Some(Act::Verify) => self.start_verify(ctx),
@@ -363,9 +364,9 @@ mod tests {
     use similera_core::datapack::build::*;
 
     fn tmp(name: &str) -> PathBuf {
-        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let n = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap().as_nanos();
         let d = std::env::temp_dir().join(format!("similera-ui-data-{name}-{n:x}-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
+        similera_core::fsx::create_dir_all(&d).unwrap();
         d
     }
 
@@ -398,10 +399,10 @@ mod tests {
 
     fn setup(name: &str, known: bool) -> (PathBuf, PathBuf, DataPage, Palette, egui::Context) {
         let d = tmp(name);
-        let data = d.join("data"); std::fs::create_dir_all(&data).unwrap();
+        let data = d.join("data"); similera_core::fsx::create_dir_all(&data).unwrap();
         let fl = files();
         let z = zip_of(&fl, true, b"");
-        let zip = d.join("pack.zip"); std::fs::write(&zip, &z).unwrap();
+        let zip = d.join("pack.zip"); similera_core::fsx::write(&zip, &z).unwrap();
         let idx = if known { Index { format: 1, packs: vec![dp::IndexEntry { id: "artix7-xc7a200t".into(), title: "T".into(), zip_sha256: serde_json::json!(similera_core::pack::sha256_hex(&z)), ..Default::default() }] } } else { Index { format: 1, packs: vec![] } };
         let mut page = DataPage::default().with_index(idx).with_config_dir(d.join("cfg"));
         page.set_data_dir(data.clone());
@@ -414,7 +415,7 @@ mod tests {
         let _ = ctx.run_ui(egui::RawInput::default(), |ui| { let c = ui.ctx().clone(); page.page(ui, &c, &p); });
         assert_eq!(page.rows().len(), 2, "the default set and the one known pack");
         assert!(!page.rows()[0].status.installed(), "no default data in this empty folder");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     #[test]
@@ -432,7 +433,7 @@ mod tests {
         page.start_remove(&ctx, "artix7-xc7a200t".into());
         pump(&ctx, &mut page, &p, &|pg| !pg.busy());
         assert!(page.rows().iter().all(|r| r.id != "artix7-xc7a200t" || !r.status.installed()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     #[test]
@@ -445,7 +446,7 @@ mod tests {
         frame(&ctx, &mut page, &p);
         assert!(page.confirm.is_none());
         assert_eq!(page.trust_log().last().map(|t| t.verdict.as_str()), Some("declined"));
-        assert!(!d.join("data").join("chipdb").exists(), "nothing installed");
+        assert!(!d.join("data").join("chipdb").fs_exists(), "nothing installed");
         // the second time: trust it
         let zip = d.join("pack.zip");
         page.start_import(&ctx, zip);
@@ -454,19 +455,19 @@ mod tests {
         pump(&ctx, &mut page, &p, &|pg| !pg.busy());
         assert!(page.rows().iter().any(|r| r.id == "artix7-xc7a200t" && r.status == dp::Status::InstalledTrusted));
         assert_eq!(page.trust_log().iter().map(|t| t.verdict.as_str()).collect::<Vec<_>>(), ["declined", "trusted-by-user"]);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn a_refused_pack_gives_a_message_and_no_confirmation() {
         let (d, _zip, mut page, p, ctx) = setup("bad", true);
         let evil = d.join("evil.zip");
-        std::fs::write(&evil, zip_bytes(&[ZipEntry::stored("../x.txt", b"x")], b"")).unwrap();
+        similera_core::fsx::write(&evil, zip_bytes(&[ZipEntry::stored("../x.txt", b"x")], b"")).unwrap();
         page.start_import(&ctx, evil);
         let notes = pump(&ctx, &mut page, &p, &|pg| !pg.busy());
         assert!(page.confirm.is_none());
         assert!(notes.iter().any(|n| n.msg.id == "DAT-013" || n.msg.id == "DAT-004" || n.msg.id == "DAT-012"), "{:?}", notes.iter().map(|n| n.msg.id.clone()).collect::<Vec<_>>());
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     #[test]
@@ -478,20 +479,20 @@ mod tests {
         let enter = egui::RawInput { events: vec![egui::Event::Key { key: egui::Key::Enter, physical_key: Some(egui::Key::Enter), pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }], ..Default::default() };
         let _ = ctx.run_ui(enter, |ui| { let c = ui.ctx().clone(); page.tick(&c, &p, "t"); });
         assert!(!page.busy() || page.confirm.is_some() || page.trust_log().iter().all(|t| t.verdict != "trusted-by-user"));
-        assert!(!d.join("data").join("chipdb").exists(), "Enter must not install");
-        let _ = std::fs::remove_dir_all(&d);
+        assert!(!d.join("data").join("chipdb").fs_exists(), "Enter must not install");
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn found_in_packs_import_is_listed_and_never_installed_by_itself() {
         let (d, zip, mut page, p, ctx) = setup("found", true);
-        let imp = d.join("data").join("packs-import"); std::fs::create_dir_all(&imp).unwrap();
-        std::fs::copy(&zip, imp.join("pack.zip")).unwrap();
+        let imp = d.join("data").join("packs-import"); similera_core::fsx::create_dir_all(&imp).unwrap();
+        similera_core::fsx::copy(&zip, imp.join("pack.zip")).unwrap();
         page.refresh();
         frame(&ctx, &mut page, &p);
         assert!(page.state_line().contains("data_found=1"), "{}", page.state_line());
-        assert!(page.confirm.is_none() && !page.busy() && !d.join("data").join("chipdb").exists());
-        let _ = std::fs::remove_dir_all(&d);
+        assert!(page.confirm.is_none() && !page.busy() && !d.join("data").join("chipdb").fs_exists());
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 }
 

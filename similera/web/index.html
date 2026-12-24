@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 Sajid Muhaimin Choudhury. Licensed under the Apache License, Version 2.0. -->
+<!-- SIMILERA Web (report 78): the page that holds the app's canvas; tools/build-web.ps1 copies it next to similera_web.js and similera_web_bg.wasm. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="color-scheme" content="dark light">
+<title>SIMILERA Web</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" href="favicon.ico">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #1e1f22; }
+  #similera_canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+  /* loading screen: the animated SIMILERA logo (loading-logo.svg, made by tools/build-web.ps1 from assets/logo; CSS animation only, no
+     script) above the status line; the app hides it once eframe has started, and keeps it, dimmed, with the reason if loading fails */
+  #similera_loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5em;
+    padding: 2em; box-sizing: border-box; background: #1e1f22; pointer-events: none; }
+  #similera_logo { width: min(86vw, 34rem); height: auto; }
+  #similera_loading.failed #similera_logo { opacity: .35; }
+  #similera_status { display: flex; justify-content: center; color: #c9ccd1; font: 16px/1.5 system-ui, sans-serif; text-align: center; max-width: 40rem; }
+</style>
+</head>
+<body>
+<canvas id="similera_canvas"></canvas>
+<div id="similera_loading"><picture><source media="(prefers-reduced-motion: reduce)" srcset="loading-logo-still.svg"><img id="similera_logo" src="loading-logo.svg" width="1650" height="724" alt="SIMILERA"></picture><div id="similera_status" role="status">Loading SIMILERA...</div></div>
+<noscript><p style="color:#c9ccd1;font-family:sans-serif;padding:2em">SIMILERA Web needs JavaScript and WebAssembly.</p></noscript>
+<script type="module" src="./boot.js"></script>
+</body>
+</html>

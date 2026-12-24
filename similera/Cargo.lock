@@ -2482,6 +2482,7 @@ dependencies = [
  "egui_commonmark",
  "egui_dock",
  "egui_extras",
+ "js-sys",
  "png",
  "qrcodegen",
  "raw-window-handle",
@@ -2490,6 +2491,10 @@ dependencies = [
  "serde_json",
  "similera-core",
  "skrifa",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
 ]
 
 [[package]]
@@ -2501,6 +2506,8 @@ dependencies = [
  "serde",
  "serde_json",
  "similera-loader",
+ "wasm-bindgen",
+ "web-time",
 ]
 
 [[package]]
@@ -2508,6 +2515,29 @@ name = "similera-loader"
 version = "1.0.0"
 dependencies = [
  "libloading",
+]
+
+[[package]]
+name = "similera-web"
+version = "1.0.0"
+dependencies = [
+ "eframe",
+ "js-sys",
+ "log",
+ "similera",
+ "similera-core",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "similera-webflow"
+version = "1.0.0"
+dependencies = [
+ "serde_json",
+ "similera-core",
+ "wasm-bindgen",
 ]
 
 [[package]]

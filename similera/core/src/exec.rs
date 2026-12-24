@@ -3,6 +3,7 @@
 // its lines to a caller-supplied sink, and writes the run folder records (step log, step script, `commands.jsonl`). The flow runner
 // (`flow.rs`) and the programmer (`hw.rs`) both call `run`; the metacharacter rule for generated `.cmd` files (FLW-002) lives here only.
 // No GUI types: the caller supplies a `LineSink` per stream and an optional cancel flag.
+use crate::fsx::PathExt as _;
 use crate::cmdlog::{command_line, CmdRecord};
 use crate::runlog::{self, Run, StepLog};
 use crate::timeutil;
@@ -10,7 +11,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration; use web_time::Instant;
 
 #[derive(Debug, Clone, Copy)]
 pub struct RunInfo { pub ok: bool, pub rc: Option<i32>, pub secs: f32 }
@@ -118,6 +119,10 @@ fn end_with_us(child: &std::process::Child) {
     if job != 0 { unsafe { AssignProcessToJobObject(job as *mut c_void, child.as_raw_handle() as *mut c_void); } }
 }
 /// Runs the program to its end (or to the timeout or cancel). One call is one logged step. `make_sink(stderr)` is called once per stream.
+/// SIMILERA Web: a browser build has no processes; there `run` is `webhost::run` (the Worker's Icarus Verilog host).
+#[cfg(target_arch = "wasm32")]
+pub use crate::webhost::run;
+#[cfg(not(target_arch = "wasm32"))]
 pub fn run(run: &mut Option<Run>, x: &Exec, make_sink: &dyn Fn(bool) -> LineSink) -> ExecResult {
     let t0 = Instant::now();
     let name = x.exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -125,7 +130,7 @@ pub fn run(run: &mut Option<Run>, x: &Exec, make_sink: &dyn Fn(bool) -> LineSink
         record(run, x, &name, rc, t0.elapsed().as_secs_f32());
         ExecResult { info: RunInfo { ok: false, rc, secs: t0.elapsed().as_secs_f32() }, started: false, timed_out: false, cancelled: false, error: Some(why) }
     };
-    if !x.exe.exists() {
+    if !x.exe.fs_exists() {
         return not_started(run, None, format!("{name} not found at {}. Set the tool folder in Tools > Settings.", x.exe.display()));
     }
     let mut cmd = Command::new(x.exe);
@@ -171,7 +176,7 @@ pub fn run(run: &mut Option<Run>, x: &Exec, make_sink: &dyn Fn(bool) -> LineSink
     let secs = t0.elapsed().as_secs_f32();
     let rc = status.and_then(|s| s.code());
     if let (Some(r), Some(l)) = (run.as_mut(), slog.as_ref()) {
-        if let Some(f) = x.stdout_file { let n = std::fs::metadata(f).map(|m| m.len()).unwrap_or(0); l.push_raw(format!("stdout redirected to {} ({n} bytes)\n", fwd(f)).as_bytes(), false); }
+        if let Some(f) = x.stdout_file { let n = crate::fsx::metadata(f).map(|m| m.len()).unwrap_or(0); l.push_raw(format!("stdout redirected to {} ({n} bytes)\n", fwd(f)).as_bytes(), false); }
         r.end_step(l, rc, secs);
     }
     record(run, x, &name, rc, secs);
@@ -206,22 +211,22 @@ mod tests {
     #[test]
     fn generated_script_runs_in_a_folder_with_ampersand_and_percent() {
         // the acceptance case of spec 4.10: a project path that holds `&` and `%` and a space
-        let base = std::env::temp_dir().join(format!("similera-ex a&b 100%-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        std::fs::create_dir_all(&base).unwrap();
+        let base = crate::fsx::temp_dir().join(format!("similera-ex a&b 100%-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&base);
+        crate::fsx::create_dir_all(&base).unwrap();
         let sysroot = std::env::var("SystemRoot").unwrap_or("C:\\Windows".into());
         let exe = std::path::PathBuf::from(format!("{sysroot}\\System32\\cmd.exe"));
         let out = base.join("o&ut 5%.txt");
         let ping = std::path::PathBuf::from(format!("{sysroot}\\System32\\ping.exe"));
         let s = step_script(&ping, &["-n".into(), "1".into(), "127.0.0.1".into()], &base, None, Some(&out));
         let script = base.join("step.cmd");
-        std::fs::write(&script, s).unwrap();
+        crate::fsx::write(&script, s).unwrap();
         use std::os::windows::process::CommandExt;
         let r = std::process::Command::new(&exe).raw_arg(format!("/s /c \"\"{}\"\"", script.display())).env_clear().env("SystemRoot", &sysroot).output().unwrap();
         let so = String::from_utf8_lossy(&r.stdout).to_string();
         assert!(so.contains("exit code 0"), "{so} / {}", String::from_utf8_lossy(&r.stderr));
-        assert!(std::fs::read_to_string(&out).unwrap().contains("127.0.0.1"));
-        let _ = std::fs::remove_dir_all(&base);
+        assert!(crate::fsx::read_to_string(&out).unwrap().contains("127.0.0.1"));
+        let _ = crate::fsx::remove_dir_all(&base);
     }    #[test]
     fn missing_program_is_not_started() {
         let mut none: Option<Run> = None;

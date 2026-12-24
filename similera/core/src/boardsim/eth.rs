@@ -293,12 +293,12 @@ pub fn rx_record(f: &Frame) -> Vec<u8> {
 /// The RX file of a run: every frame in order.
 pub fn write_rx(path: &Path, frames: &[Frame]) -> Result<(), String> {
     let v: Vec<u8> = frames.iter().flat_map(rx_record).collect();
-    std::fs::write(path, v).map_err(|e| format!("cannot write {}: {e}", path.display()))
+    crate::fsx::write(path, v).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 /// Live runs: frames appended to the RX file (flushed and closed before the count that makes them due is written).
 pub fn append_rx(path: &Path, frames: &[Frame]) -> Result<(), String> {
     use std::io::Write;
-    let mut f = std::fs::OpenOptions::new().append(true).create(true).open(path).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    let mut f = crate::fsx::OpenOptions::new().append(true).create(true).open(path).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     for x in frames { f.write_all(&rx_record(x)).map_err(|e| format!("cannot write {}: {e}", path.display()))?; }
     f.flush().map_err(|e| e.to_string())
 }
@@ -420,12 +420,12 @@ pub fn save_pcap(fs: &[JFrame], t_ps: Option<u64>, out: &Path) -> Result<usize, 
         v.extend((f.bytes.len() as u32).to_le_bytes()); v.extend((f.bytes.len() as u32).to_le_bytes()); v.extend(&f.bytes);
         n += 1;
     }
-    std::fs::write(out, v).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
+    crate::fsx::write(out, v).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
     Ok(n)
 }
 /// The records of a pcap file: (time in ns, bytes with an FCS; one is added unless the file says its records carry one) and the warnings.
 pub fn read_pcap(p: &Path) -> Result<(Vec<(u64, Vec<u8>)>, Vec<String>), String> {
-    let b = std::fs::read(p).map_err(|_| format!("file not found: {}", p.display()))?;
+    let b = crate::fsx::read(p).map_err(|_| format!("file not found: {}", p.display()))?;
     if b.len() < 24 { return Err(format!("{}: not a pcap file", p.display())); }
     let m = u32::from_le_bytes(b[0..4].try_into().unwrap());
     let (le, ns) = match m {
@@ -558,10 +558,10 @@ mod tests {
         let r = records(&j);
         assert_eq!(r.len(), 1);
         assert!(checks(&r)[0].is_empty());
-        let d = std::env::temp_dir().join(format!("similera-eth-{}.pcap", std::process::id()));
+        let d = crate::fsx::temp_dir().join(format!("similera-eth-{}.pcap", std::process::id()));
         assert_eq!(save_pcap(&r, None, &d).unwrap(), 1);
         let (back, w) = read_pcap(&d).unwrap();
-        let _ = std::fs::remove_file(&d);
+        let _ = crate::fsx::remove_file(&d);
         assert!(w.is_empty());
         assert_eq!((back[0].0, &back[0].1), (1, &f[0].bytes));
         let log = log_lines("0\tinit timing scaled partner 100fd\n20000000\tlink up 100fd\n30000000\ttx 64 bytes\n");

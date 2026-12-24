@@ -7,6 +7,7 @@
 //              and a plain-language note on each block of our Yosys script;
 //   Runs:      the run folders of the project (GS-11 in the spec; the plain list is cheap and is shown here).
 // The run folder, the line index and the parsers are in `similera-core`; this file only draws them.
+use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx
 use crate::msgview::{self, MsgView};
 use crate::runs_view::{self, RunsState};
 use crate::theme::Palette;
@@ -17,7 +18,7 @@ use similera_core::messages::Msg;
 use similera_core::runlog::{self, LogReader, RunSummary};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration; use web_time::Instant;
 
 const ROW_H: f32 = 17.0;
 
@@ -169,7 +170,7 @@ impl Consoles {
         let step = if self.sel_step == 0 { run.steps.last().map(|s| s.n).unwrap_or(0) } else { self.sel_step };
         let Some(st) = run.steps.iter().find(|s| s.n == step).cloned() else { self.opened = None; return };
         let path = run.dir.join(&st.log);
-        let file_len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        let file_len = similera_core::fsx::metadata(&path).map(|m| m.len()).unwrap_or(0);
         match LogReader::open(&path) {
             Ok(mut rd) => {
                 let mut problems = vec![];
@@ -268,7 +269,7 @@ impl Consoles {
         let cur_path = self.cur_run().and_then(|r| r.steps.iter().find(|s| s.n == want_step).map(|s| r.dir.join(&s.log)));
         let need_open = self.force_reopen || match (&self.opened, &cur_path) {
             (None, Some(_)) => true,
-            (Some(o), Some(pth)) => &o.path != pth || (env.running && o.opened_at.elapsed() > Duration::from_millis(350) && std::fs::metadata(&o.path).map(|m| m.len()).unwrap_or(0) != o.file_len),
+            (Some(o), Some(pth)) => &o.path != pth || (env.running && o.opened_at.elapsed() > Duration::from_millis(350) && similera_core::fsx::metadata(&o.path).map(|m| m.len()).unwrap_or(0) != o.file_len),
             (Some(_), None) => true,
             _ => false,
         };
@@ -313,8 +314,8 @@ impl Consoles {
             ui.checkbox(&mut self.side, "Msgs").on_hover_text("Show the Messages list beside the log");
             if crate::wave::chip_button(ui, p, "Find") { self.search_open = true; self.search_focus = true; }
             if crate::wave::chip_button(ui, p, "Copy") { self.copy_selection(ui); out.toast = Some("Copied".into()); }
-            if crate::wave::chip_button(ui, p, "Save") { if let Some(o) = &self.opened { if let Some(dst) = rfd::FileDialog::new().set_file_name(o.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or("log.log".into())).save_file() { let _ = std::fs::copy(&o.path, dst); out.toast = Some("Log saved".into()); } } }
-            if crate::wave::chip_button(ui, p, "Raw") { if let Some(o) = &self.opened { let _ = std::process::Command::new("explorer.exe").arg(&o.path).spawn(); } }
+            if crate::wave::chip_button(ui, p, "Save") { if let Some(o) = &self.opened { if let Some(dst) = crate::dlgutil::FileDialog::new().set_file_name(o.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or("log.log".into())).save_file() { let _ = similera_core::fsx::copy(&o.path, dst); out.toast = Some("Log saved".into()); } } }
+            if !crate::web::WEB && crate::wave::chip_button(ui, p, "Raw") { if let Some(o) = &self.opened { let _ = std::process::Command::new("explorer.exe").arg(&o.path).spawn(); } }
             if self.search_open { self.search_inline(ui, p); }
         });
         // keyboard: Ctrl+F opens the search here when the pointer is over the Consoles panel
@@ -360,7 +361,9 @@ impl Consoles {
         let scroll_target = self.scroll_to.take();
         ui.horizontal_top(|ui| {
             let log_w = ui.available_width() - side_w - if self.side { 8.0 } else { 0.0 };
-            ui.allocate_ui(vec2(log_w, ui.available_height()), |ui| {
+            // top-down: the rows go one below the other (allocate_ui would inherit the row's left-to-right layout and put every line after
+            // the first to the right of it, out of view: ew9)
+            ui.allocate_ui_with_layout(vec2(log_w, ui.available_height()), egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.set_width(log_w);
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let mut sa = egui::ScrollArea::vertical().id_salt("buildlog").auto_shrink([false, false]).stick_to_bottom(self.follow && scroll_target.is_none());
@@ -407,7 +410,7 @@ impl Consoles {
             });
             if self.side {
                 ui.add_space(4.0);
-                ui.allocate_ui(vec2(side_w, ui.available_height()), |ui| {
+                ui.allocate_ui_with_layout(vec2(side_w, ui.available_height()), egui::Layout::top_down(egui::Align::Min), |ui| {
                     ui.set_width(side_w);
                     egui::Frame::new().stroke(Stroke::new(1.0, p.border)).show(ui, |ui| {
                         ui.set_min_height(ui.available_height());
@@ -481,14 +484,14 @@ impl Consoles {
         let rows = tool_rows(t);
         let versions = self.tools.versions.lock().unwrap().clone();
         let latest = self.runs.first().cloned();
-        let cmd_ok = Path::new(&std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32").join("cmd.exe").exists();
+        let cmd_ok = Path::new(&std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32").join("cmd.exe").fs_exists();
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
             egui::Grid::new("tools_grid").striped(true).num_columns(6).spacing([16.0, 6.0]).show(ui, |ui| {
                 for h in ["Tool", "Role", "Version", "Path", "Licence (THIRD_PARTY.md)", "Last run"] { ui.label(RichText::new(h).color(p.dim).size(12.0)); }
                 ui.end_row();
                 for r in &rows {
-                    let exists = r.path.exists();
+                    let exists = r.path.fs_exists();
                     ui.label(RichText::new(r.name).strong().color(if exists { p.text } else { p.err }));
                     cell(ui, 300.0, egui::Label::new(RichText::new(r.role).size(12.5)).truncate()).on_hover_text(r.role);
                     let v = versions.iter().find(|(n, _)| *n == r.name).map(|(_, v)| v.clone());
@@ -516,7 +519,7 @@ impl Consoles {
                             ui.label(RichText::new(format!("exit {}  {:.1} s", c.rc.map_or("-".into(), |x| x.to_string()), c.secs)).color(p.dim).size(12.0));
                             if ui.small_button("Copy command").clicked() { crate::export::copy_text(ui.ctx(), c.line.clone()); out.toast = Some("Command copied".into()); }
                             let script = run.dir.join("steps").join(format!("{:02}-{}.cmd", k + 1, runlog::file_stem(&c.tool)));
-                            let script_text = std::fs::read_to_string(&script).ok();
+                            let script_text = similera_core::fsx::read_to_string(&script).ok();
                             let usable = script_text.as_deref().map_or(false, |t| !t.contains("Step script not generated"));
                             if ui.small_button("Show the script").clicked() { if let Some(t) = &script_text { self.inputs_shown = Some((script.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), t.clone())); } }
                             if cmd_ok && usable && ui.small_button("Run in terminal").on_hover_text("Opens a console window that runs this step by hand, with the IDE's minimal environment").clicked() {
@@ -528,7 +531,7 @@ impl Consoles {
                     // generated inputs
                     ui.add_space(6.0);
                     ui.label(RichText::new("Generated inputs of the latest run (read-only)").color(p.dim).size(12.0));
-                    let mut files: Vec<PathBuf> = std::fs::read_dir(run.dir.join("inputs")).into_iter().flatten().flatten().map(|e| e.path()).collect();
+                    let mut files: Vec<PathBuf> = similera_core::fsx::read_dir(run.dir.join("inputs")).into_iter().flatten().flatten().map(|e| e.path()).collect();
                     files.sort();
                     ui.horizontal_wrapped(|ui| {
                         for f in files {
@@ -584,9 +587,9 @@ impl ToolsState {
         self.versions.lock().unwrap().clear();
         let rows = tool_rows(t);
         let store = self.versions.clone();
-        std::thread::spawn(move || {
+        similera_core::task::spawn(move || {
             for r in rows {
-                let v = match (r.path.exists(), r.version_args) {
+                let v = match (r.path.fs_exists(), r.version_args) {
                     (false, _) => "missing".to_string(),
                     (true, None) => "not reported (the tool has no version flag)".to_string(),
                     (true, Some(args)) => probe_version(&r.path, args),
@@ -604,7 +607,7 @@ struct CmdLine { tool: String, rc: Option<i64>, secs: f64, line: String }
 
 /// The commands of a run folder (`commands.jsonl`), each as a line that works in a new terminal.
 fn read_commands(run_dir: &Path) -> Vec<CmdLine> {
-    let Ok(text) = std::fs::read_to_string(run_dir.join("commands.jsonl")) else { return vec![] };
+    let Ok(text) = similera_core::fsx::read_to_string(run_dir.join("commands.jsonl")) else { return vec![] };
     text.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).map(|v| {
         let args: Vec<String> = v["args"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default();
         let exe = v["exe"].as_str().unwrap_or("").to_string();
@@ -613,10 +616,18 @@ fn read_commands(run_dir: &Path) -> Vec<CmdLine> {
 }
 
 fn read_head(path: &Path, max_lines: usize) -> String {
-    match std::fs::read(path) { Ok(b) => String::from_utf8_lossy(&b).lines().take(max_lines).collect::<Vec<_>>().join("\n"), Err(e) => format!("cannot read {}: {e}", path.display()) }
+    match similera_core::fsx::read(path) { Ok(b) => String::from_utf8_lossy(&b).lines().take(max_lines).collect::<Vec<_>>().join("\n"), Err(e) => format!("cannot read {}: {e}", path.display()) }
 }
 
 /// Opens a console window on a generated step script and nothing else (user-initiated).
+#[cfg(not(windows))]
+fn run_in_terminal(script: &Path) -> std::io::Result<()> {
+    // SIMILERA Web (report 78): no console window outside Windows (the browser has none)
+    let _ = script;
+    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "a console window is only available in the Windows desktop program"))
+}
+/// Opens a console window on a generated step script and nothing else (user-initiated).
+#[cfg(windows)]
 fn run_in_terminal(script: &Path) -> std::io::Result<()> {
     use std::os::windows::process::CommandExt;
     let sys = std::env::var("SystemRoot").unwrap_or("C:\\Windows".into());
@@ -639,6 +650,35 @@ const YOSYS_NOTES: &[(&str, &str)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The Build Log draws one row per line, one below the other (ew9: the rows were laid out left to right, because the log column inherited
+    /// the `horizontal_top` layout of the log-and-messages row, so only line 1 was visible; on the desktop and in the browser alike).
+    #[test]
+    fn build_log_rows_stack_vertically() {
+        let d = std::env::temp_dir().join(format!("similera-con-rows-{}", std::process::id()));
+        let _ = similera_core::fsx::remove_dir_all(&d); similera_core::fsx::create_dir_all(&d).unwrap();
+        let mut run = runlog::Run::create(&d, "sim", "tb").unwrap();
+        let l = run.begin_step("vvp").unwrap();
+        for i in 0..5 { l.push_raw(format!("line {i}\n").as_bytes(), false); }
+        run.end_step(&l, Some(0), 0.1);
+        run.finish("ok", None);
+        let mut c = Consoles::default();
+        let (p, mut mv) = (crate::theme::palette(true), MsgView::default());
+        let env = Env { proj_dir: &d, tools: None, running: false, msgs: &[], marks: &[] };
+        for side in [false, true] {
+            c.side = side;
+            let out = crate::a11y::testing::run_surface(vec2(1200.0, 600.0), |ui| { let _ = c.show(ui, &p, &env, &mut mv); });
+            let u = out.platform_output.accesskit_update.expect("accesskit tree");
+            let mut rows: Vec<(String, f64, f64)> = u.nodes.iter().filter_map(|(_, n)| {
+                let lab = n.label()?.to_string();
+                if !lab.starts_with("Log line ") { return None; }
+                let b = n.bounds()?; Some((lab, b.y0, b.x0))
+            }).collect();
+            rows.sort_by(|a, b| a.0.cmp(&b.0));
+            assert_eq!(rows.len(), 5, "side={side}: {rows:?}");
+            for w in rows.windows(2) { assert!(w[1].1 > w[0].1 && (w[1].2 - w[0].2).abs() < 0.5, "side={side}: rows not one below the other: {rows:?}"); }
+        }
+        let _ = similera_core::fsx::remove_dir_all(&d);
+    }
     #[test]
     fn time_format() { assert_eq!(fmt_ms(0), "+0.000s"); assert_eq!(fmt_ms(61_234), "+61.234s"); }
     #[test]
@@ -658,11 +698,11 @@ mod tests {
     #[test]
     fn commands_read_back_from_a_run_folder() {
         let d = std::env::temp_dir().join(format!("similera-con-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("commands.jsonl"), "{\"format\":1,\"tool\":\"yosys\",\"exe\":\"yosys.exe\",\"args\":[\"-q\",\"a b.ys\"],\"cwd\":\"C:/p\",\"rc\":0,\"secs\":1.5}\n").unwrap();
+        let _ = similera_core::fsx::remove_dir_all(&d); similera_core::fsx::create_dir_all(&d).unwrap();
+        similera_core::fsx::write(d.join("commands.jsonl"), "{\"format\":1,\"tool\":\"yosys\",\"exe\":\"yosys.exe\",\"args\":[\"-q\",\"a b.ys\"],\"cwd\":\"C:/p\",\"rc\":0,\"secs\":1.5}\n").unwrap();
         let v = read_commands(&d);
         assert_eq!(v.len(), 1);
         assert!(v[0].line.contains("yosys.exe") && v[0].line.contains("a b.ys") && v[0].line.starts_with("cd /d"));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 }

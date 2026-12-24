@@ -6,6 +6,8 @@
 #![windows_subsystem = "windows"]
 #[path = "../config.rs"]
 mod config;
+#[path = "../dlgutil.rs"]
+mod dlgutil;   // the file dialogs (SIMILERA Web: rfd on the desktop)
 #[path = "../fonts.rs"]
 mod fonts;
 #[path = "../theme.rs"]
@@ -24,8 +26,8 @@ struct App { st: ui_simsch::State, p: theme::Palette, themes: Vec<theme::ThemeIn
 
 impl App {
     fn save(&mut self) {
-        let Some(path) = self.path.clone().or_else(|| rfd::FileDialog::new().add_filter("SIMILERA schematic", &["simsch"]).set_file_name(format!("{}.simsch", self.st.doc.module)).save_file()) else { return };
-        match std::fs::write(&path, simsch::to_text(&self.st.doc)) {
+        let Some(path) = self.path.clone().or_else(|| crate::dlgutil::FileDialog::new().add_filter("SIMILERA schematic", &["simsch"]).set_file_name(format!("{}.simsch", self.st.doc.module)).save_file()) else { return };
+        match similera_core::fsx::write(&path, simsch::to_text(&self.st.doc)) {
             Ok(()) => { self.msg = format!("Saved {}", path.display()); self.saved = self.st.edits; self.path = Some(path); }
             Err(e) => self.msg = format!("Cannot write {}: {e}", path.display()),
         }
@@ -52,14 +54,19 @@ impl eframe::App for App {
             let out = self.st.ui(ui, &self.p);
             if let Some(t) = out.toast { self.msg = t; }
         });
-        if let Ok(f) = std::env::var("SIMSCH_STATS") { let _ = std::fs::write(f, format!("{}\n{}\n", self.st.debug(), self.msg)); }
+        if let Ok(f) = std::env::var("SIMSCH_STATS") { let _ = similera_core::fsx::write(f, format!("{}\n{}\n", self.st.debug(), self.msg)); }
     }
 }
 
+/// Desktop only: no stand-alone viewer in a browser build.
+#[cfg(target_arch = "wasm32")]
+fn main() {}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
     let path = std::env::args().nth(1).map(PathBuf::from);
     let (doc, msg) = match &path {
-        Some(p) => match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| simsch::parse(&t)) {
+        Some(p) => match similera_core::fsx::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| simsch::parse(&t)) {
             Ok(d) => (d, String::new()),
             Err(e) => (Doc::new("untitled"), format!("[SCH-008] {}: {e}", p.display())),
         },

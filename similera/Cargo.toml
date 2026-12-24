@@ -1,7 +1,14 @@
 [workspace]
-members = ["core", "gui", "loader"]
+members = ["core", "gui", "loader", "web", "webflow"]
 resolver = "2"
 
 [profile.release]
 opt-level = 2
 lto = false
+
+# SIMILERA Web (report 78): the browser build (tools/build-web.ps1); smaller code, the desktop profiles are unchanged
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1

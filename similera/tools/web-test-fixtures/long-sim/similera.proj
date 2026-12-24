@@ -1,0 +1,6 @@
+format=1
+name=long_sim
+top=blink
+part=xc7a100tcsg324-1
+sim_top=tb_long
+sim_timeout_s=600

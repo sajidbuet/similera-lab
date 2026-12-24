@@ -2,13 +2,14 @@
 // Run folder and per-step raw logs (spec 4.10, 9.8, 9.10). Every line a tool prints is appended, as raw bytes in arrival order, to
 // runs/<id>/<nn>-<tool>.log and indexed in <nn>-<tool>.idx (16 bytes per line), so memory does not depend on log size and no line is dropped
 // silently (the shell dropped everything after 20,000 lines).
+use crate::fsx::PathExt as _;
 use crate::cmdlog::CmdRecord;
 use crate::timeutil;
-use std::fs::File;
+use crate::fsx::File;
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use web_time::Instant;
 
 pub const IDX_MAGIC: &[u8; 8] = b"SIMLIDX1";
 pub const IDX_HEADER: u64 = 16;
@@ -205,13 +206,13 @@ impl Run {
     pub fn create(project_dir: &Path, target: &str, top: &str) -> std::io::Result<Run> {
         let tm = timeutil::now();
         let root = project_dir.join("runs");
-        std::fs::create_dir_all(&root)?;
+        crate::fsx::create_dir_all(&root)?;
         let mut id = tm.id();
         let mut k = 2;
-        while root.join(&id).exists() { id = format!("{}-{k}", tm.id()); k += 1; }
+        while root.join(&id).fs_exists() { id = format!("{}-{k}", tm.id()); k += 1; }
         let dir = root.join(&id);
-        std::fs::create_dir_all(dir.join("steps"))?;
-        std::fs::create_dir_all(dir.join("inputs"))?;
+        crate::fsx::create_dir_all(dir.join("steps"))?;
+        crate::fsx::create_dir_all(dir.join("inputs"))?;
         let run = Run { dir, id, target: target.to_string(), top: top.to_string(), cap: DEFAULT_CAP, verbosity: "normal".into(), pack: None, pack_rev: 0, started: Instant::now(), started_iso: tm.iso(), steps: vec![] };
         run.write_json("running", None)?;
         Ok(run)
@@ -231,19 +232,19 @@ impl Run {
     }
 
     pub fn record(&self, r: &CmdRecord) {
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(self.dir.join("commands.jsonl")) { let _ = writeln!(f, "{}", r.to_line()); }
+        if let Ok(mut f) = crate::fsx::OpenOptions::new().create(true).append(true).open(self.dir.join("commands.jsonl")) { let _ = writeln!(f, "{}", r.to_line()); }
     }
 
     /// Copies a generated input (script, constraints, testbench) into `inputs/`; large files are kept as a head of `max_lines` lines.
     pub fn save_input(&self, src: &Path, max_lines: Option<usize>) {
         let Some(name) = src.file_name() else { return };
-        let Ok(text) = std::fs::read(src) else { return };
+        let Ok(text) = crate::fsx::read(src) else { return };
         match max_lines {
-            None => { let _ = std::fs::write(self.dir.join("inputs").join(name), text); }
+            None => { let _ = crate::fsx::write(self.dir.join("inputs").join(name), text); }
             Some(n) => {
                 let s = String::from_utf8_lossy(&text);
                 let head: String = s.split_inclusive('\n').take(n).collect();
-                let _ = std::fs::write(self.dir.join("inputs").join(format!("{}.head", name.to_string_lossy())), head);
+                let _ = crate::fsx::write(self.dir.join("inputs").join(format!("{}.head", name.to_string_lossy())), head);
             }
         }
     }
@@ -251,16 +252,16 @@ impl Run {
     /// Writes the pack's manifest and templates into `inputs/pack/` (spec 5.1.5: the run keeps its own copy; the shipped file may change later).
     pub fn save_pack_snapshot(&self, files: &[(String, String)]) {
         let d = self.dir.join("inputs").join("pack");
-        if std::fs::create_dir_all(&d).is_err() { return; }
+        if crate::fsx::create_dir_all(&d).is_err() { return; }
         for (name, text) in files {
             // names come from the pack's own manifest: keep only the last path component
             let Some(n) = std::path::Path::new(name).file_name() else { continue };
-            let _ = std::fs::write(d.join(n), text);
+            let _ = crate::fsx::write(d.join(n), text);
         }
     }
 
     pub fn write_step_script(&self, n: u32, tool: &str, text: &str) {
-        let _ = std::fs::write(self.dir.join("steps").join(format!("{n:02}-{}.cmd", file_stem(tool))), text);
+        let _ = crate::fsx::write(self.dir.join("steps").join(format!("{n:02}-{}.cmd", file_stem(tool))), text);
     }
 
     pub fn finish(&self, status: &str, failed_step: Option<u32>) { let _ = self.write_json(status, failed_step); }
@@ -277,25 +278,25 @@ impl Run {
             "started": self.started_iso, "secs": (self.started.elapsed().as_secs_f32() * 10.0).round() / 10.0, "verbosity": self.verbosity, "steps": steps });
         if let Some(n) = failed_step { j["failed_step"] = serde_json::json!(n); }
         if let Some((id, sha)) = &self.pack { j["pack"] = serde_json::json!({ "id": id, "revision": self.pack_rev, "pack_json_sha256": sha }); }
-        std::fs::write(self.dir.join("run.json"), serde_json::to_string_pretty(&j).unwrap_or_default())
+        crate::fsx::write(self.dir.join("run.json"), serde_json::to_string_pretty(&j).unwrap_or_default())
     }
 }
 
 /// Is the run folder marked Keep? Either the `.keep` marker file (GS-11) or `"keep": true` in `run.json` counts.
 pub fn is_keep(run_dir: &Path) -> bool {
-    run_dir.join(".keep").exists()
-        || std::fs::read_to_string(run_dir.join("run.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).and_then(|v| v["keep"].as_bool()).unwrap_or(false)
+    run_dir.join(".keep").fs_exists()
+        || crate::fsx::read_to_string(run_dir.join("run.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).and_then(|v| v["keep"].as_bool()).unwrap_or(false)
 }
 
 /// Marks or unmarks a run as Keep: the `.keep` marker file is created or removed, and `"keep"` in `run.json` (if there is one) is rewritten
 /// to match, every other field of the file unchanged.
 pub fn set_keep(run_dir: &Path, keep: bool) -> std::io::Result<()> {
     let marker = run_dir.join(".keep");
-    if keep { std::fs::write(&marker, b"")?; } else if marker.exists() { std::fs::remove_file(&marker)?; }
+    if keep { crate::fsx::write(&marker, b"")?; } else if marker.fs_exists() { crate::fsx::remove_file(&marker)?; }
     let rj = run_dir.join("run.json");
-    if let Ok(t) = std::fs::read_to_string(&rj) {
+    if let Ok(t) = crate::fsx::read_to_string(&rj) {
         if let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&t) {
-            if v.is_object() { v["keep"] = serde_json::json!(keep); std::fs::write(&rj, serde_json::to_string_pretty(&v).unwrap_or(t))?; }
+            if v.is_object() { v["keep"] = serde_json::json!(keep); crate::fsx::write(&rj, serde_json::to_string_pretty(&v).unwrap_or(t))?; }
         }
     }
     Ok(())
@@ -304,8 +305,8 @@ pub fn set_keep(run_dir: &Path, keep: bool) -> std::io::Result<()> {
 /// Keeps the newest `keep` runs of `<project>/runs/`; never deletes a run marked Keep (`is_keep`). Deletes only inside `runs/`.
 pub fn prune(project_dir: &Path, keep: usize) -> usize {
     let root = project_dir.join("runs");
-    let Ok(rd) = std::fs::read_dir(&root) else { return 0 };
-    let mut ids: Vec<String> = rd.filter_map(|e| e.ok()).filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    let Ok(rd) = crate::fsx::read_dir(&root) else { return 0 };
+    let mut ids: Vec<String> = rd.filter_map(|e| e.ok()).filter(|e| e.path().fs_is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).collect();
     ids.sort();
     let mut removed = 0;
     if ids.len() <= keep { return 0; }
@@ -313,7 +314,7 @@ pub fn prune(project_dir: &Path, keep: usize) -> usize {
     for id in ids.into_iter().take(excess) {
         let p = root.join(&id);
         if is_keep(&p) || p.parent() != Some(root.as_path()) { continue; }
-        if std::fs::remove_dir_all(&p).is_ok() { removed += 1; }
+        if crate::fsx::remove_dir_all(&p).is_ok() { removed += 1; }
     }
     removed
 }
@@ -330,7 +331,7 @@ pub struct RunSummary { pub id: String, pub dir: PathBuf, pub target: String, pu
 
 /// `NN-tool.log` files of a run folder, in step order (a running step has a log but no entry in `run.json` yet).
 fn step_logs(dir: &Path) -> Vec<(u32, String, String)> {
-    let mut v: Vec<(u32, String, String)> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| {
+    let mut v: Vec<(u32, String, String)> = crate::fsx::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| {
         let name = e.file_name().to_string_lossy().to_string();
         let stem = name.strip_suffix(".log")?;
         let (n, tool) = stem.split_once('-')?;
@@ -343,10 +344,10 @@ fn step_logs(dir: &Path) -> Vec<(u32, String, String)> {
 /// The runs of `<project>/runs/`, newest first. A damaged or missing `run.json` gives a run with status `unknown` and the steps found as files.
 pub fn list_runs(project_dir: &Path) -> Vec<RunSummary> {
     let root = project_dir.join("runs");
-    let mut out: Vec<RunSummary> = std::fs::read_dir(&root).into_iter().flatten().flatten().filter(|e| e.path().is_dir()).map(|e| {
+    let mut out: Vec<RunSummary> = crate::fsx::read_dir(&root).into_iter().flatten().flatten().filter(|e| e.path().fs_is_dir()).map(|e| {
         let dir = e.path();
         let id = e.file_name().to_string_lossy().to_string();
-        let j: Option<serde_json::Value> = std::fs::read_to_string(dir.join("run.json")).ok().and_then(|t| serde_json::from_str(&t).ok());
+        let j: Option<serde_json::Value> = crate::fsx::read_to_string(dir.join("run.json")).ok().and_then(|t| serde_json::from_str(&t).ok());
         let s = |k: &str| j.as_ref().and_then(|v| v[k].as_str()).unwrap_or("").to_string();
         let mut steps: Vec<StepSummary> = j.as_ref().and_then(|v| v["steps"].as_array()).map(|a| a.iter().map(|x| StepSummary {
             n: x["n"].as_u64().unwrap_or(0) as u32, tool: x["tool"].as_str().unwrap_or("").to_string(), log: x["log"].as_str().unwrap_or("").to_string(),
@@ -365,9 +366,9 @@ mod tests {
     use super::*;
 
     fn tmp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("similera-test-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-test-{name}-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(&d).unwrap();
         d
     }
 
@@ -379,7 +380,7 @@ mod tests {
         for (i, l) in input.iter().enumerate() { assert_eq!(log.push_raw(l, i % 2 == 1) as usize, i); }
         let st = log.finish();
         assert_eq!(st.lines, 4);
-        let file = std::fs::read(&log.log_path).unwrap();
+        let file = crate::fsx::read(&log.log_path).unwrap();
         assert_eq!(file, input.concat());
         let mut r = LogReader::open(&log.log_path).unwrap();
         assert!(!r.rebuilt);
@@ -388,7 +389,7 @@ mod tests {
         assert_eq!(r.text(2).unwrap(), "");
         assert_eq!(r.text(3).unwrap(), "last without newline");
         assert!(r.entries[1].stderr && !r.entries[0].stderr);
-        let _ = std::fs::remove_dir_all(d);
+        let _ = crate::fsx::remove_dir_all(d);
     }
 
     #[test]
@@ -397,12 +398,12 @@ mod tests {
         let log = StepLog::create(&d, 1, "t", DEFAULT_CAP).unwrap();
         for l in ["a\n", "bb\n", "ccc\n"] { log.push_raw(l.as_bytes(), false); }
         log.finish();
-        std::fs::remove_file(log.log_path.with_extension("idx")).unwrap();
+        crate::fsx::remove_file(log.log_path.with_extension("idx")).unwrap();
         let mut r = LogReader::open(&log.log_path).unwrap();
         assert!(r.rebuilt);
         assert_eq!(r.len(), 3);
         assert_eq!(r.text(2).unwrap(), "ccc");
-        let _ = std::fs::remove_dir_all(d);
+        let _ = crate::fsx::remove_dir_all(d);
     }
 
     #[test]
@@ -413,11 +414,11 @@ mod tests {
         let st = log.finish();
         assert_eq!((st.lines, st.dropped_lines), (30, 21));
         assert_eq!(st.stored_bytes, 99);
-        let text = std::fs::read_to_string(&log.log_path).unwrap();
+        let text = crate::fsx::read_to_string(&log.log_path).unwrap();
         assert!(text.ends_with("log truncated: 21 lines not stored\n"));
         let r = LogReader::open(&log.log_path).unwrap();
         assert_eq!(r.len(), 9); // banner is not an indexed line
-        let _ = std::fs::remove_dir_all(d);
+        let _ = crate::fsx::remove_dir_all(d);
     }
 
     #[test]
@@ -430,18 +431,18 @@ mod tests {
         let d = tmp("prune");
         for id in ["20261201-000001", "20261201-000002", "20261201-000003", "20261201-000004"] {
             let p = d.join("runs").join(id);
-            std::fs::create_dir_all(&p).unwrap();
-            std::fs::write(p.join("run.json"), if id.ends_with("1") { "{\"keep\":true}" } else { "{\"keep\":false}" }).unwrap();
+            crate::fsx::create_dir_all(&p).unwrap();
+            crate::fsx::write(p.join("run.json"), if id.ends_with("1") { "{\"keep\":true}" } else { "{\"keep\":false}" }).unwrap();
         }
         assert_eq!(prune(&d, 2), 1); // 2 excess: the oldest is Keep (skipped), the second is deleted
-        let left: Vec<String> = std::fs::read_dir(d.join("runs")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+        let left: Vec<String> = crate::fsx::read_dir(d.join("runs")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
         assert!(left.contains(&"20261201-000001".to_string()) && !left.contains(&"20261201-000002".to_string()) && left.len() == 3);
-        let _ = std::fs::remove_dir_all(d);
+        let _ = crate::fsx::remove_dir_all(d);
     }
     #[test]
     fn list_runs_reads_finished_and_running_runs() {
-        let d = std::env::temp_dir().join(format!("similera-lr-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let d = crate::fsx::temp_dir().join(format!("similera-lr-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
         let mut a = Run::create(&d, "Run Synthesis", "top").unwrap();
         let l = a.begin_step("yosys").unwrap();
         l.push_raw(b"one\n", false); l.push_raw(b"two\n", true);
@@ -461,5 +462,5 @@ mod tests {
         assert_eq!(newest.status, "running");
         assert_eq!(newest.steps.len(), 1, "a running step is found from its log file");
         assert_eq!(newest.steps[0].tool, "nextpnr-himbaechel");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }}

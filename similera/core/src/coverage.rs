@@ -199,14 +199,14 @@ pub fn line_run(dir: &std::path::Path, tools: &crate::bundle::Tools, cancel: Opt
     let cfg = crate::flow::Cfg::from_project(&p, tools);
     let top = cfg.sim_top.clone().ok_or("no simulation source: add a testbench")?;
     let vt = crate::vlt::find(&tools.root)?;
-    let tb = cfg.sims.iter().find(|s| std::fs::read_to_string(s).map_or(false, |t| crate::project::module_names(&t).contains(&top))).cloned().ok_or_else(|| format!("no file declares the testbench module {top}"))?;
+    let tb = cfg.sims.iter().find(|s| crate::fsx::read_to_string(s).map_or(false, |t| crate::project::module_names(&t).contains(&top))).cloned().ok_or_else(|| format!("no file declares the testbench module {top}"))?;
     let mut sources: Vec<(std::path::PathBuf, String)> = vec![];
-    for s in cfg.designs.iter().chain(cfg.sims.iter()).filter(|s| **s != tb) { sources.push((s.clone(), std::fs::read_to_string(s).unwrap_or_default())); }
-    let cache = std::env::var("LOCALAPPDATA").map(std::path::PathBuf::from).unwrap_or_else(|_| std::env::temp_dir()).join("SIMILERA").join("verilator-cov");
+    for s in cfg.designs.iter().chain(cfg.sims.iter()).filter(|s| **s != tb) { sources.push((s.clone(), crate::fsx::read_to_string(s).unwrap_or_default())); }
+    let cache = std::env::var("LOCALAPPDATA").map(std::path::PathBuf::from).unwrap_or_else(|_| crate::fsx::temp_dir()).join("SIMILERA").join("verilator-cov");
     let b = crate::vlt::build(&vt, crate::vlt::Kind::Coverage, &cache, &tb, &top, None, &sources, dir, &mut None, cancel, log)?;
     let run_dir = cfg.build.join("coverage");
-    let _ = std::fs::create_dir_all(&run_dir);
-    let _ = std::fs::remove_file(run_dir.join("coverage.dat"));
+    let _ = crate::fsx::create_dir_all(&run_dir);
+    let _ = crate::fsx::remove_file(run_dir.join("coverage.dat"));
     log("  Verilator: running the testbench with coverage ...");
     let lines = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let l2 = lines.clone();
@@ -214,7 +214,7 @@ pub fn line_run(dir: &std::path::Path, tools: &crate::bundle::Tools, cancel: Opt
     let env = vt.env();
     let x = crate::exec::Exec { tool: "verilator-cov", exe: &b.exe, args: &[], cwd: &run_dir, stdin: None, stdout_file: None, timeout: Some(cfg.sim_limits.timeout.unwrap_or(std::time::Duration::from_secs(600)).max(std::time::Duration::from_secs(30))), cancel, low_priority: false, env: &env };
     let r = crate::exec::run(&mut None, &x, &make);
-    let dat = std::fs::read_to_string(run_dir.join("coverage.dat")).map_err(|_| format!("the testbench wrote no coverage.dat{}", if r.timed_out { " (it took too long and was stopped)" } else { "" }))?;
+    let dat = crate::fsx::read_to_string(run_dir.join("coverage.dat")).map_err(|_| format!("the testbench wrote no coverage.dat{}", if r.timed_out { " (it took too long and was stopped)" } else { "" }))?;
     let design_files: Vec<String> = cfg.designs.iter().filter_map(|d| d.file_name().map(|n| n.to_string_lossy().to_string())).collect();
     let points: Vec<Point> = parse_dat(&dat).into_iter().filter(|p| design_files.contains(&p.file)).collect();
     let tb_result = lines.lock().unwrap().iter().find(|l| l.contains("TB RESULT")).cloned();
@@ -228,7 +228,7 @@ pub fn start_line_run(dir: std::path::PathBuf, tools: crate::bundle::Tools) -> L
     let (tx, rx) = std::sync::mpsc::channel();
     let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let c2 = cancel.clone();
-    std::thread::spawn(move || { let r = line_run(&dir, &tools, Some(&c2), &mut |_| {}); let _ = tx.send(r); });
+    crate::task::spawn(move || { let r = line_run(&dir, &tools, Some(&c2), &mut |_| {}); let _ = tx.send(r); });
     LineJob { rx, cancel }
 }
 
@@ -247,9 +247,9 @@ pub fn cli(a: &[String]) -> i32 {
         for k in ["line", "branch", "expr"] { for p in r.missed(k) { println!("  never {}: {}:{}  {}  ({})", if k == "line" { "run" } else { "taken" }, p.file, p.line, p.comment, p.hier); } }
         return 0;
     }
-    let newest = [dirp.join("build"), dirp.to_path_buf()].iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().filter_map(|e| e.ok()).filter(|e| e.path().extension().map_or(false, |x| x == "vcd")).max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
+    let newest = [dirp.join("build"), dirp.to_path_buf()].iter().filter_map(|d| crate::fsx::read_dir(d).ok()).flatten().filter_map(|e| e.ok()).filter(|e| e.path().extension().map_or(false, |x| x == "vcd")).max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
     let Some(f) = newest else { eprintln!("no simulation result (.vcd): run Simulation first"); return 1 };
-    let vcd = match std::fs::read_to_string(f.path()).map_err(|e| e.to_string()).and_then(|t| crate::vcd::parse(&t)) { Ok(v) => v, Err(e) => { eprintln!("{}: {e}", f.path().display()); return 1 } };
+    let vcd = match crate::fsx::read_to_string(f.path()).map_err(|e| e.to_string()).and_then(|t| crate::vcd::parse(&t)) { Ok(v) => v, Err(e) => { eprintln!("{}: {e}", f.path().display()); return 1 } };
     let designs: Vec<(String, String)> = p.docs.iter().filter(|d| d.kind == crate::project::Kind::Design).map(|d| (d.name.clone(), d.text.clone())).collect();
     let all: Vec<(String, String)> = p.docs.iter().map(|d| (d.name.clone(), d.text.clone())).collect();
     let top = vcd.vars.iter().map(|v| v.scope.split('.').next().unwrap_or("").to_string()).next().unwrap_or_default();

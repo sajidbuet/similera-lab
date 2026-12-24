@@ -2,6 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 // U-4a: the limits on the Project page of Settings. Each is a key of similera.proj; an absent key means the built-in default (for the time limit,
 // the application's value in gui.cfg), so turning "This project" off removes the key and the project falls back again.
+#[cfg(test)] use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx (used by the tests)
 use crate::theme::Palette;
 use eframe::egui::{self, RichText, Ui};
 use similera_core::project::Project;
@@ -110,7 +111,7 @@ pub fn new_defaults_page(ui: &mut Ui, p: &Palette, d: &mut crate::config::NewDef
         ui.label("Location");
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut d.location).desired_width(300.0).hint_text("the folder used last (the projects folder at first)"));
-            if ui.button("Browse...").clicked() { if let Some(f) = rfd::FileDialog::new().set_title("Folder for new projects").pick_folder() { d.location = f.display().to_string(); } }
+            if ui.button("Browse...").clicked() { if let Some(f) = crate::dlgutil::FileDialog::new().set_title("Folder for new projects").pick_folder() { d.location = f.display().to_string(); } }
         });
         ui.end_row();
         ui.label("Board");
@@ -176,9 +177,9 @@ mod tests {
 
     fn work(tag: &str) -> (std::path::PathBuf, Project) {
         let w = std::env::temp_dir().join(format!("similera-u4-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&w); std::fs::create_dir_all(&w).unwrap();
+        let _ = similera_core::fsx::remove_dir_all(&w); similera_core::fsx::create_dir_all(&w).unwrap();
         let from = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/led4");
-        for e in std::fs::read_dir(&from).unwrap().flatten() { if e.path().is_file() { std::fs::copy(e.path(), w.join(e.file_name())).unwrap(); } }
+        for e in similera_core::fsx::read_dir(&from).unwrap().flatten() { if e.path().fs_is_file() { similera_core::fsx::copy(e.path(), w.join(e.file_name())).unwrap(); } }
         let p = Project::load(&w).unwrap();
         (w, p)
     }
@@ -215,12 +216,12 @@ mod tests {
         let r = Project::load(&w).unwrap();
         for l in &LIMITS { assert!(r.get(l.key).is_none(), "{} removed", l.key); }
         assert_eq!((keep_setting(&r), RunOpts::for_project(&r).vcd_cap, Limits::from_project(&r, 60)), (20, 200 * MIB, Limits::default()));
-        let text = std::fs::read_to_string(w.join("similera.proj")).unwrap();
+        let text = similera_core::fsx::read_to_string(w.join("similera.proj")).unwrap();
         assert!(!LIMITS.iter().any(|l| text.contains(l.key)), "{text}");
         // an out-of-range value in the file is not the project's own value
         let mut s = r;
         s.set(RUNS_KEEP, "5000");
         assert_eq!(value_of(&s, &LIMITS[4]), None);
-        let _ = std::fs::remove_dir_all(&w);
+        let _ = similera_core::fsx::remove_dir_all(&w);
     }
 }

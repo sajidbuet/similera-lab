@@ -7,6 +7,7 @@
 //   `--placed-svg` of this nextpnr build writes an empty picture [M], so the drawing is ours.
 // - A cell's group (its colour) is the design file of its `src` attribute (248 of 445 MINI-CPU cells have one [M]), else the first level of
 //   its hierarchical name, else "(no source)" (cells that synthesis made, named `$auto...` / `$abc...`).
+use crate::fsx::PathExt as _;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -65,7 +66,7 @@ impl Grid {
 
     pub fn load(xray_db: &Path, device: &str) -> Result<Grid, String> {
         let f = tilegrid_path(xray_db, device);
-        let t = std::fs::read_to_string(&f).map_err(|e| format!("cannot read {}: {e} (Settings > Device data installs the part's data)", f.display()))?;
+        let t = crate::fsx::read_to_string(&f).map_err(|e| format!("cannot read {}: {e} (Settings > Device data installs the part's data)", f.display()))?;
         Grid::parse(device, &t)
     }
 
@@ -141,7 +142,7 @@ impl Placed {
 
     pub fn load(build: &Path, top: &str) -> Result<Placed, String> {
         let f = placed_path(build, top);
-        let t = std::fs::read_to_string(&f).map_err(|_| format!("no placed design ({}): run Implementation first", f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()))?;
+        let t = crate::fsx::read_to_string(&f).map_err(|_| format!("no placed design ({}): run Implementation first", f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()))?;
         Placed::parse(&t)
     }
 
@@ -157,10 +158,10 @@ impl Placed {
 
 /// The newest recorded nextpnr command of a project (runs newest first): (arguments, working folder).
 pub fn recorded_nextpnr(project: &Path) -> Option<(Vec<String>, PathBuf)> {
-    let mut runs: Vec<PathBuf> = std::fs::read_dir(project.join("runs")).ok()?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    let mut runs: Vec<PathBuf> = crate::fsx::read_dir(project.join("runs")).ok()?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.fs_is_dir()).collect();
     runs.sort();
     for r in runs.iter().rev() {
-        let Ok(text) = std::fs::read_to_string(r.join("commands.jsonl")) else { continue };
+        let Ok(text) = crate::fsx::read_to_string(r.join("commands.jsonl")) else { continue };
         if let Some(v) = text.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).filter(|v| v.get("tool").and_then(|t| t.as_str()) == Some("nextpnr")).last() {
             let args = v.get("args").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default();
             let cwd = v.get("cwd").and_then(|c| c.as_str()).map(PathBuf::from).unwrap_or_else(|| project.to_path_buf());
@@ -192,7 +193,7 @@ pub fn rerun_args(recorded: &[String], build: &Path, placed: &Path) -> Vec<Strin
 
 /// True when the placed design is missing or older than the FASM of the last implementation (the FASM is written by every run).
 pub fn placed_is_stale(build: &Path, top: &str) -> bool {
-    let m = |p: PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let m = |p: PathBuf| crate::fsx::metadata(p).and_then(|m| m.modified()).ok();
     match (m(placed_path(build, top)), m(build.join(format!("{top}.fasm")))) { (None, _) => true, (Some(p), Some(f)) => p < f, (Some(_), None) => false }
 }
 
@@ -204,7 +205,7 @@ pub fn ensure_placed(project: &Path, top: &str, nextpnr: &Path) -> Result<(PathB
     let build = project.join("build");
     let placed = placed_path(&build, top);
     if !placed_is_stale(&build, top) { return Ok((placed, false)); }
-    let _ = std::fs::remove_file(&placed);
+    let _ = crate::fsx::remove_file(&placed);
     let (rec, cwd) = recorded_nextpnr(project).ok_or("no recorded Implementation run: run Implementation first")?;
     let args = rerun_args(&rec, &build, &placed);
     let mut cmd = std::process::Command::new(nextpnr);
@@ -215,11 +216,11 @@ pub fn ensure_placed(project: &Path, top: &str, nextpnr: &Path) -> Result<(PathB
     { use std::os::windows::process::CommandExt; cmd.creation_flags(0x0800_0000); }
     let st = cmd.status().map_err(|e| format!("cannot start {}: {e}", nextpnr.display()))?;
     // the rerun must place exactly as the run did: its FASM (the configuration it would load) must equal the run's, byte for byte
-    let (rerun_fasm, run_fasm) = (std::fs::read(build.join("placed-rerun.fasm")).ok(), std::fs::read(build.join(format!("{top}.fasm"))).ok());
-    let _ = std::fs::remove_file(build.join("placed-rerun.fasm"));
-    if !st.success() || !placed.exists() { let _ = std::fs::remove_file(&placed); return Err(format!("nextpnr exited with {} and wrote no placed design (see build/pnr-placed.log)", st.code().map_or("a signal".to_string(), |c| c.to_string()))); }
+    let (rerun_fasm, run_fasm) = (crate::fsx::read(build.join("placed-rerun.fasm")).ok(), crate::fsx::read(build.join(format!("{top}.fasm"))).ok());
+    let _ = crate::fsx::remove_file(build.join("placed-rerun.fasm"));
+    if !st.success() || !placed.fs_exists() { let _ = crate::fsx::remove_file(&placed); return Err(format!("nextpnr exited with {} and wrote no placed design (see build/pnr-placed.log)", st.code().map_or("a signal".to_string(), |c| c.to_string()))); }
     if rerun_fasm.is_none() || rerun_fasm != run_fasm {
-        let _ = std::fs::remove_file(&placed);
+        let _ = crate::fsx::remove_file(&placed);
         return Err("running nextpnr again did not give the placement of the last implementation (the FASM differs), so no floorplan is shown: run Implementation again".into());
     }
     Ok((placed, true))

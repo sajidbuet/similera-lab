@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration; use web_time::Instant;
 
 // ------------------------------------------------------------------------------------------------------------------ the netlist
 
@@ -1243,9 +1243,9 @@ pub fn run(dir: &Path, tools: &Tools, o: &SchemOpts, cancel: Option<&AtomicBool>
     if cfg.top.trim().is_empty() { return Err("the project has no top module: set top=<module> in similera.proj".into()); }
     let docs: Vec<String> = proj.docs.iter().filter(|d| d.kind == Kind::Design).map(|d| d.name.clone()).collect();
     let uses_slang = cfg.designs.iter().any(|p| p.extension().map_or(false, |e| e.eq_ignore_ascii_case("sv")));
-    let _ = std::fs::create_dir_all(&cfg.build);
+    let _ = crate::fsx::create_dir_all(&cfg.build);
     let json = cfg.build.join("schem.json");
-    let _ = std::fs::remove_file(&json);
+    let _ = crate::fsx::remove_file(&json);
     let ys = cfg.build.join("schem.ys");
     let mut run: Option<Run> = if o.record { Run::create(dir, "Schematic", &cfg.top).ok() } else { None };
     // SystemVerilog: first with `--keep-hierarchy` (experimental in yosys-slang), then, if that fails, flat
@@ -1254,7 +1254,7 @@ pub fn run(dir: &Path, tools: &Tools, o: &SchemOpts, cancel: Option<&AtomicBool>
     let mut res = SchemResult::default();
     let mut done = false;
     for (n, &keep) in attempts.iter().enumerate() {
-        std::fs::write(&ys, script(&cfg, &json, keep)).map_err(|e| format!("cannot write {}: {e}", ys.display()))?;
+        crate::fsx::write(&ys, script(&cfg, &json, keep)).map_err(|e| format!("cannot write {}: {e}", ys.display()))?;
         if let Some(r) = run.as_ref() { r.save_input(&ys, None); }
         log(&format!("Schematic: {}{} reads {} design file(s), then proc and opt_clean ...", if uses_slang { "read_slang" } else { "read_verilog" }, if keep { " --keep-hierarchy" } else { "" }, cfg.designs.len()));
         let buf: Lines = Arc::new(Mutex::new(vec![]));
@@ -1269,7 +1269,7 @@ pub fn run(dir: &Path, tools: &Tools, o: &SchemOpts, cancel: Option<&AtomicBool>
         let cancelled = cancel.map_or(false, |c| c.load(std::sync::atomic::Ordering::Relaxed));
         if n + 1 < attempts.len() && !cancelled {
             hier_note = Some(format!("`read_slang --keep-hierarchy` failed ({first_err}); the flat reader was used"));
-            let _ = std::fs::remove_file(&json);
+            let _ = crate::fsx::remove_file(&json);
             continue;
         }
         if let Some(rr) = run.as_ref() { rr.finish("failed", rr.steps.last().map(|s| s.n)); }
@@ -1292,7 +1292,7 @@ pub fn start(dir: PathBuf, tools: Tools) -> SchemJob {
     let (tx, rx) = std::sync::mpsc::channel();
     let cancel = Arc::new(AtomicBool::new(false));
     let c2 = cancel.clone();
-    std::thread::spawn(move || { let r = run(&dir, &tools, &SchemOpts { record: true, ..Default::default() }, Some(&c2), &mut |_| {}); let _ = tx.send(r); });
+    crate::task::spawn(move || { let r = run(&dir, &tools, &SchemOpts { record: true, ..Default::default() }, Some(&c2), &mut |_| {}); let _ = tx.send(r); });
     SchemJob { rx, cancel }
 }
 
@@ -1353,7 +1353,7 @@ pub fn cli(a: &[String]) -> i32 {
     if let Some(f) = opt("--svg") {
         // `--stubs`: long wires as two stubs with the net name at both ends (what the view shows by default); without it every wire is whole
         let svg = to_svg_view(&g, &SvgStyle::default(), &ViewOpts { show_all_wires: !flag("--stubs") });
-        if let Err(e) = std::fs::write(&f, &svg) { eprintln!("cannot write {f}: {e}"); return 1; }
+        if let Err(e) = crate::fsx::write(&f, &svg) { eprintln!("cannot write {f}: {e}"); return 1; }
         println!("SVG: {} ({} bytes)", f, svg.len());
     }
     if let Some(d) = &res.run_dir { println!("run folder: {}", d.display()); }

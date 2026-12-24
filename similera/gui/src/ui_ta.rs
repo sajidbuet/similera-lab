@@ -37,7 +37,7 @@ fn pick_row(ui: &mut egui::Ui, label: &str, hint: &str, val: &mut String, folder
     ui.label(label);
     ui.add_sized([460.0, 22.0], egui::TextEdit::singleline(val).hint_text(hint));
     if ui.button("Browse...").clicked() {
-        let d = rfd::FileDialog::new().set_title(label);
+        let d = crate::dlgutil::FileDialog::new().set_title(label);
         let r = if folder { d.pick_folder() } else { d.add_filter(label, filter).pick_file() };
         if let Some(p) = r { *val = p.display().to_string(); }
     }
@@ -62,7 +62,7 @@ impl State {
         inp.zips = labverify::expand_inputs(&[PathBuf::from(self.zips.trim())]);
         if inp.zips.is_empty() { self.error = format!("no .zip files in {}", self.zips.trim()); return; }
         if !self.published.trim().is_empty() {
-            match std::fs::read(self.published.trim()) { Ok(b) => inp.published = Some(similera_core::lab::lab_file_hash(&b)), Err(e) => { self.error = format!("the published lab file: {e}"); return; } }
+            match similera_core::fsx::read(self.published.trim()) { Ok(b) => inp.published = Some(similera_core::lab::lab_file_hash(&b)), Err(e) => { self.error = format!("the published lab file: {e}"); return; } }
         }
         if !self.roster.trim().is_empty() {
             match labverify::read_table(Path::new(self.roster.trim())) { Ok(r) => inp.roster = labverify::roster_from_rows(&r), Err(e) => { self.error = format!("the roster: {e}"); return; } }
@@ -103,8 +103,8 @@ pub fn show(ctx: &egui::Context, p: &Palette, st: &mut State) -> Out {
                     match st.add_keys(&t) { Ok(_) => st.key_err.clear(), Err(e) => st.key_err = e }
                 }
                 if ui.button("Load keys file...").on_hover_text("A text file from the instructor: one session key per line, optionally followed by spaces and a label; lines starting with # are comments. Read into memory only.").clicked() {
-                    if let Some(f) = rfd::FileDialog::new().set_title("Session keys file").add_filter("Text", &["txt", "keys"]).pick_file() {
-                        match std::fs::read_to_string(&f).map_err(|e| format!("cannot read {}: {e}", f.display())).and_then(|t| st.add_keys(&t)) { Ok(_) => st.key_err.clear(), Err(e) => st.key_err = e }
+                    if let Some(f) = crate::dlgutil::FileDialog::new().set_title("Session keys file").add_filter("Text", &["txt", "keys"]).pick_file() {
+                        match similera_core::fsx::read_to_string(&f).map_err(|e| format!("cannot read {}: {e}", f.display())).and_then(|t| st.add_keys(&t)) { Ok(_) => st.key_err.clear(), Err(e) => st.key_err = e }
                     }
                 }
                 if !st.keys.is_empty() && ui.button("Clear keys").clicked() { st.keys.clear(); st.key_err.clear(); }
@@ -116,8 +116,8 @@ pub fn show(ctx: &egui::Context, p: &Palette, st: &mut State) -> Out {
         ui.horizontal(|ui| {
             if ui.button(RichText::new("Check").strong()).clicked() { st.run(); }
             if !st.results.is_empty() && ui.button("Export CSV...").clicked() {
-                if let Some(f) = rfd::FileDialog::new().set_title("Export results").set_file_name("results.csv").add_filter("CSV", &["csv"]).save_file() {
-                    st.note = match std::fs::write(&f, labverify::results_csv(&st.results)) { Ok(()) => format!("Exported {}", f.display()), Err(e) => format!("Could not write {}: {e}", f.display()) };
+                if let Some(f) = crate::dlgutil::FileDialog::new().set_title("Export results").set_file_name("results.csv").add_filter("CSV", &["csv"]).save_file() {
+                    st.note = match similera_core::fsx::write(&f, labverify::results_csv(&st.results)) { Ok(()) => format!("Exported {}", f.display()), Err(e) => format!("Could not write {}: {e}", f.display()) };
                 }
             }
             ui.checkbox(&mut st.only_flagged, "Only those to check");
@@ -155,7 +155,7 @@ pub fn show(ctx: &egui::Context, p: &Palette, st: &mut State) -> Out {
 pub fn unpack(zip: &Path) -> Result<PathBuf, String> {
     let sub = labverify::read_sub(zip)?;
     let v = labverify::verify(&sub, None, &[], None);
-    labverify::unpack_for_check(&sub, &v, &std::env::temp_dir().join("similera-spotcheck"))
+    labverify::unpack_for_check(&sub, &v, &similera_core::plat::temp_dir().join("similera-spotcheck"))
 }
 
 #[cfg(test)]

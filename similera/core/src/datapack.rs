@@ -10,11 +10,12 @@
 //   * our own minimal zip reader (stored and deflate, no Zip64, no encryption, no multi-disk), raw DEFLATE decoded by `flate2`;
 //   * the atomic install (temporary folder, verify every file, rename, record), rollback, remove, the trust log, the lock for builds.
 // The module never runs anything it reads and never follows a link; it opens no network connection.
+use crate::fsx::PathExt as _;
 use crate::messages::{Msg, Sev};
 use crate::pack::{sha256_hex, Sha256};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::File;
+use crate::fsx::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -189,7 +190,7 @@ impl Index {
     }
     pub fn builtin() -> Index { Index::parse(BUILTIN_INDEX).expect("the shipped datapacks.index.json parses (unit test builtin_index_parses)") }
     pub fn load(p: &Path) -> Result<Index, DatError> {
-        let t = std::fs::read_to_string(p).map_err(|e| DatError::new("DAT-001", p.display().to_string(), format!("cannot read: {e}")))?;
+        let t = crate::fsx::read_to_string(p).map_err(|e| DatError::new("DAT-001", p.display().to_string(), format!("cannot read: {e}")))?;
         Index::parse(&t)
     }
     pub fn find(&self, id: &str) -> Option<&IndexEntry> { self.packs.iter().find(|p| p.id == id) }
@@ -212,11 +213,11 @@ fn u16le(b: &[u8], o: usize) -> u16 { u16::from_le_bytes([b[o], b[o + 1]]) }
 fn u32le(b: &[u8], o: usize) -> u32 { u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }
 
 #[cfg(windows)]
-fn is_reparse(md: &std::fs::Metadata) -> bool { use std::os::windows::fs::MetadataExt; md.file_attributes() & 0x400 != 0 }
+fn is_reparse(md: &crate::fsx::Metadata) -> bool { use std::os::windows::fs::MetadataExt; md.file_attributes() & 0x400 != 0 }
 #[cfg(not(windows))]
-fn is_reparse(_md: &std::fs::Metadata) -> bool { false }
+fn is_reparse(_md: &crate::fsx::Metadata) -> bool { false }
 /// A link or junction (Windows reparse point): not followed by the pack reader or the project archive (archive.rs).
-pub fn is_reparse_point(md: &std::fs::Metadata) -> bool { is_reparse(md) }
+pub fn is_reparse_point(md: &crate::fsx::Metadata) -> bool { is_reparse(md) }
 
 fn cancelled(c: Option<&AtomicBool>) -> bool { c.map_or(false, |f| f.load(Ordering::Relaxed)) }
 
@@ -224,7 +225,7 @@ impl Source {
     /// Opens a folder or a zip file and lists its files. Folder: a link or reparse point is DAT-004. Zip: the directory is read and every local header is
     /// compared with it (DAT-002); sizes and ratios are checked later by `inspect`.
     pub fn open(path: &Path) -> Result<Source, DatError> {
-        let md = std::fs::symlink_metadata(path).map_err(|e| e008(path.display().to_string(), format!("cannot open: {e}")))?;
+        let md = crate::fsx::symlink_metadata(path).map_err(|e| e008(path.display().to_string(), format!("cannot open: {e}")))?;
         if md.file_type().is_symlink() || is_reparse(&md) { return Err(e004(path.display().to_string(), "the pack itself is a link or reparse point")); }
         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.display().to_string());
         if md.is_dir() {
@@ -280,13 +281,13 @@ impl Source {
 }
 
 fn walk(dir: &Path, prefix: &str, out: &mut Vec<Entry>) -> Result<(), DatError> {
-    let rd = std::fs::read_dir(dir).map_err(|e| e008(dir.display().to_string(), format!("cannot list: {e}")))?;
+    let rd = crate::fsx::read_dir(dir).map_err(|e| e008(dir.display().to_string(), format!("cannot list: {e}")))?;
     for ent in rd {
         let ent = ent.map_err(|e| e008(dir.display().to_string(), format!("cannot list: {e}")))?;
         let name = ent.file_name();
         let Some(n) = name.to_str() else { return Err(e004(name.to_string_lossy().to_string(), "the name is not valid text")) };
         let rel = if prefix.is_empty() { n.to_string() } else { format!("{prefix}/{n}") };
-        let md = std::fs::symlink_metadata(ent.path()).map_err(|e| e008(rel.clone(), format!("cannot stat: {e}")))?;
+        let md = crate::fsx::symlink_metadata(ent.path()).map_err(|e| e008(rel.clone(), format!("cannot stat: {e}")))?;
         if md.file_type().is_symlink() || is_reparse(&md) { return Err(e004(rel, "a symbolic link, junction or reparse point")); }
         if md.is_dir() { walk(&ent.path(), &rel, out)?; }
         else if md.is_file() {
@@ -517,16 +518,16 @@ fn installed_dir(data: &Path) -> PathBuf { data.join("installed") }
 fn record_path(data: &Path, id: &str) -> PathBuf { installed_dir(data).join(format!("{id}.json")) }
 
 pub fn read_installed(data: &Path, id: &str) -> Option<Installed> {
-    serde_json::from_str(&std::fs::read_to_string(record_path(data, id)).ok()?).ok()
+    serde_json::from_str(&crate::fsx::read_to_string(record_path(data, id)).ok()?).ok()
 }
 
 pub fn installed_all(data: &Path) -> Vec<Installed> {
     let mut v = Vec::new();
-    if let Ok(rd) = std::fs::read_dir(installed_dir(data)) {
+    if let Ok(rd) = crate::fsx::read_dir(installed_dir(data)) {
         for e in rd.flatten() {
             let p = e.path();
             if p.extension().map_or(false, |x| x == "json") {
-                if let Some(i) = std::fs::read_to_string(&p).ok().and_then(|t| serde_json::from_str::<Installed>(&t).ok()) { v.push(i); }
+                if let Some(i) = crate::fsx::read_to_string(&p).ok().and_then(|t| serde_json::from_str::<Installed>(&t).ok()) { v.push(i); }
             }
         }
     }
@@ -535,7 +536,7 @@ pub fn installed_all(data: &Path) -> Vec<Installed> {
 }
 
 /// Removes `<data>/.tmp` (what a failed, cancelled or killed import leaves). Called at program start. Only that folder is touched.
-pub fn cleanup_tmp(data: &Path) -> bool { let t = tmp_root(data); t.exists() && std::fs::remove_dir_all(&t).is_ok() }
+pub fn cleanup_tmp(data: &Path) -> bool { let t = tmp_root(data); t.fs_exists() && crate::fsx::remove_dir_all(&t).is_ok() }
 
 fn unit_of(path: &str) -> Option<String> {
     let c: Vec<&str> = path.split('/').collect();
@@ -547,8 +548,8 @@ fn unit_of(path: &str) -> Option<String> {
 }
 
 fn unique_tmp(data: &Path, id: &str) -> PathBuf {
-    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    tmp_root(data).join(format!("{id}-{n:x}-{}", std::process::id()))
+    let n = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    tmp_root(data).join(format!("{id}-{n:x}-{}", crate::plat::pid()))
 }
 
 /// Atomic install (5.5 (5)): stage in `<data>/.tmp/<id>-<n>`, verify every file again while writing, rename the units into the data folder, write the record.
@@ -565,7 +566,7 @@ pub fn install(data: &Path, plan: &Plan, trusted_by_user: bool, opts: &InstallOp
     let cancel = opts.cancel.as_deref();
     let stage = unique_tmp(data, id);
     let result = (|| -> Result<Installed, DatError> {
-        std::fs::create_dir_all(&stage).map_err(|e| e008(stage.display().to_string(), format!("cannot create the staging folder: {e}")))?;
+        crate::fsx::create_dir_all(&stage).map_err(|e| e008(stage.display().to_string(), format!("cannot create the staging folder: {e}")))?;
         let manifest_files: BTreeMap<&str, &FileEntry> = plan.manifest.files.iter().map(|f| (f.path.as_str(), f)).collect();
         let mut ordered: Vec<&Entry> = plan.source.entries.iter().collect();
         ordered.sort_by(|a, b| a.path.as_bytes().cmp(b.path.as_bytes()));
@@ -575,7 +576,7 @@ pub fn install(data: &Path, plan: &Plan, trusted_by_user: bool, opts: &InstallOp
             if cancelled(cancel) { return Err(e007()); }
             progress(Progress { phase: "installing", file: e.path.clone(), files_done: i, files_total: total_files, bytes_done, bytes_total: plan.total_bytes });
             let dst = stage.join(e.path.replace('/', "\\"));
-            if let Some(p) = dst.parent() { std::fs::create_dir_all(p).map_err(|er| e008(e.path.clone(), format!("cannot create a folder: {er}")))?; }
+            if let Some(p) = dst.parent() { crate::fsx::create_dir_all(p).map_err(|er| e008(e.path.clone(), format!("cannot create a folder: {er}")))?; }
             let mut f = File::create(&dst).map_err(|er| e008(e.path.clone(), format!("cannot write: {er}")))?;
             let mut h = Sha256::new();
             plan.source.read(e, cancel, &mut |b| { h.update(b); f.write_all(b).map_err(|er| e008(e.path.clone(), format!("write failed: {er}"))) })?;
@@ -593,22 +594,22 @@ pub fn install(data: &Path, plan: &Plan, trusted_by_user: bool, opts: &InstallOp
         let mut units: BTreeSet<String> = BTreeSet::new();
         for e in &ordered { if let Some(u) = unit_of(&e.path) { units.insert(u); } }
         for u in &units {
-            if data.join(u.replace('/', "\\")).exists() { return Err(e008(u.clone(), "already exists in the data folder with other content (default data or another pack): nothing was changed")); }
+            if data.join(u.replace('/', "\\")).fs_exists() { return Err(e008(u.clone(), "already exists in the data folder with other content (default data or another pack): nothing was changed")); }
         }
-        for dir in ["prjxray-db\\artix7", "chipdb", "installed"] { std::fs::create_dir_all(data.join(dir)).map_err(|er| e008(dir.to_string(), format!("cannot create: {er}")))?; }
+        for dir in ["prjxray-db\\artix7", "chipdb", "installed"] { crate::fsx::create_dir_all(data.join(dir)).map_err(|er| e008(dir.to_string(), format!("cannot create: {er}")))?; }
         let mut moved: Vec<String> = Vec::new();
         for u in &units {
             let to = data.join(u.replace('/', "\\"));
-            if let Err(er) = std::fs::rename(stage.join(u.replace('/', "\\")), &to) {
-                for m in moved.iter().rev() { let _ = std::fs::rename(data.join(m.replace('/', "\\")), stage.join(m.replace('/', "\\"))); }
+            if let Err(er) = crate::fsx::rename(stage.join(u.replace('/', "\\")), &to) {
+                for m in moved.iter().rev() { let _ = crate::fsx::rename(data.join(m.replace('/', "\\")), stage.join(m.replace('/', "\\"))); }
                 return Err(e008(u.clone(), format!("cannot move into the data folder: {er}")));
             }
             moved.push(u.clone());
         }
         // notices and the manifest stay with the record
         let keep = installed_dir(data).join(id);
-        let _ = std::fs::create_dir_all(&keep);
-        for n in ["datapack.json", "NOTICES.md", "LICENSE.txt"] { let s = stage.join(n); if s.is_file() { let _ = std::fs::copy(&s, keep.join(n)); } }
+        let _ = crate::fsx::create_dir_all(&keep);
+        for n in ["datapack.json", "NOTICES.md", "LICENSE.txt"] { let s = stage.join(n); if s.fs_is_file() { let _ = crate::fsx::copy(&s, keep.join(n)); } }
         let rec = Installed {
             format: 1, id: id.clone(), title: plan.manifest.title.clone(), archive_sha256: plan.archive_sha256.clone(), tree_sha256: plan.tree_sha256.clone(),
             verdict: if plan.verdict == Verdict::Verified { "verified".into() } else { "trusted-by-user".into() }, date: crate::timeutil::now().iso(),
@@ -616,10 +617,10 @@ pub fn install(data: &Path, plan: &Plan, trusted_by_user: bool, opts: &InstallOp
         };
         let text = serde_json::to_string_pretty(&rec).map_err(|er| e008("record", format!("cannot encode: {er}")))?;
         let tmp_rec = installed_dir(data).join(format!("{id}.json.tmp"));
-        let wrote = std::fs::write(&tmp_rec, text).and_then(|_| std::fs::rename(&tmp_rec, record_path(data, id)));
+        let wrote = crate::fsx::write(&tmp_rec, text).and_then(|_| crate::fsx::rename(&tmp_rec, record_path(data, id)));
         if let Err(er) = wrote {
-            for m in moved.iter().rev() { let _ = std::fs::rename(data.join(m.replace('/', "\\")), stage.join(m.replace('/', "\\"))); }
-            let _ = std::fs::remove_file(&tmp_rec);
+            for m in moved.iter().rev() { let _ = crate::fsx::rename(data.join(m.replace('/', "\\")), stage.join(m.replace('/', "\\"))); }
+            let _ = crate::fsx::remove_file(&tmp_rec);
             return Err(e008("record", format!("cannot write the record of the installation: {er}")));
         }
         progress(Progress { phase: "installed", file: String::new(), files_done: total_files, files_total: total_files, bytes_done, bytes_total: plan.total_bytes });
@@ -627,7 +628,7 @@ pub fn install(data: &Path, plan: &Plan, trusted_by_user: bool, opts: &InstallOp
     })();
     match &result {
         Err(e) if e.id == "DAT-007" && e.key == "killed" => {} // leave the staging folder: this is what a killed process leaves
-        _ => { let _ = std::fs::remove_dir_all(&stage); let t = tmp_root(data); if std::fs::read_dir(&t).map_or(false, |mut d| d.next().is_none()) { let _ = std::fs::remove_dir(&t); } }
+        _ => { let _ = crate::fsx::remove_dir_all(&stage); let t = tmp_root(data); if crate::fsx::read_dir(&t).map_or(false, |mut d| d.next().is_none()) { let _ = crate::fsx::remove_dir(&t); } }
     }
     result
 }
@@ -641,16 +642,16 @@ pub fn remove(data: &Path, id: &str) -> Result<Installed, DatError> {
     }
     for u in &rec.units {
         let p = data.join(u.replace('/', "\\"));
-        let md = std::fs::symlink_metadata(&p);
+        let md = crate::fsx::symlink_metadata(&p);
         match md {
             Ok(m) if m.file_type().is_symlink() || is_reparse(&m) => return Err(e004(u.clone(), "is a link now: not followed, not removed")),
-            Ok(m) if m.is_dir() => { std::fs::remove_dir_all(&p).map_err(|e| e008(u.clone(), format!("cannot remove: {e}")))?; }
-            Ok(_) => { std::fs::remove_file(&p).map_err(|e| e008(u.clone(), format!("cannot remove: {e}")))?; }
+            Ok(m) if m.is_dir() => { crate::fsx::remove_dir_all(&p).map_err(|e| e008(u.clone(), format!("cannot remove: {e}")))?; }
+            Ok(_) => { crate::fsx::remove_file(&p).map_err(|e| e008(u.clone(), format!("cannot remove: {e}")))?; }
             Err(_) => {}
         }
     }
-    let _ = std::fs::remove_dir_all(installed_dir(data).join(id));
-    std::fs::remove_file(record_path(data, id)).map_err(|e| e008(id, format!("cannot remove the record: {e}")))?;
+    let _ = crate::fsx::remove_dir_all(installed_dir(data).join(id));
+    crate::fsx::remove_file(record_path(data, id)).map_err(|e| e008(id, format!("cannot remove the record: {e}")))?;
     Ok(rec)
 }
 
@@ -663,19 +664,19 @@ pub struct BuildGuard { path: PathBuf }
 
 impl BuildGuard {
     pub fn acquire(data: &Path, label: &str) -> std::io::Result<BuildGuard> {
-        std::fs::create_dir_all(lock_dir(data))?;
-        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-        let path = lock_dir(data).join(format!("{label}-{}-{n:x}.lock", std::process::id()));
-        std::fs::write(&path, std::process::id().to_string())?;
+        crate::fsx::create_dir_all(lock_dir(data))?;
+        let n = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let path = lock_dir(data).join(format!("{label}-{}-{n:x}.lock", crate::plat::pid()));
+        crate::fsx::write(&path, crate::plat::pid().to_string())?;
         Ok(BuildGuard { path })
     }
 }
 
-impl Drop for BuildGuard { fn drop(&mut self) { let _ = std::fs::remove_file(&self.path); } }
+impl Drop for BuildGuard { fn drop(&mut self) { let _ = crate::fsx::remove_file(&self.path); } }
 
 /// A lock younger than 24 hours means a build is running (an older one is left over from a crash and is ignored).
 pub fn in_use(data: &Path) -> bool {
-    let Ok(rd) = std::fs::read_dir(lock_dir(data)) else { return false };
+    let Ok(rd) = crate::fsx::read_dir(lock_dir(data)) else { return false };
     rd.flatten().any(|e| {
         e.path().extension().map_or(false, |x| x == "lock")
             && e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map_or(true, |age| age.as_secs() < 24 * 3600)
@@ -698,15 +699,15 @@ pub fn part_gate(tools: &crate::bundle::Tools, part: &str) -> Result<(), DatErro
 pub fn part_gate_with(prjxray: &Path, chipdb: &Path, part: &str) -> Result<(), DatError> {
     let fabric = fabric_of(part);
     let mut missing = Vec::new();
-    if !prjxray.join(&fabric).join("tilegrid.json").is_file() { missing.push(format!("X-Ray data of the fabric {fabric}")); }
+    if !prjxray.join(&fabric).join("tilegrid.json").fs_is_file() { missing.push(format!("X-Ray data of the fabric {fabric}")); }
     let pkg = part.trim().to_ascii_lowercase();
-    if !prjxray.join(&pkg).is_dir() { missing.push(format!("X-Ray package data of {pkg}")); }
-    if !chipdb.is_file() { missing.push(format!("chip database {}", chipdb.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| format!("chipdb-{fabric}.bin")))); }
+    if !prjxray.join(&pkg).fs_is_dir() { missing.push(format!("X-Ray package data of {pkg}")); }
+    if !chipdb.fs_is_file() { missing.push(format!("chip database {}", chipdb.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| format!("chipdb-{fabric}.bin")))); }
     if missing.is_empty() { Ok(()) } else { Err(DatError::new("DAT-005", part, format!("not installed: {}. Settings > Device data > Import (or similera-cli data import)", missing.join("; ")))) }
 }
 
 /// The data folder (`<bundle>/data`) of a resolved X-Ray folder `<bundle>/data/prjxray-db/<family>`, where the build lock lives.
-pub fn data_dir_of_prjxray(prjxray: &Path) -> Option<PathBuf> { prjxray.ancestors().nth(2).map(|p| p.to_path_buf()).filter(|p| p.is_dir()) }
+pub fn data_dir_of_prjxray(prjxray: &Path) -> Option<PathBuf> { prjxray.ancestors().nth(2).map(|p| p.to_path_buf()).filter(|p| p.fs_is_dir()) }
 
 // ----------------------------------------------------------------------------------------------------------------------------- list, verify
 
@@ -726,7 +727,7 @@ pub const DEFAULT_ID: &str = "artix7-xc7a100t";
 /// The default set, every pack of the index and every installed pack that the index does not know.
 pub fn list(data: &Path, index: &Index) -> Vec<Row> {
     let mut rows = Vec::new();
-    let have_default = data.join("prjxray-db").join("artix7").join("xc7a100t").join("tilegrid.json").is_file() && data.join("chipdb").join("chipdb-xc7a100t.bin").is_file();
+    let have_default = data.join("prjxray-db").join("artix7").join("xc7a100t").join("tilegrid.json").fs_is_file() && data.join("chipdb").join("chipdb-xc7a100t.bin").fs_is_file();
     rows.push(Row { id: DEFAULT_ID.into(), title: "Artix-7 XC7A100T (default set: Nexys A7-100T)".into(), status: if have_default { Status::Default } else { Status::NotInstalled }, bytes: None, hint: "Part of the program's data folder".into(), parts: vec!["xc7a100tcsg324-1".into()], removable: false });
     let inst = installed_all(data);
     let mut seen = BTreeSet::new();
@@ -771,9 +772,9 @@ pub fn verify(data: &Path) -> Vec<VerifyRow> {
         }
     }
     let xr = data.join("prjxray-db").join("artix7");
-    if xr.is_dir() {
+    if xr.fs_is_dir() {
         let (mut n, mut b) = (0usize, 0u64);
-        fn count(d: &Path, n: &mut usize, b: &mut u64) { if let Ok(rd) = std::fs::read_dir(d) { for e in rd.flatten() { if let Ok(m) = e.metadata() { if m.is_dir() { count(&e.path(), n, b); } else { *n += 1; *b += m.len(); } } } } }
+        fn count(d: &Path, n: &mut usize, b: &mut u64) { if let Ok(rd) = crate::fsx::read_dir(d) { for e in rd.flatten() { if let Ok(m) = e.metadata() { if m.is_dir() { count(&e.path(), n, b); } else { *n += 1; *b += m.len(); } } } } }
         count(&xr, &mut n, &mut b);
         out.push(VerifyRow { id: "xray-default".into(), ok: true, detail: format!("{n} files, {} bytes in prjxray-db/artix7 (no recorded hashes for the default X-Ray files: counted, not checked)", b) });
     }
@@ -783,10 +784,10 @@ pub fn verify(data: &Path) -> Vec<VerifyRow> {
 /// Packs found in `<data>/packs-import` (a `.zip` or a folder holding `datapack.json`), for the "Found in packs-import" list.
 pub fn scan_import_dir(data: &Path) -> Vec<PathBuf> {
     let mut v = Vec::new();
-    if let Ok(rd) = std::fs::read_dir(data.join("packs-import")) {
+    if let Ok(rd) = crate::fsx::read_dir(data.join("packs-import")) {
         for e in rd.flatten() {
             let p = e.path();
-            if p.extension().map_or(false, |x| x.eq_ignore_ascii_case("zip")) || p.join("datapack.json").is_file() { v.push(p); }
+            if p.extension().map_or(false, |x| x.eq_ignore_ascii_case("zip")) || p.join("datapack.json").fs_is_file() { v.push(p); }
         }
     }
     v.sort();
@@ -800,8 +801,10 @@ pub struct TrustRec { pub ts: String, pub id: String, pub sha256: String, pub by
 
 /// The settings folder (the same one the GUI uses: `SIMILERA_CONFIG_DIR`, else `%APPDATA%\similera`; DEC-96).
 pub fn settings_dir() -> PathBuf {
+    // SIMILERA Web: no environment in a browser; the settings live in the virtual file system's persistent home folder (fsx::mem::SETTINGS)
+    if cfg!(target_arch = "wasm32") { return PathBuf::from(crate::fsx::mem::SETTINGS); }
     if let Ok(d) = std::env::var("SIMILERA_CONFIG_DIR") { if !d.is_empty() { return PathBuf::from(d); } }
-    match std::env::var("APPDATA") { Ok(a) => PathBuf::from(a).join("similera"), Err(_) => std::env::temp_dir().join("similera-settings") }
+    match std::env::var("APPDATA") { Ok(a) => PathBuf::from(a).join("similera"), Err(_) => crate::fsx::temp_dir().join("similera-settings") }
 }
 
 /// One-time migration (DEC-96): copy the files of the old settings folder `<new>\gui-polish` into `<new>`, never
@@ -810,18 +813,18 @@ pub fn settings_dir() -> PathBuf {
 pub fn migrate_legacy_settings(new_dir: &Path) -> usize {
     let old = new_dir.join("gui-polish");
     let marker = new_dir.join(".migrated-from-gui-polish");
-    if !old.is_dir() || marker.exists() { return 0; }
-    if std::fs::create_dir_all(new_dir).is_err() { return 0; }
+    if !old.fs_is_dir() || marker.fs_exists() { return 0; }
+    if crate::fsx::create_dir_all(new_dir).is_err() { return 0; }
     fn copy_tree(from: &Path, to: &Path, n: &mut usize) {
-        let Ok(rd) = std::fs::read_dir(from) else { return };
+        let Ok(rd) = crate::fsx::read_dir(from) else { return };
         for e in rd.flatten() {
             let p = e.path(); let t = to.join(e.file_name());
-            if p.is_dir() { let _ = std::fs::create_dir_all(&t); copy_tree(&p, &t, n); }
-            else if !t.exists() && std::fs::copy(&p, &t).is_ok() { *n += 1; }
+            if p.fs_is_dir() { let _ = crate::fsx::create_dir_all(&t); copy_tree(&p, &t, n); }
+            else if !t.fs_exists() && crate::fsx::copy(&p, &t).is_ok() { *n += 1; }
         }
     }
     let mut n = 0; copy_tree(&old, new_dir, &mut n);
-    let _ = std::fs::write(&marker, format!("copied {} file(s) from gui-polish\n", n));
+    let _ = crate::fsx::write(&marker, format!("copied {} file(s) from gui-polish\n", n));
     n
 }
 
@@ -830,37 +833,37 @@ mod migrate_tests {
     use super::*;
     #[test]
     fn legacy_settings_are_copied_once_without_overwriting() {
-        let d = std::env::temp_dir().join(format!("similera-mig-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(d.join("gui-polish").join("sub")).unwrap();
-        std::fs::write(d.join("gui-polish").join("gui.cfg"), "dark=0\n").unwrap();
-        std::fs::write(d.join("gui-polish").join("sub").join("a.txt"), "a").unwrap();
-        std::fs::write(d.join("keep.txt"), "new").unwrap();
-        std::fs::write(d.join("gui-polish").join("keep.txt"), "old").unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-mig-{}", crate::plat::pid()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(d.join("gui-polish").join("sub")).unwrap();
+        crate::fsx::write(d.join("gui-polish").join("gui.cfg"), "dark=0\n").unwrap();
+        crate::fsx::write(d.join("gui-polish").join("sub").join("a.txt"), "a").unwrap();
+        crate::fsx::write(d.join("keep.txt"), "new").unwrap();
+        crate::fsx::write(d.join("gui-polish").join("keep.txt"), "old").unwrap();
         assert_eq!(migrate_legacy_settings(&d), 2);
-        assert_eq!(std::fs::read_to_string(d.join("gui.cfg")).unwrap(), "dark=0\n");
-        assert_eq!(std::fs::read_to_string(d.join("keep.txt")).unwrap(), "new");
-        assert!(d.join("gui-polish").join("gui.cfg").exists());
-        std::fs::write(d.join("gui-polish").join("late.txt"), "x").unwrap();
+        assert_eq!(crate::fsx::read_to_string(d.join("gui.cfg")).unwrap(), "dark=0\n");
+        assert_eq!(crate::fsx::read_to_string(d.join("keep.txt")).unwrap(), "new");
+        assert!(d.join("gui-polish").join("gui.cfg").fs_exists());
+        crate::fsx::write(d.join("gui-polish").join("late.txt"), "x").unwrap();
         assert_eq!(migrate_legacy_settings(&d), 0);
-        assert!(!d.join("late.txt").exists());
-        let _ = std::fs::remove_dir_all(&d);
+        assert!(!d.join("late.txt").fs_exists());
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 }
 fn trust_path(dir: &Path) -> PathBuf { dir.join("datapack-trust.jsonl") }
 
 /// Appends one decision (a record, not remembered trust: every import of an unverified pack asks again).
 pub fn trust_append(dir: &Path, rec: &TrustRec) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
-    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(trust_path(dir))?;
+    crate::fsx::create_dir_all(dir)?;
+    let mut f = crate::fsx::OpenOptions::new().create(true).append(true).open(trust_path(dir))?;
     writeln!(f, "{}", serde_json::to_string(rec).unwrap_or_default())
 }
 
 pub fn trust_read(dir: &Path) -> Vec<TrustRec> {
-    std::fs::read_to_string(trust_path(dir)).map(|t| t.lines().filter_map(|l| serde_json::from_str(l).ok()).collect()).unwrap_or_default()
+    crate::fsx::read_to_string(trust_path(dir)).map(|t| t.lines().filter_map(|l| serde_json::from_str(l).ok()).collect()).unwrap_or_default()
 }
 
-pub fn trust_clear(dir: &Path) -> std::io::Result<()> { match std::fs::remove_file(trust_path(dir)) { Ok(()) => Ok(()), Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()), Err(e) => Err(e) } }
+pub fn trust_clear(dir: &Path) -> std::io::Result<()> { match crate::fsx::remove_file(trust_path(dir)) { Ok(()) => Ok(()), Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()), Err(e) => Err(e) } }
 
 /// A record for the log from a plan and a decision (`source` is the file or folder name only: no full path, no user name).
 pub fn trust_rec(plan: &Plan, verdict: &str) -> TrustRec {
@@ -955,8 +958,8 @@ pub mod build {
     pub fn write_folder(dir: &Path, files: &[(String, Vec<u8>)]) -> std::io::Result<()> {
         for (p, d) in files {
             let f = dir.join(p.replace('/', "\\"));
-            if let Some(par) = f.parent() { std::fs::create_dir_all(par)?; }
-            std::fs::write(f, d)?;
+            if let Some(par) = f.parent() { crate::fsx::create_dir_all(par)?; }
+            crate::fsx::write(f, d)?;
         }
         Ok(())
     }
@@ -971,16 +974,16 @@ pub mod build {
         let mut v = Vec::new();
         for f in ["tilegrid.json", "tileconn.json", "node_wires.json"] {
             let p = db.join(fabric).join(f);
-            v.push((format!("prjxray-db/artix7/{fabric}/{f}"), std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?));
+            v.push((format!("prjxray-db/artix7/{fabric}/{f}"), crate::fsx::read(&p).map_err(|e| format!("{}: {e}", p.display()))?));
         }
         for part in parts {
             for f in ["package_pins.csv", "part.json", "part.yaml"] {
                 let p = db.join(part).join(f);
-                if let Ok(d) = std::fs::read(&p) { v.push((format!("prjxray-db/artix7/{part}/{f}"), d)); }
+                if let Ok(d) = crate::fsx::read(&p) { v.push((format!("prjxray-db/artix7/{part}/{f}"), d)); }
                 else if f != "part.yaml" { return Err(format!("{}: missing", p.display())); }
             }
         }
-        v.push((format!("chipdb/chipdb-{fabric}.bin"), std::fs::read(chipdb).map_err(|e| format!("{}: {e}", chipdb.display()))?));
+        v.push((format!("chipdb/chipdb-{fabric}.bin"), crate::fsx::read(chipdb).map_err(|e| format!("{}: {e}", chipdb.display()))?));
         Ok(v)
     }
 }
@@ -1062,7 +1065,7 @@ fn cli_build(a: &[String]) -> i32 {
     let part_refs: Vec<&str> = parts.iter().map(|s| s.as_str()).collect();
     let all = build::pack_files(&id, &title, &fabric, &part_refs, &files);
     let zip = build::zip_of(&all, !a.iter().any(|x| x == "--no-compress"), b"");
-    if let Err(e) = std::fs::write(&out, &zip) { eprintln!("cannot write {out}: {e}"); return 1 }
+    if let Err(e) = crate::fsx::write(&out, &zip) { eprintln!("cannot write {out}: {e}"); return 1 }
     println!("wrote {out}: {} files, {} bytes", all.len(), zip.len());
     println!("zip_sha256  {}", sha256_hex(&zip));
     println!("tree_sha256 {}", build::tree_of(&all));
@@ -1078,9 +1081,9 @@ mod tests {
     use super::build::*;
 
     fn tmp(name: &str) -> PathBuf {
-        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let d = std::env::temp_dir().join(format!("similera-dp-{name}-{n:x}-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
+        let n = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap().as_nanos();
+        let d = crate::fsx::temp_dir().join(format!("similera-dp-{name}-{n:x}-{}", crate::plat::pid()));
+        crate::fsx::create_dir_all(&d).unwrap();
         d
     }
 
@@ -1101,7 +1104,7 @@ mod tests {
         Index { format: 1, packs: vec![IndexEntry { id: "artix7-xc7a200t".into(), title: "t".into(), zip_sha256: serde_json::json!(sha256_hex(zip)), tree_sha256: serde_json::json!(tree_of(files)), ..Default::default() }] }
     }
 
-    fn put_zip(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf { let p = dir.join(name); std::fs::write(&p, bytes).unwrap(); p }
+    fn put_zip(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf { let p = dir.join(name); crate::fsx::write(&p, bytes).unwrap(); p }
 
     #[test]
     fn builtin_index_parses() {
@@ -1192,7 +1195,7 @@ mod tests {
             assert_eq!(plan.archive_sha256, sha256_hex(&z));
             assert_eq!(plan.tree_sha256, tree_of(&files));
         }
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
@@ -1202,7 +1205,7 @@ mod tests {
         let plan = inspect(&d.join("pack"), &index_for(&files, &z), None, &|_| {}).unwrap();
         assert_eq!(plan.verdict, Verdict::Verified);
         assert_eq!(plan.archive_sha256, tree_of(&files));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
@@ -1218,7 +1221,7 @@ mod tests {
         let at = z3.windows(11).position(|w| w == b"{\"tiles\":1}").unwrap();
         z3[at + 3] ^= 1;
         assert_eq!(inspect(&put_zip(&d, "m.zip", &z3), &idx, None, &|_| {}).unwrap_err().id, "DAT-003");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
@@ -1258,7 +1261,7 @@ mod tests {
         let mut miss = files.clone(); miss.retain(|(p, _)| p != "NOTICES.md");
         let mut es: Vec<ZipEntry> = miss.iter().map(|(p, b)| ZipEntry::stored(p, b)).collect(); es.push(ZipEntry::stored("LICENSE.txt", b"unlisted"));
         assert_eq!(id_of(zip_bytes(&es, b""), "t15.zip"), "DAT-013");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
@@ -1268,23 +1271,23 @@ mod tests {
         files[1].1 = b"{\"tiles\":2}".to_vec();
         let z = zip_of(&files, false, b"");
         assert_eq!(inspect(&put_zip(&d, "h.zip", &z), &Index::default(), None, &|_| {}).unwrap_err().id, "DAT-003");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn install_verified_then_same_again_remove_and_verify() {
-        let d = tmp("inst"); let data = d.join("data"); std::fs::create_dir_all(data.join("prjxray-db").join("artix7").join("xc7a100t")).unwrap();
-        std::fs::write(data.join("prjxray-db").join("artix7").join("xc7a100t").join("tilegrid.json"), b"{}").unwrap();
+        let d = tmp("inst"); let data = d.join("data"); crate::fsx::create_dir_all(data.join("prjxray-db").join("artix7").join("xc7a100t")).unwrap();
+        crate::fsx::write(data.join("prjxray-db").join("artix7").join("xc7a100t").join("tilegrid.json"), b"{}").unwrap();
         let before = snapshot(&data);
         let files = test_files(); let z = zip_of(&files, true, b""); let p = put_zip(&d, "p.zip", &z);
         let idx = index_for(&files, &z);
         let plan = inspect(&p, &idx, None, &|_| {}).unwrap();
         let rec = install(&data, &plan, false, &InstallOpts::default(), &|_| {}).unwrap();
         assert_eq!(rec.verdict, "verified");
-        assert!(data.join("prjxray-db").join("artix7").join("xc7a200t").join("tilegrid.json").is_file());
-        assert!(data.join("chipdb").join("chipdb-xc7a200t.bin").is_file());
-        assert!(!data.join(".tmp").exists(), "the staging folder is gone");
-        assert!(installed_dir(&data).join("artix7-xc7a200t").join("NOTICES.md").is_file());
+        assert!(data.join("prjxray-db").join("artix7").join("xc7a200t").join("tilegrid.json").fs_is_file());
+        assert!(data.join("chipdb").join("chipdb-xc7a200t.bin").fs_is_file());
+        assert!(!data.join(".tmp").fs_exists(), "the staging folder is gone");
+        assert!(installed_dir(&data).join("artix7-xc7a200t").join("NOTICES.md").fs_is_file());
         // the same pack again: DAT-010, exit 0
         let e = install(&data, &plan, false, &InstallOpts::default(), &|_| {}).unwrap_err();
         assert_eq!((e.id, e.exit_code()), ("DAT-010", 0));
@@ -1293,21 +1296,21 @@ mod tests {
         assert_eq!(rows.iter().find(|r| r.id == "artix7-xc7a200t").unwrap().status, Status::InstalledVerified);
         // remove: only the pack's files go; the default data stays
         remove(&data, "artix7-xc7a200t").unwrap();
-        assert!(!data.join("chipdb").join("chipdb-xc7a200t.bin").exists());
-        assert!(!record_path(&data, "artix7-xc7a200t").exists());
+        assert!(!data.join("chipdb").join("chipdb-xc7a200t.bin").fs_exists());
+        assert!(!record_path(&data, "artix7-xc7a200t").fs_exists());
         let after = snapshot(&data);
         assert!(after.iter().filter(|(k, _)| k.contains("xc7a100t")).eq(before.iter().filter(|(k, _)| k.contains("xc7a100t"))), "default data untouched");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     fn snapshot(root: &Path) -> BTreeMap<String, u64> {
-        fn go(d: &Path, root: &Path, m: &mut BTreeMap<String, u64>) { if let Ok(rd) = std::fs::read_dir(d) { for e in rd.flatten() { let p = e.path(); let rel = p.strip_prefix(root).unwrap().display().to_string(); if p.is_dir() { m.insert(format!("{rel}/"), 0); go(&p, root, m); } else { m.insert(rel, std::fs::metadata(&p).map(|x| x.len()).unwrap_or(0)); } } } }
+        fn go(d: &Path, root: &Path, m: &mut BTreeMap<String, u64>) { if let Ok(rd) = crate::fsx::read_dir(d) { for e in rd.flatten() { let p = e.path(); let rel = p.strip_prefix(root).unwrap().display().to_string(); if p.fs_is_dir() { m.insert(format!("{rel}/"), 0); go(&p, root, m); } else { m.insert(rel, crate::fsx::metadata(&p).map(|x| x.len()).unwrap_or(0)); } } } }
         let mut m = BTreeMap::new(); go(root, root, &mut m); m
     }
 
     #[test]
     fn unverified_needs_trust_and_refusals_leave_nothing() {
-        let d = tmp("unv"); let data = d.join("data"); std::fs::create_dir_all(&data).unwrap();
+        let d = tmp("unv"); let data = d.join("data"); crate::fsx::create_dir_all(&data).unwrap();
         let files = test_files(); let z = zip_of(&files, false, b"c"); let p = put_zip(&d, "u.zip", &z);
         let plan = inspect(&p, &Index::default(), None, &|_| {}).unwrap();
         assert_eq!(plan.verdict, Verdict::Unverified);
@@ -1317,55 +1320,55 @@ mod tests {
         let rec = install(&data, &plan, true, &InstallOpts::default(), &|_| {}).unwrap();
         assert_eq!(rec.verdict, "trusted-by-user");
         assert_eq!(list(&data, &Index::default()).iter().find(|r| r.id == "artix7-xc7a200t").unwrap().status, Status::InstalledTrusted);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn conflict_with_existing_data_is_dat008_and_changes_nothing() {
         let d = tmp("conf"); let data = d.join("data");
-        std::fs::create_dir_all(data.join("chipdb")).unwrap();
-        std::fs::write(data.join("chipdb").join("chipdb-xc7a200t.bin"), b"someone else's file").unwrap();
+        crate::fsx::create_dir_all(data.join("chipdb")).unwrap();
+        crate::fsx::write(data.join("chipdb").join("chipdb-xc7a200t.bin"), b"someone else's file").unwrap();
         let files = test_files(); let z = zip_of(&files, false, b""); let p = put_zip(&d, "c.zip", &z);
         let plan = inspect(&p, &index_for(&files, &z), None, &|_| {}).unwrap();
         let before = snapshot(&data);
         let e = install(&data, &plan, false, &InstallOpts::default(), &|_| {}).unwrap_err();
         assert_eq!(e.id, "DAT-008");
         assert_eq!(snapshot(&data), before);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn killed_import_leaves_only_tmp_and_a_retry_works() {
-        let d = tmp("kill"); let data = d.join("data"); std::fs::create_dir_all(&data).unwrap();
+        let d = tmp("kill"); let data = d.join("data"); crate::fsx::create_dir_all(&data).unwrap();
         let files = test_files(); let z = zip_of(&files, true, b""); let p = put_zip(&d, "k.zip", &z);
         let plan = inspect(&p, &index_for(&files, &z), None, &|_| {}).unwrap();
         let e = install(&data, &plan, false, &InstallOpts { stop_after_files: Some(3), ..Default::default() }, &|_| {}).unwrap_err();
         assert_eq!((e.id, e.key.as_str()), ("DAT-007", "killed"));
-        assert!(data.join(".tmp").is_dir(), "a killed process leaves the staging folder");
-        assert!(!data.join("chipdb").exists() && !data.join("prjxray-db").exists() && read_installed(&data, "artix7-xc7a200t").is_none(), "no partial pack");
+        assert!(data.join(".tmp").fs_is_dir(), "a killed process leaves the staging folder");
+        assert!(!data.join("chipdb").fs_exists() && !data.join("prjxray-db").fs_exists() && read_installed(&data, "artix7-xc7a200t").is_none(), "no partial pack");
         assert!(cleanup_tmp(&data));
-        assert!(!data.join(".tmp").exists());
+        assert!(!data.join(".tmp").fs_exists());
         install(&data, &plan, false, &InstallOpts::default(), &|_| {}).unwrap();
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn cancel_removes_the_staging_folder() {
-        let d = tmp("cancel"); let data = d.join("data"); std::fs::create_dir_all(&data).unwrap();
+        let d = tmp("cancel"); let data = d.join("data"); crate::fsx::create_dir_all(&data).unwrap();
         let files = test_files(); let z = zip_of(&files, false, b""); let p = put_zip(&d, "x.zip", &z);
         let plan = inspect(&p, &index_for(&files, &z), None, &|_| {}).unwrap();
         let flag = std::sync::Arc::new(AtomicBool::new(true));
         let e = install(&data, &plan, false, &InstallOpts { cancel: Some(flag), ..Default::default() }, &|_| {}).unwrap_err();
         assert_eq!(e.id, "DAT-007");
-        assert!(!data.join(".tmp").exists());
+        assert!(!data.join(".tmp").fs_exists());
         let flag2 = AtomicBool::new(true);
         assert_eq!(inspect(&p, &Index::default(), Some(&flag2), &|_| {}).unwrap_err().id, "DAT-007");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn remove_is_refused_while_a_build_holds_a_lock() {
-        let d = tmp("lock"); let data = d.join("data"); std::fs::create_dir_all(&data).unwrap();
+        let d = tmp("lock"); let data = d.join("data"); crate::fsx::create_dir_all(&data).unwrap();
         let files = test_files(); let z = zip_of(&files, false, b""); let p = put_zip(&d, "l.zip", &z);
         let plan = inspect(&p, &index_for(&files, &z), None, &|_| {}).unwrap();
         install(&data, &plan, false, &InstallOpts::default(), &|_| {}).unwrap();
@@ -1377,19 +1380,19 @@ mod tests {
         }
         assert!(!in_use(&data));
         remove(&data, "artix7-xc7a200t").unwrap();
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn remove_refuses_a_record_that_points_outside() {
-        let d = tmp("evilrec"); let data = d.join("data"); std::fs::create_dir_all(installed_dir(&data)).unwrap();
-        let victim = d.join("victim.txt"); std::fs::write(&victim, b"keep me").unwrap();
+        let d = tmp("evilrec"); let data = d.join("data"); crate::fsx::create_dir_all(installed_dir(&data)).unwrap();
+        let victim = d.join("victim.txt"); crate::fsx::write(&victim, b"keep me").unwrap();
         let rec = Installed { format: 1, id: "evil".into(), title: "x".into(), archive_sha256: "0".repeat(64), tree_sha256: "0".repeat(64), verdict: "verified".into(), date: "d".into(), units: vec!["../victim.txt".into()], files: vec![] };
-        std::fs::write(record_path(&data, "evil"), serde_json::to_string(&rec).unwrap()).unwrap();
+        crate::fsx::write(record_path(&data, "evil"), serde_json::to_string(&rec).unwrap()).unwrap();
         assert_eq!(remove(&data, "evil").unwrap_err().id, "DAT-004");
-        assert!(victim.is_file());
+        assert!(victim.fs_is_file());
         assert_eq!(remove(&data, "nope").unwrap_err().id, "DAT-013");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
@@ -1402,46 +1405,46 @@ mod tests {
         let r = trust_read(&d);
         assert_eq!(r.iter().map(|x| x.verdict.as_str()).collect::<Vec<_>>(), ["verified", "trusted-by-user", "declined"]);
         assert_eq!(r[0].source, "t.zip", "the file name only, never a full path");
-        assert!(!std::fs::read_to_string(trust_path(&d)).unwrap().contains(&d.display().to_string()));
+        assert!(!crate::fsx::read_to_string(trust_path(&d)).unwrap().contains(&d.display().to_string()));
         trust_clear(&d).unwrap();
         assert!(trust_read(&d).is_empty());
         trust_clear(&d).unwrap();
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn unicode_spaces_and_ampersand_in_the_pack_path() {
-        let d = tmp("odd"); let data = d.join("data"); std::fs::create_dir_all(&data).unwrap();
-        let odd = d.join("Lab & Übung ä"); std::fs::create_dir_all(&odd).unwrap();
+        let d = tmp("odd"); let data = d.join("data"); crate::fsx::create_dir_all(&data).unwrap();
+        let odd = d.join("Lab & Übung ä"); crate::fsx::create_dir_all(&odd).unwrap();
         let files = test_files(); let z = zip_of(&files, true, b""); let p = put_zip(&odd, "pack 1 & 2 ä.zip", &z);
         let plan = inspect(&p, &index_for(&files, &z), None, &|_| {}).unwrap();
         assert_eq!(plan.verdict, Verdict::Verified);
         install(&data, &plan, false, &InstallOpts::default(), &|_| {}).unwrap();
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn folder_with_a_junction_or_link_is_refused() {
         // only meaningful where links can be made: a directory symlink needs privilege on Windows, so the test tries and skips quietly
         let d = tmp("junc"); let files = test_files(); write_folder(&d.join("pack"), &files).unwrap();
-        let target = d.join("elsewhere"); std::fs::create_dir_all(&target).unwrap();
+        let target = d.join("elsewhere"); crate::fsx::create_dir_all(&target).unwrap();
         #[cfg(windows)]
         let made = std::os::windows::fs::symlink_dir(&target, d.join("pack").join("chipdb-link")).is_ok();
         #[cfg(not(windows))]
         let made = std::os::unix::fs::symlink(&target, d.join("pack").join("chipdb-link")).is_ok();
         if made { assert_eq!(inspect(&d.join("pack"), &Index::default(), None, &|_| {}).unwrap_err().id, "DAT-004"); } else { eprintln!("skipped: cannot create a symbolic link here"); }
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
     fn scan_import_dir_lists_zips_and_folders() {
-        let d = tmp("scan"); let data = d.join("data"); let imp = data.join("packs-import"); std::fs::create_dir_all(&imp).unwrap();
-        std::fs::write(imp.join("a.zip"), b"x").unwrap(); std::fs::write(imp.join("note.txt"), b"x").unwrap();
-        std::fs::create_dir_all(imp.join("folderpack")).unwrap(); std::fs::write(imp.join("folderpack").join("datapack.json"), b"{}").unwrap();
-        std::fs::create_dir_all(imp.join("empty")).unwrap();
+        let d = tmp("scan"); let data = d.join("data"); let imp = data.join("packs-import"); crate::fsx::create_dir_all(&imp).unwrap();
+        crate::fsx::write(imp.join("a.zip"), b"x").unwrap(); crate::fsx::write(imp.join("note.txt"), b"x").unwrap();
+        crate::fsx::create_dir_all(imp.join("folderpack")).unwrap(); crate::fsx::write(imp.join("folderpack").join("datapack.json"), b"{}").unwrap();
+        crate::fsx::create_dir_all(imp.join("empty")).unwrap();
         let v = scan_import_dir(&data);
         assert_eq!(v.iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect::<Vec<_>>(), ["a.zip", "folderpack"]);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]
@@ -1451,9 +1454,9 @@ mod tests {
         assert_eq!(fabric_of("xc7a200tfbg484-1"), "xc7a200t");
         let d = tmp("gate"); let tools = crate::bundle::Tools::from_bundle(&d);
         assert_eq!(part_gate(&tools, "xc7a200tfbg484-1").unwrap_err().id, "DAT-005");
-        std::fs::create_dir_all(tools.prjxray.join("xc7a200t")).unwrap(); std::fs::write(tools.prjxray.join("xc7a200t").join("tilegrid.json"), b"{}").unwrap();
-        std::fs::create_dir_all(tools.prjxray.join("xc7a200tfbg484-1")).unwrap(); std::fs::create_dir_all(&tools.chipdb_dir).unwrap(); std::fs::write(tools.chipdb("xc7a200t"), b"x").unwrap();
+        crate::fsx::create_dir_all(tools.prjxray.join("xc7a200t")).unwrap(); crate::fsx::write(tools.prjxray.join("xc7a200t").join("tilegrid.json"), b"{}").unwrap();
+        crate::fsx::create_dir_all(tools.prjxray.join("xc7a200tfbg484-1")).unwrap(); crate::fsx::create_dir_all(&tools.chipdb_dir).unwrap(); crate::fsx::write(tools.chipdb("xc7a200t"), b"x").unwrap();
         assert!(part_gate(&tools, "xc7a200tfbg484-1").is_ok());
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 }

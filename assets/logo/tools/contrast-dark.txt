@@ -1,0 +1,29 @@
+panel #1A1E25
+  navy   #EEF4FC 15.11
+  blue   #6DB4F7 7.58
+  tile   #5679AC 3.76
+  alt    #7C96BB 5.52
+  surf   #0D1A33 1.04
+  mesh   #8F949B 5.47
+editor #16191F
+  navy   #EEF4FC 15.91
+  blue   #6DB4F7 7.98
+  tile   #5679AC 3.96
+  alt    #7C96BB 5.82
+  surf   #0D1A33 1.02
+  mesh   #8D9199 5.57
+black #000000
+  navy   #EEF4FC 18.98
+  blue   #6DB4F7 9.52
+  tile   #5679AC 4.73
+  alt    #7C96BB 6.94
+  surf   #0D1A33 1.21
+  mesh   #83868B 5.75
+grey #2B2B2B
+  navy   #EEF4FC 12.80
+  blue   #6DB4F7 6.42
+  tile   #5679AC 3.19
+  alt    #7C96BB 4.68
+  surf   #0D1A33 1.22
+  mesh   #969A9E 5.00
+text S0 (ink on node card): surf on navy 15.65 ; surf on blue 7.85

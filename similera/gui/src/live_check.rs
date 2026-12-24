@@ -6,7 +6,7 @@
 // Measured on this PC (MINI-CPU, 9 design files): one lint run takes 192-208 ms (20 runs), so a pause of 700 ms is the main delay.
 use similera_core::lint::LiveJob;
 use similera_core::messages::{Msg, Sev};
-use std::time::{Duration, Instant};
+use std::time::Duration; use web_time::Instant;
 
 /// The pause in typing after which the check starts.
 pub const PAUSE_MS: u64 = 700;

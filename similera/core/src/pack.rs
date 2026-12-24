@@ -12,6 +12,7 @@
 // Trust model (5.1.2): packs are trusted and ship with the program; the checks below catch an author's mistakes, they are not a security
 // boundary. Not done here, left to GS-13: the `PCK-022` template-line guard, junction and reparse-point containment, `validate-pack`
 // output text, exit code 5, discovery in the GUI.
+use crate::fsx::PathExt as _;
 use crate::bundle::Tools;
 use crate::flow::Cfg;
 use crate::messages::{Msg, Sev};
@@ -108,7 +109,7 @@ pub fn sha256_hex(data: &[u8]) -> String { let mut s = Sha256::new(); s.update(d
 /// SHA-256 (lower-case hex) and size of a file, read in 1 MiB pieces.
 pub fn sha256_file(p: &Path) -> std::io::Result<(String, u64)> {
     use std::io::Read;
-    let mut f = std::fs::File::open(p)?;
+    let mut f = crate::fsx::File::open(p)?;
     let mut s = Sha256::new();
     let mut buf = vec![0u8; 1 << 20];
     let mut n_total = 0u64;
@@ -355,7 +356,7 @@ fn check_step(rep: &mut CheckReport, name: &str, s: &StepDef, dir: &Path) {
             Ok(p) => p,
             Err(e) => { rep.push(PackError::new("PCK-005", format!("flow.{name}.script"), e)); return; }
         };
-        match std::fs::read_to_string(&path) {
+        match crate::fsx::read_to_string(&path) {
             Err(_) => rep.push(PackError::new("PCK-005", script.clone(), "the template file is missing")),
             Ok(t) => {
                 if let Err(bad) = placeholders_of(&t) { rep.push(PackError::new("PCK-007", script.clone(), format!("unknown placeholder `{{{bad}}}`"))); }
@@ -368,10 +369,10 @@ fn check_step(rep: &mut CheckReport, name: &str, s: &StepDef, dir: &Path) {
 /// Checks the device pack in `dir` (the folder holds `pack.json`) and returns the pack (if it parsed) and the report.
 pub fn check_device_pack(dir: &Path, opts: &CheckOpts) -> (Option<DevicePack>, CheckReport) {
     let mut rep = CheckReport { kind: "device".into(), ..Default::default() };
-    let has_board = dir.join("board.json").is_file();
+    let has_board = dir.join("board.json").fs_is_file();
     let manifest = dir.join("pack.json");
-    if has_board && manifest.is_file() { rep.push(PackError::new("PCK-017", "pack.json", "the folder holds both pack.json and board.json")); return (None, rep); }
-    let text = match std::fs::read_to_string(&manifest) {
+    if has_board && manifest.fs_is_file() { rep.push(PackError::new("PCK-017", "pack.json", "the folder holds both pack.json and board.json")); return (None, rep); }
+    let text = match crate::fsx::read_to_string(&manifest) {
         Ok(t) => t,
         Err(_) => { rep.push(PackError::new("PCK-005", "pack.json", format!("not found in {}", dir.display()))); return (None, rep); }
     };
@@ -430,7 +431,7 @@ pub fn check_device_pack(dir: &Path, opts: &CheckOpts) -> (Option<DevicePack>, C
         let base = Path::new(&c.file).file_name().map(|n| n.to_os_string()).unwrap_or_default();
         let mut candidates = vec![dir.join(&c.file)];
         candidates.extend(opts.chipdb_dirs.iter().map(|d| d.join(&base)));
-        let found = candidates.into_iter().find(|p| p.is_file());
+        let found = candidates.into_iter().find(|p| p.fs_is_file());
         let (state, at) = match found {
             None => {
                 if c.optional { (ChipdbState::OptionalAbsent, None) }
@@ -439,7 +440,7 @@ pub fn check_device_pack(dir: &Path, opts: &CheckOpts) -> (Option<DevicePack>, C
                     (ChipdbState::Missing, None)
                 }
             }
-            Some(p) if opts.skip_hash => match std::fs::metadata(&p) {
+            Some(p) if opts.skip_hash => match crate::fsx::metadata(&p) {
                 Err(e) => { rep.push(PackError::new("PCK-005", c.file.clone(), format!("cannot be read: {e}"))); (ChipdbState::Missing, Some(p)) }
                 Ok(m) if m.len() != c.bytes => { rep.push(PackError::new("PCK-002", c.file.clone(), format!("size {} (manifest {})", m.len(), c.bytes))); (ChipdbState::Mismatch, Some(p)) }
                 Ok(_) => (ChipdbState::Skipped, Some(p)),
@@ -464,7 +465,7 @@ pub fn check_device_pack(dir: &Path, opts: &CheckOpts) -> (Option<DevicePack>, C
 /// licence. The drawing, `default.xdc` and the dialect checks (PCK-020, 021, 023) are GS-13.
 pub fn check_board_pack(dir: &Path, devices: &[DevicePack]) -> CheckReport {
     let mut rep = CheckReport { kind: "board".into(), ..Default::default() };
-    let text = match std::fs::read_to_string(dir.join("board.json")) {
+    let text = match crate::fsx::read_to_string(dir.join("board.json")) {
         Ok(t) => t,
         Err(_) => { rep.push(PackError::new("PCK-005", "board.json", format!("not found in {}", dir.display()))); return rep; }
     };
@@ -479,13 +480,13 @@ pub fn check_board_pack(dir: &Path, devices: &[DevicePack]) -> CheckReport {
 fn check_board_files(dir: &Path, text: &str, rep: &mut CheckReport) {
     let Ok(v) = serde_json::from_str::<Value>(text) else { return };
     if let Some(name) = v.get("drawing").and_then(|x| x.as_str()) {
-        match packcheck::contained(dir, name).and_then(|p| std::fs::read_to_string(&p).map_err(|_| format!("`{name}` is missing"))) {
+        match packcheck::contained(dir, name).and_then(|p| crate::fsx::read_to_string(&p).map_err(|_| format!("`{name}` is missing"))) {
             Err(e) => rep.push(PackError::new("PCK-005", "drawing", e)),
             Ok(svg) => { let bad = packcheck::check_svg(&svg); if !bad.is_empty() { rep.push(PackError::new("PCK-020", name.to_string(), format!("the drawing is refused: {}", bad.join("; ")))); } }
         }
     }
     if let Some(name) = v.get("default_xdc").and_then(|x| x.as_str()) {
-        match packcheck::contained(dir, name).and_then(|p| std::fs::read_to_string(&p).map_err(|_| format!("`{name}` is missing"))) {
+        match packcheck::contained(dir, name).and_then(|p| crate::fsx::read_to_string(&p).map_err(|_| format!("`{name}` is missing"))) {
             Err(e) => rep.push(PackError::new("PCK-005", "default_xdc", e)),
             Ok(xdc) => {
                 let diffs = xdc_disagreements(&v, &xdc);
@@ -586,7 +587,7 @@ pub fn check_board_text(text: &str, devices: &[DevicePack], mut rep: CheckReport
 
 /// `pack.json` or `board.json` decides the kind by the file name (5.1.6): runs the matching check on the folder.
 pub fn load_and_check(dir: &Path, opts: &CheckOpts, devices: &[DevicePack]) -> CheckReport {
-    let (d, b) = (dir.join("pack.json").is_file(), dir.join("board.json").is_file());
+    let (d, b) = (dir.join("pack.json").fs_is_file(), dir.join("board.json").fs_is_file());
     match (d, b) {
         (true, true) => { let mut r = CheckReport::default(); r.push(PackError::new("PCK-017", dir.display().to_string(), "the folder holds both pack.json and board.json")); r }
         (true, false) => check_device_pack(dir, opts).1,
@@ -627,7 +628,7 @@ pub fn read_sources(designs: &[PathBuf], top: &str) -> String {
     if designs.iter().any(|p| is_sv(p)) {
         // N-07: a Verilog file that instantiates Xilinx primitives (a clocking wrapper with an MMCM) is read first by the Verilog reader, which
         // keeps the primitives' real-valued parameters; the SystemVerilog reader then finds its module as a known one [M: n07-probe.md part C]
-        let prim = |p: &PathBuf| !is_sv(p) && std::fs::read_to_string(p).map_or(false, |t| !crate::timingcons::primitives_in(&t).is_empty());
+        let prim = |p: &PathBuf| !is_sv(p) && crate::fsx::read_to_string(p).map_or(false, |t| !crate::timingcons::primitives_in(&t).is_empty());
         let mut s = String::new();
         for p in designs.iter().filter(|p| prim(p)) { s.push_str(&format!("read_verilog {}\n", qp(p))); }
         s.push_str(&format!("read_slang --top {top}"));
@@ -815,7 +816,7 @@ fn parts_detail(pack: &DevicePack, present: &dyn Fn(&ChipdbDef) -> bool) -> Stri
 }
 
 fn sorted_subdirs(d: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(d).map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default();
+    let mut v: Vec<PathBuf> = crate::fsx::read_dir(d).map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.fs_is_dir()).collect()).unwrap_or_default();
     v.sort();
     v
 }
@@ -830,7 +831,7 @@ impl Registry {
         let incomplete = ARTIX7_PACK_JSON.contains(SENTINEL);
         let mut reg = Registry::empty(tools);
         let cdir = reg.tools.chipdb_dir.clone();
-        let detail = parts_detail(&pack, &|c| cdir.join(Path::new(&c.file).file_name().unwrap_or_default()).is_file());
+        let detail = parts_detail(&pack, &|c| cdir.join(Path::new(&c.file).file_name().unwrap_or_default()).fs_is_file());
         reg.entries.push(ListEntry { kind: "device".into(), id: pack.id.clone(), folder: "(built in)".into(), title: pack.title.clone(), detail, state: if incomplete { EntryState::Incomplete } else { EntryState::Ok }, reasons: vec![] });
         reg.packs.push(Loaded { pack, dir: None, synth_tpl: ARTIX7_SYNTH_TPL.into(), netlist_tpl: Some(ARTIX7_NETLIST_TPL.into()), sha: sha256_hex(ARTIX7_PACK_JSON.as_bytes()), pack_json: ARTIX7_PACK_JSON.into(), incomplete });
         for t in [crate::board::NEXYS_A7_100, crate::board::NEXYS_A7_50] {
@@ -853,7 +854,7 @@ impl Registry {
         let opts = CheckOpts { allow_missing_chipdb: true, chipdb_dirs: vec![tools.chipdb_dir.clone()], skip_hash: true };
         let mut found: Vec<(String, PathBuf, DevicePack, CheckReport)> = vec![];
         for d in sorted_subdirs(packs) {
-            if !d.join("pack.json").is_file() && !d.join("board.json").is_file() { continue; }
+            if !d.join("pack.json").fs_is_file() && !d.join("board.json").fs_is_file() { continue; }
             let name = folder_name(&d);
             let (pack, rep) = check_device_pack(&d, &opts);
             match pack {
@@ -875,14 +876,14 @@ impl Registry {
                 reg.entries.push(ListEntry { kind: "device".into(), id: pack.id.clone(), folder: name, title: pack.title.clone(), detail: String::new(), state: EntryState::Refused, reasons: vec![e] });
                 continue;
             }
-            let read = |f: &Option<String>| f.as_ref().and_then(|f| std::fs::read_to_string(d.join(f)).ok());
+            let read = |f: &Option<String>| f.as_ref().and_then(|f| crate::fsx::read_to_string(d.join(f)).ok());
             let synth_tpl = pack.flow.as_ref().and_then(|f| read(&f.synth.script)).unwrap_or_default();
             let netlist_tpl = pack.flow.as_ref().and_then(|f| f.netlist.as_ref()).and_then(|n| read(&n.script));
-            let bytes = std::fs::read(d.join("pack.json")).unwrap_or_default();
+            let bytes = crate::fsx::read(d.join("pack.json")).unwrap_or_default();
             let (sha, pack_json) = (sha256_hex(&bytes), String::from_utf8_lossy(&bytes).to_string());
             let incomplete = !rep.warnings.is_empty();
             let cdir = tools.chipdb_dir.clone();
-            let detail = parts_detail(&pack, &|c| { let base = Path::new(&c.file).file_name().unwrap_or_default().to_os_string(); d.join(&c.file).is_file() || cdir.join(&base).is_file() });
+            let detail = parts_detail(&pack, &|c| { let base = Path::new(&c.file).file_name().unwrap_or_default().to_os_string(); d.join(&c.file).fs_is_file() || cdir.join(&base).fs_is_file() });
             reg.entries.push(ListEntry { kind: "device".into(), id: pack.id.clone(), folder: name, title: pack.title.clone(), detail,
                 state: if incomplete { EntryState::Incomplete } else { EntryState::Ok }, reasons: rep.warnings.clone() });
             devices.push(pack.clone());
@@ -891,7 +892,7 @@ impl Registry {
         // boards: checked against the device packs that are valid and unique
         let mut bfound: Vec<(String, PathBuf, String, CheckReport)> = vec![];
         for d in sorted_subdirs(boards) {
-            if !d.join("board.json").is_file() && !d.join("pack.json").is_file() { continue; }
+            if !d.join("board.json").fs_is_file() && !d.join("pack.json").fs_is_file() { continue; }
             let name = folder_name(&d);
             let rep = check_board_pack(&d, &devices);
             if !rep.ok() {
@@ -900,7 +901,7 @@ impl Registry {
                 reg.entries.push(ListEntry { kind: "board".into(), id, folder: name, title: String::new(), detail: String::new(), state: EntryState::Refused, reasons: rep.errors });
                 continue;
             }
-            let Ok(text) = std::fs::read_to_string(d.join("board.json")) else { continue };
+            let Ok(text) = crate::fsx::read_to_string(d.join("board.json")) else { continue };
             bfound.push((name, d, text, rep));
         }
         let bids: Vec<String> = bfound.iter().filter_map(|b| board_info(&b.2, false).map(|i| i.id)).collect();
@@ -975,7 +976,7 @@ impl Registry {
         ctx.verbosity = level;
         // chip database: the pack folder first, else the bundle's data/chipdb (where today's bundle keeps the files)
         let base = Path::new(&cdb.file).file_name().map(|n| n.to_os_string()).unwrap_or_default();
-        let in_pack = l.dir.as_ref().map(|d| d.join(&cdb.file)).filter(|f| f.is_file());
+        let in_pack = l.dir.as_ref().map(|d| d.join(&cdb.file)).filter(|f| f.fs_is_file());
         ctx.chipdb = in_pack.unwrap_or_else(|| self.tools.chipdb_dir.join(&base));
         ctx.xray_db = PathBuf::from(ctx.expand(&p.xray_db, false)?);
         if let Some(n) = &flow.netlist { if let Some(sm) = &n.sim_models { ctx.sim_models = Some(PathBuf::from(ctx.expand(sm, false)?)); } }
@@ -1050,7 +1051,7 @@ pub fn shipped_dirs(tools: &Tools) -> Option<(PathBuf, PathBuf)> {
             return Some((PathBuf::from(p), b));
         }
     }
-    let has = |d: &Path| sorted_subdirs(d).iter().any(|s| s.join("pack.json").is_file());
+    let has = |d: &Path| sorted_subdirs(d).iter().any(|s| s.join("pack.json").fs_is_file());
     let mut roots = vec![tools.root.clone()];
     if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) { roots.push(d); }
     roots.into_iter().map(|r| (r.join("packs"), r.join("boards"))).find(|(p, _)| has(p))
@@ -1095,7 +1096,7 @@ impl PackResolver for DefaultResolver {
 /// Checks the chip database a run is about to use (spec 5.1.5: hashed at each run start, no cache). Missing file: `Ok(false)` (the tool will say
 /// so itself, as it always did); present and equal: `Ok(true)`; present but another size or hash: `PCK-002`.
 pub fn verify_chipdb(rf: &ResolvedFlow) -> Result<bool, PackError> {
-    if !rf.chipdb.is_file() || rf.chipdb_sha256.is_empty() { return Ok(false); }
+    if !rf.chipdb.fs_is_file() || rf.chipdb_sha256.is_empty() { return Ok(false); }
     let (h, n) = sha256_file(&rf.chipdb).map_err(|e| PackError::new("PCK-005", rf.chipdb.display().to_string(), format!("cannot be read: {e}")))?;
     if n != rf.chipdb_bytes || !h.eq_ignore_ascii_case(&rf.chipdb_sha256) {
         return Err(PackError::new("PCK-002", rf.chipdb.display().to_string(), format!("size {n} (manifest {}), sha256 {h} (manifest {})", rf.chipdb_bytes, rf.chipdb_sha256)));
@@ -1123,14 +1124,14 @@ mod tests {
     fn pack_dir() -> PathBuf { Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("packs").join("artix7") }
     fn boards_dir() -> PathBuf { Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("boards") }
     fn tmp(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("similera-pack-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-pack-{tag}-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(&d).unwrap();
         d
     }
     fn copy_pack(tag: &str) -> PathBuf {
         let d = tmp(tag);
-        for f in ["pack.json", "synth.ys.tpl", "netlist.ys.tpl"] { std::fs::copy(pack_dir().join(f), d.join(f)).unwrap(); }
+        for f in ["pack.json", "synth.ys.tpl", "netlist.ys.tpl"] { crate::fsx::copy(pack_dir().join(f), d.join(f)).unwrap(); }
         d
     }
     fn lax() -> CheckOpts { CheckOpts { allow_missing_chipdb: true, chipdb_dirs: vec![], skip_hash: false } }
@@ -1189,13 +1190,13 @@ mod tests {
     /// Passes on both bundle variants: the default trimmed bundle (only the 100T chip database) and one that also has the optional 50T one.
     #[test]
     fn chipdb_verified_against_bundle_when_present() {
-        let Some(b) = crate::bundle::find(None).filter(|b| b.join("data").join("chipdb").is_dir()) else { eprintln!("skipped (chipdb absent): SIMILERA_BUNDLE not set"); return };
+        let Some(b) = crate::bundle::find(None).filter(|b| b.join("data").join("chipdb").fs_is_dir()) else { eprintln!("skipped (chipdb absent): SIMILERA_BUNDLE not set"); return };
         let cdir = b.join("data").join("chipdb");
         let opts = CheckOpts { allow_missing_chipdb: false, chipdb_dirs: vec![cdir.clone()], skip_hash: false };
         let (_, rep) = check_device_pack(&pack_dir(), &opts);
         assert!(rep.ok(), "{:?}", rep.errors);
         for c in &rep.chipdb {
-            let present = cdir.join(Path::new(&c.file).file_name().unwrap()).is_file();
+            let present = cdir.join(Path::new(&c.file).file_name().unwrap()).fs_is_file();
             match (c.id.as_str(), present) {
                 ("chipdb-xc7a100t", p) => assert!(p && c.state == ChipdbState::Verified, "the required 100T database must be in the bundle and verify: {c:?}"),
                 (_, true) => assert_eq!(c.state, ChipdbState::Verified, "an optional database that is present is still verified: {c:?}"),
@@ -1211,11 +1212,11 @@ mod tests {
         let d = copy_pack("optabs");
         let mut v: Value = serde_json::from_str(ARTIX7_PACK_JSON).unwrap();
         for c in v["chipdbs"].as_array_mut().unwrap() { c["optional"] = Value::from(true); }
-        std::fs::write(d.join("pack.json"), serde_json::to_string_pretty(&v).unwrap()).unwrap();
+        crate::fsx::write(d.join("pack.json"), serde_json::to_string_pretty(&v).unwrap()).unwrap();
         let (_, rep) = check_device_pack(&d, &CheckOpts::default());
         assert!(rep.ok(), "{:?}", rep.errors);
         assert!(rep.chipdb.iter().all(|c| c.state == ChipdbState::OptionalAbsent), "{:?}", rep.chipdb);
-        let _ = std::fs::remove_dir_all(d);
+        let _ = crate::fsx::remove_dir_all(d);
     }
 
     #[test]
@@ -1226,50 +1227,50 @@ mod tests {
         assert_eq!(rep.errors.iter().filter(|e| e.id == "PCK-005").count(), 1, "{:?}", rep.errors);
         assert!(rep.chipdb.iter().any(|c| c.id == "chipdb-xc7a100t" && c.state == ChipdbState::Missing), "{:?}", rep.chipdb);
         // an OPTIONAL database that is present with other content is an error, not skipped
-        std::fs::create_dir_all(d.join("chipdb")).unwrap();
-        std::fs::write(d.join("chipdb").join("chipdb-xc7a50t.bin"), b"not the real 50T database").unwrap();
+        crate::fsx::create_dir_all(d.join("chipdb")).unwrap();
+        crate::fsx::write(d.join("chipdb").join("chipdb-xc7a50t.bin"), b"not the real 50T database").unwrap();
         let (_, rep) = check_device_pack(&d, &lax());
         assert!(rep.errors.iter().any(|e| e.id == "PCK-002" && e.key.contains("50t")), "{:?}", rep.errors);
         assert!(rep.chipdb.iter().any(|c| c.id == "chipdb-xc7a50t" && c.state == ChipdbState::Mismatch), "{:?}", rep.chipdb);
-        let _ = std::fs::remove_dir_all(d);
+        let _ = crate::fsx::remove_dir_all(d);
     }
 
     #[test]
     fn listing_notes_an_optional_part_that_is_not_installed() {
         let t = tmp("optlist");
         let bundle = t.join("b");
-        std::fs::create_dir_all(bundle.join("data").join("chipdb")).unwrap();
+        crate::fsx::create_dir_all(bundle.join("data").join("chipdb")).unwrap();
         let reg = Registry::builtin(Tools::from_bundle(&bundle));
         let e = reg.listing().iter().find(|e| e.id == "artix7").expect("the built-in pack is listed");
         assert!(e.detail.contains("xc7a50tcsg324-1 (optional, not installed)"), "{}", e.detail);
         assert!(!e.detail.contains("xc7a100tcsg324-1 (optional"), "the required 100T part carries no optional note: {}", e.detail);
         // with the optional file present the note goes away
-        std::fs::write(bundle.join("data").join("chipdb").join("chipdb-xc7a50t.bin"), b"x").unwrap();
+        crate::fsx::write(bundle.join("data").join("chipdb").join("chipdb-xc7a50t.bin"), b"x").unwrap();
         let reg = Registry::builtin(Tools::from_bundle(&bundle));
         let e = reg.listing().iter().find(|e| e.id == "artix7").unwrap();
         assert!(!e.detail.contains("optional, not installed"), "{}", e.detail);
-        let _ = std::fs::remove_dir_all(t);
+        let _ = crate::fsx::remove_dir_all(t);
     }
 
     #[test]
     fn tampered_chipdb_is_pck002() {
         let d = copy_pack("tamper");
-        std::fs::create_dir_all(d.join("chipdb")).unwrap();
-        std::fs::write(d.join("chipdb").join("chipdb-xc7a100t.bin"), b"not the real database").unwrap();
+        crate::fsx::create_dir_all(d.join("chipdb")).unwrap();
+        crate::fsx::write(d.join("chipdb").join("chipdb-xc7a100t.bin"), b"not the real database").unwrap();
         let (_, rep) = check_device_pack(&d, &lax());
         assert_eq!(rep.errors.len(), 1, "{:?}", rep.errors);
         assert_eq!(rep.errors[0].id, "PCK-002");
         assert!(rep.chipdb.iter().any(|c| c.state == ChipdbState::Mismatch));
-        let _ = std::fs::remove_dir_all(d);
+        let _ = crate::fsx::remove_dir_all(d);
     }
 
     fn edit(tag: &str, f: impl FnOnce(&mut Value)) -> CheckReport {
         let d = copy_pack(tag);
         let mut v: Value = serde_json::from_str(ARTIX7_PACK_JSON).unwrap();
         f(&mut v);
-        std::fs::write(d.join("pack.json"), serde_json::to_string_pretty(&v).unwrap()).unwrap();
+        crate::fsx::write(d.join("pack.json"), serde_json::to_string_pretty(&v).unwrap()).unwrap();
         let (_, rep) = check_device_pack(&d, &lax());
-        let _ = std::fs::remove_dir_all(d);
+        let _ = crate::fsx::remove_dir_all(d);
         rep
     }
     fn only_error(rep: &CheckReport, id: &str) {
@@ -1298,16 +1299,16 @@ mod tests {
         let (p, rep) = check_device_pack(&d, &lax());
         assert!(p.is_none());
         only_error(&rep, "PCK-005");
-        std::fs::write(d.join("pack.json"), "{ not json").unwrap();
+        crate::fsx::write(d.join("pack.json"), "{ not json").unwrap();
         only_error(&check_device_pack(&d, &lax()).1, "PCK-008");
-        std::fs::write(d.join("pack.json"), ARTIX7_PACK_JSON).unwrap();
+        crate::fsx::write(d.join("pack.json"), ARTIX7_PACK_JSON).unwrap();
         // the template files named by the manifest are missing
         let rep = check_device_pack(&d, &lax()).1;
         assert!(rep.errors.iter().all(|e| e.id == "PCK-005") && rep.errors.len() == 2, "{:?}", rep.errors);
         // both manifests in one folder
-        std::fs::write(d.join("board.json"), "{}").unwrap();
+        crate::fsx::write(d.join("board.json"), "{}").unwrap();
         only_error(&check_device_pack(&d, &lax()).1, "PCK-017");
-        let _ = std::fs::remove_dir_all(d);
+        let _ = crate::fsx::remove_dir_all(d);
     }
 
     #[test]

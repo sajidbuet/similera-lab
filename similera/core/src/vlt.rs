@@ -13,6 +13,7 @@
 // folder, the OSS CAD Suite in `%LOCALAPPDATA%\Programs\oss-cad-suite`; g++: `SIMILERA_CXX` (the g++.exe), the bundle's `mingw64\bin`, the
 // scoop MinGW in `%USERPROFILE%\scoop\apps\mingw\current\bin`, then PATH. From rc.4 the bundle carries both (`oss\bin\verilator_bin.exe`,
 // `oss\share\verilator`, `mingw64\`: tools\make-bundle.ps1), so a student PC needs neither installed.
+use crate::fsx::PathExt as _;
 use std::path::{Path, PathBuf};
 
 /// The programs the Verilator engine needs.
@@ -28,7 +29,7 @@ pub struct VltTools {
 
 fn suite(dir: &Path) -> Option<(PathBuf, PathBuf, PathBuf)> {
     let (bin, root) = (dir.join("bin").join("verilator_bin.exe"), dir.join("share").join("verilator"));
-    (bin.is_file() && root.join("include").join("verilated.cpp").is_file()).then(|| (bin, root, dir.join("lib")))
+    (bin.fs_is_file() && root.join("include").join("verilated.cpp").fs_is_file()).then(|| (bin, root, dir.join("lib")))
 }
 
 /// Find Verilator and g++ (see the module notes for the order); None names what is missing.
@@ -45,7 +46,7 @@ pub fn find(bundle: &Path) -> Result<VltTools, String> {
     gpps.push(bundle.join("mingw64").join("bin").join("g++.exe"));
     if let Some(h) = env("USERPROFILE") { gpps.push(h.join("scoop").join("apps").join("mingw").join("current").join("bin").join("g++.exe")); }
     if let Some(path) = std::env::var_os("PATH") { gpps.extend(std::env::split_paths(&path).map(|d| d.join("g++.exe"))); }
-    let gpp = gpps.iter().find(|g| g.is_file()).cloned()
+    let gpp = gpps.iter().find(|g| g.fs_is_file()).cloned()
         .ok_or_else(|| "a C++ compiler (g++) was not found: Verilator needs one. Install MinGW-w64 GCC, or set SIMILERA_CXX to its g++.exe.".to_string())?;
     Ok(VltTools { verilator, root, dll_dir, gpp })
 }
@@ -108,7 +109,7 @@ pub fn runtime_files(kind: Kind) -> &'static [&'static str] {
 }
 
 fn stamp(p: &Path) -> String {
-    std::fs::metadata(p).map(|m| format!("{}:{}", m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs()))).unwrap_or_default()
+    crate::fsx::metadata(p).map(|m| format!("{}:{}", m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs()))).unwrap_or_default()
 }
 
 /// A short hex key of some text (for cache folder names; stable within one build of SIMILERA).
@@ -121,7 +122,7 @@ pub fn key(parts: &[&str]) -> String {
 
 /// The runtime cache folder of these tools and this kind (under `%LOCALAPPDATA%\SIMILERA`, else the temp folder).
 pub fn runtime_dir(t: &VltTools, kind: Kind) -> PathBuf {
-    let base = std::env::var("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|_| std::env::temp_dir());
+    let base = std::env::var("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|_| crate::fsx::temp_dir());
     let k = key(&[&stamp(&t.verilator), &t.gpp.display().to_string(), &stamp(&t.gpp), &cxx_flags(t, kind).join(" ")]);
     base.join("SIMILERA").join("verilator-rt").join(k)
 }
@@ -166,12 +167,12 @@ pub fn runtime(t: &VltTools, kind: Kind, cancel: Option<&std::sync::atomic::Atom
     let dir = runtime_dir(t, kind);
     let files = runtime_files(kind);
     let objs: Vec<PathBuf> = files.iter().map(|n| dir.join(format!("{n}.o"))).collect();
-    if objs.iter().all(|o| o.is_file()) && dir.join("ok").is_file() { return Ok(objs); }
+    if objs.iter().all(|o| o.fs_is_file()) && dir.join("ok").fs_is_file() { return Ok(objs); }
     log(&format!("  Verilator: compiling its runtime once for this PC (about 10 to 25 s) into {}", dir.display()));
-    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    crate::fsx::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let jobs: Vec<(PathBuf, PathBuf)> = files.iter().map(|n| (t.root.join("include").join(format!("{n}.cpp")), dir.join(format!("{n}.o")))).collect();
     compile_all(t, kind, &jobs, &[], &dir, cancel).map_err(|e| format!("compiling Verilator's runtime failed:\n{}", e.join("\n")))?;
-    let _ = std::fs::write(dir.join("ok"), "");
+    let _ = crate::fsx::write(dir.join("ok"), "");
     Ok(objs)
 }
 
@@ -212,20 +213,20 @@ pub const PGO_TRAIN_NS: u64 = 10_000_000;
 /// (report 74). Any failure of these steps keeps the plain program and says so in the log.
 pub fn build_pgo(t: &VltTools, kind: Kind, cache: &Path, tb: &Path, top: &str, main_cpp: Option<&str>, sources: &[(PathBuf, String)], include: &Path,
                  pgo: bool, run: &mut Option<crate::runlog::Run>, cancel: Option<&std::sync::atomic::AtomicBool>, log: &mut dyn FnMut(&str)) -> Result<Built, String> {
-    let t0 = std::time::Instant::now();
-    let mut tb_text = std::fs::read_to_string(tb).map_err(|e| format!("cannot read {}: {e}", tb.display()))?;
+    let t0 = web_time::Instant::now();
+    let mut tb_text = crate::fsx::read_to_string(tb).map_err(|e| format!("cannot read {}: {e}", tb.display()))?;
     if let Some(m) = main_cpp { tb_text.push_str(m); }
     let k = design_key(t, kind, &tb_text, sources);
     let exe = exe_path(cache, &k);
     let dir = cache.join(&k);
-    if exe.is_file() {
-        let _ = std::fs::write(dir.join("used"), "");   // touch: the last used builds are kept
+    if exe.fs_is_file() {
+        let _ = crate::fsx::write(dir.join("used"), "");   // touch: the last used builds are kept
         return Ok(Built { exe, cached: true, secs: t0.elapsed().as_secs_f32(), kind });
     }
     let rt = runtime(t, kind, cancel, log)?;
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = crate::fsx::remove_dir_all(&dir);
     let obj = dir.join("obj");
-    std::fs::create_dir_all(&obj).map_err(|e| format!("cannot create {}: {e}", obj.display()))?;
+    crate::fsx::create_dir_all(&obj).map_err(|e| format!("cannot create {}: {e}", obj.display()))?;
     // 1. verilate
     let mut all = vec![tb.to_path_buf()];
     all.extend(sources.iter().map(|(p, _)| p.clone()));
@@ -239,7 +240,7 @@ pub fn build_pgo(t: &VltTools, kind: Kind, cache: &Path, tb: &Path, top: &str, m
     if kind == Kind::Harness {
         let all_lines: Vec<String> = lines.lock().unwrap().iter().map(|(s, _)| s.clone()).collect();
         if let Some(l) = all_lines.iter().find(|s| s.contains("STMTDLY") || s.contains("NEEDTIMING") || s.contains("--timing")) {
-            let _ = std::fs::remove_dir_all(&dir);
+            let _ = crate::fsx::remove_dir_all(&dir);
             return Err(format!("{NEEDS_TIMING}: {}", l.trim()));
         }
     }
@@ -247,10 +248,10 @@ pub fn build_pgo(t: &VltTools, kind: Kind, cache: &Path, tb: &Path, top: &str, m
         let errs: Vec<String> = lines.lock().unwrap().iter().map(|(s, _)| s.clone()).filter(|s| s.contains("%Error")).take(20).collect();
         return Err(format!("Verilator did not accept the design{}:\n{}", r.error.map_or(String::new(), |e| format!(" ({e})")), errs.join("\n")));
     }
-    if let Some(m) = main_cpp { std::fs::write(obj.join("similera_main.cpp"), m).map_err(|e| format!("cannot write the harness: {e}"))?; }
+    if let Some(m) = main_cpp { crate::fsx::write(obj.join("similera_main.cpp"), m).map_err(|e| format!("cannot write the harness: {e}"))?; }
     log(&format!("  Verilator: verilated in {:.1} s; compiling the C++ ...", t0.elapsed().as_secs_f32()));
     // 2. compile the generated C++ in parallel
-    let mut jobs: Vec<(PathBuf, PathBuf)> = std::fs::read_dir(&obj).map_err(|e| e.to_string())?.filter_map(|e| e.ok()).map(|e| e.path())
+    let mut jobs: Vec<(PathBuf, PathBuf)> = crate::fsx::read_dir(&obj).map_err(|e| e.to_string())?.filter_map(|e| e.ok()).map(|e| e.path())
         .filter(|p| p.extension().map_or(false, |x| x == "cpp")).map(|p| { let o = p.with_extension("o"); (p, o) }).collect();
     jobs.sort();
     compile_all(t, kind, &jobs, &[format!("-I{}", obj.display())], &obj, cancel).map_err(|e| format!("compiling the verilated design failed:\n{}", e.into_iter().take(30).collect::<Vec<_>>().join("\n")))?;
@@ -261,7 +262,7 @@ pub fn build_pgo(t: &VltTools, kind: Kind, cache: &Path, tb: &Path, top: &str, m
     la.extend(["-static".to_string(), "-o".into(), exe.display().to_string()]);
     gpp(t, &la, &dir, cancel).map_err(|e| format!("linking the simulation failed:\n{}", e.join("\n")))?;
     if pgo && kind == Kind::Harness {
-        let t1 = std::time::Instant::now();
+        let t1 = web_time::Instant::now();
         log(&format!("  Verilator: built in {:.1} s; profile-guided build (PGO): an instrumented build, a training run of {} ms, a build with the profile ...", t1.duration_since(t0).as_secs_f32(), PGO_TRAIN_NS / 1_000_000));
         match pgo_rebuild(t, &dir, &obj, &jobs, &rt, &exe, include, cancel) {
             Ok(()) => log(&format!("  Verilator: PGO done in {:.1} s", t1.elapsed().as_secs_f32())),
@@ -273,7 +274,7 @@ pub fn build_pgo(t: &VltTools, kind: Kind, cache: &Path, tb: &Path, top: &str, m
             }
         }
     }
-    let _ = std::fs::write(dir.join("used"), "");
+    let _ = crate::fsx::write(dir.join("used"), "");
     prune(cache, 3);
     Ok(Built { exe, cached: false, secs: t0.elapsed().as_secs_f32(), kind })
 }
@@ -288,35 +289,35 @@ fn pgo_rebuild(t: &VltTools, dir: &Path, obj: &Path, jobs: &[(PathBuf, PathBuf)]
         la.extend([extra.to_string(), "-lwinmm".into(), "-static".into(), "-o".into(), out.display().to_string()]);
         gpp(t, &la, dir, cancel).map_err(|e| e.join("\n"))
     };
-    for e in std::fs::read_dir(obj).map_err(|e| e.to_string())?.flatten() { if e.path().extension().map_or(false, |x| x == "gcda") { let _ = std::fs::remove_file(e.path()); } }
+    for e in crate::fsx::read_dir(obj).map_err(|e| e.to_string())?.flatten() { if e.path().extension().map_or(false, |x| x == "gcda") { let _ = crate::fsx::remove_file(e.path()); } }
     compile_all(t, Kind::Harness, jobs, &[inc.clone(), "-fprofile-generate".into()], obj, cancel).map_err(|e| e.join("\n"))?;
     let train = dir.join("pgo-train.exe");
     link("-fprofile-generate", &train)?;
     // the training run: no input changes, the VCD and the frames into the build folder (removed after)
     let tdir = dir.join("pgo-train");
-    let _ = std::fs::remove_dir_all(&tdir);
-    std::fs::create_dir_all(tdir.join("vga")).map_err(|e| e.to_string())?;
+    let _ = crate::fsx::remove_dir_all(&tdir);
+    crate::fsx::create_dir_all(tdir.join("vga")).map_err(|e| e.to_string())?;
     let stim = tdir.join("stim.txt");
-    std::fs::write(&stim, format!("{PGO_TRAIN_NS} -1 0\n")).map_err(|e| e.to_string())?;
+    crate::fsx::write(&stim, format!("{PGO_TRAIN_NS} -1 0\n")).map_err(|e| e.to_string())?;
     let fw = |p: &Path| crate::exec::fwd(p);
     let args = crate::boardsim::harness::args(&fw(&stim), None, &fw(&tdir.join("train.vcd")), &fw(&tdir.join("vga")), 1);
     let env = t.env();
     let x = crate::exec::Exec { tool: "verilated", exe: &train, args: &args, cwd, stdin: None, stdout_file: None, timeout: Some(std::time::Duration::from_secs(300)), cancel, low_priority: false, env: &env };
     let r = crate::exec::run(&mut None, &x, &|_e: bool| -> crate::exec::LineSink { Box::new(|_: &str, _| {}) });
-    let _ = std::fs::remove_dir_all(&tdir);
-    let _ = std::fs::remove_file(&train);
+    let _ = crate::fsx::remove_dir_all(&tdir);
+    let _ = crate::fsx::remove_file(&train);
     if !r.info.ok { return Err(format!("the training run failed{}", r.error.map_or(String::new(), |e| format!(" ({e})")))); }
     compile_all(t, Kind::Harness, jobs, &[inc, "-fprofile-use".into(), "-fprofile-correction".into(), "-Wno-missing-profile".into()], obj, cancel).map_err(|e| e.join("\n"))?;
     link("-fprofile-use", exe)
 }
 /// Keep the `keep` most recently used builds in `cache`.
 fn prune(cache: &Path, keep: usize) {
-    let Ok(rd) = std::fs::read_dir(cache) else { return };
-    let mut v: Vec<(std::time::SystemTime, PathBuf)> = rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_dir())
-        .map(|p| (std::fs::metadata(p.join("used")).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), p)).collect();
+    let Ok(rd) = crate::fsx::read_dir(cache) else { return };
+    let mut v: Vec<(std::time::SystemTime, PathBuf)> = rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.fs_is_dir())
+        .map(|p| (crate::fsx::metadata(p.join("used")).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), p)).collect();
     v.sort();
     let n = v.len().saturating_sub(keep);
-    for (_, p) in v.into_iter().take(n) { let _ = std::fs::remove_dir_all(p); }
+    for (_, p) in v.into_iter().take(n) { let _ = crate::fsx::remove_dir_all(p); }
 }
 
 #[cfg(test)]

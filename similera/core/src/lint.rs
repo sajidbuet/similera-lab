@@ -5,6 +5,7 @@
 // one rule is a source scan (DEC-32: `#` delays in design `.v` files, which `read_verilog` ignores without a word). What no tool reports is listed
 // as "not checked" and never faked: blocking assignment in `always_ff` and unused signals.
 // No GUI types: the GUI calls `run` on a thread and sends the messages to the Messages panel.
+use crate::fsx::PathExt as _;
 use crate::bundle::Tools;
 use crate::exec::{self, Exec, LineSink};
 use crate::flow::Cfg;
@@ -317,10 +318,10 @@ pub fn run(dir: &Path, tools: &Tools, o: &LintOpts, cancel: Option<&AtomicBool>,
     let designs: Vec<Design> = proj.docs.iter().filter(|d| d.kind == Kind::Design).map(|d| Design { name: d.name.clone(), text: d.text.clone() }).collect();
     let uses_slang = cfg.designs.iter().any(|p| p.extension().map_or(false, |e| e.eq_ignore_ascii_case("sv")));
     let mut res = LintResult { reader: if uses_slang { "read_slang" } else { "read_verilog" }, ..Default::default() };
-    let _ = std::fs::create_dir_all(&cfg.build);
-    let _ = std::fs::remove_file(cfg.build.join(NETLIST)); // never read the netlist of an earlier run
+    let _ = crate::fsx::create_dir_all(&cfg.build);
+    let _ = crate::fsx::remove_file(cfg.build.join(NETLIST)); // never read the netlist of an earlier run
     let ys = cfg.build.join("lint.ys");
-    std::fs::write(&ys, lint_script(&cfg)).map_err(|e| format!("cannot write {}: {e}", ys.display()))?;
+    crate::fsx::write(&ys, lint_script(&cfg)).map_err(|e| format!("cannot write {}: {e}", ys.display()))?;
     let mut run: Option<Run> = if o.record { Run::create(dir, "Lint", &cfg.top).ok() } else { None };
     res.run_dir = run.as_ref().map(|r| r.dir.clone());
     if let Some(r) = run.as_ref() { r.save_input(&ys, None); }
@@ -339,7 +340,7 @@ pub fn run(dir: &Path, tools: &Tools, o: &LintOpts, cancel: Option<&AtomicBool>,
     // G-10: clock and input rules from the netlist (none when the script stopped before write_json)
     let nl = cfg.build.join(NETLIST);
     if r.info.ok {
-        if let Ok(j) = std::fs::read_to_string(&nl) {
+        if let Ok(j) = crate::fsx::read_to_string(&nl) {
             let xdc = proj.get("constraints").and_then(|c| proj.docs.iter().find(|d| d.name == c)).or_else(|| proj.docs.iter().find(|d| d.kind == Kind::Constraint));
             msgs.extend(crate::lintclk::analyse(&j, &cfg.top, xdc.map(|d| (d.name.as_str(), d.text.as_str()))));
         }
@@ -371,7 +372,7 @@ pub fn start(dir: PathBuf, tools: Tools) -> LintJob {
     let (tx, rx) = std::sync::mpsc::channel();
     let cancel = Arc::new(AtomicBool::new(false));
     let c2 = cancel.clone();
-    std::thread::spawn(move || { let r = run(&dir, &tools, &LintOpts { record: true }, Some(&c2), &mut |_| {}); let _ = tx.send(r); });
+    crate::task::spawn(move || { let r = run(&dir, &tools, &LintOpts { record: true }, Some(&c2), &mut |_| {}); let _ = tx.send(r); });
     LintJob { rx, cancel }
 }
 
@@ -383,7 +384,7 @@ pub const LIVE_DIR: &str = "similera-live";
 pub const LIVE_MAX_FILE: u64 = 1 << 20;
 
 /// The live check's own folder for this process.
-pub fn live_scratch() -> PathBuf { std::env::temp_dir().join(LIVE_DIR).join(std::process::id().to_string()) }
+pub fn live_scratch() -> PathBuf { crate::fsx::temp_dir().join(LIVE_DIR).join(crate::plat::pid().to_string()) }
 
 /// N-06 (report 64, row E1): the lint of the text as it is in the editor, unsaved changes included. The open documents (`docs`: name,
 /// text) and the project file (`proj_text`) are written to `scratch`, with the other top-level files of `proj_dir` as they are on disk;
@@ -391,19 +392,19 @@ pub fn live_scratch() -> PathBuf { std::env::temp_dir().join(LIVE_DIR).join(std:
 /// action saves files). Locations stay file names (the copy has the same names); a path of the copy in a text is shown as the project's.
 /// Returns the findings without the `LNT-000` row, and the seconds the run took.
 pub fn run_live(proj_dir: &Path, docs: &[(String, String)], proj_text: &str, scratch: &Path, tools: &Tools, cancel: Option<&AtomicBool>) -> Result<(Vec<Msg>, f32), String> {
-    let t0 = std::time::Instant::now();
-    std::fs::create_dir_all(scratch).map_err(|e| format!("cannot create {}: {e}", scratch.display()))?;
-    if let Ok(rd) = std::fs::read_dir(scratch) { for e in rd.flatten() { if e.path().is_file() { let _ = std::fs::remove_file(e.path()); } } }
-    if let Ok(rd) = std::fs::read_dir(proj_dir) {
+    let t0 = web_time::Instant::now();
+    crate::fsx::create_dir_all(scratch).map_err(|e| format!("cannot create {}: {e}", scratch.display()))?;
+    if let Ok(rd) = crate::fsx::read_dir(scratch) { for e in rd.flatten() { if e.path().fs_is_file() { let _ = crate::fsx::remove_file(e.path()); } } }
+    if let Ok(rd) = crate::fsx::read_dir(proj_dir) {
         for e in rd.flatten() {
             let p = e.path();
             let n = e.file_name().to_string_lossy().to_string();
-            if !p.is_file() || n == "similera.proj" || docs.iter().any(|d| d.0 == n) || e.metadata().map_or(true, |m| m.len() > LIVE_MAX_FILE) { continue; }
-            let _ = std::fs::copy(&p, scratch.join(&n));
+            if !p.fs_is_file() || n == "similera.proj" || docs.iter().any(|d| d.0 == n) || e.metadata().map_or(true, |m| m.len() > LIVE_MAX_FILE) { continue; }
+            let _ = crate::fsx::copy(&p, scratch.join(&n));
         }
     }
-    for (n, t) in docs { std::fs::write(scratch.join(n), t).map_err(|e| format!("cannot write the copy of {n}: {e}"))?; }
-    std::fs::write(scratch.join("similera.proj"), proj_text).map_err(|e| format!("cannot write the copy of similera.proj: {e}"))?;
+    for (n, t) in docs { crate::fsx::write(scratch.join(n), t).map_err(|e| format!("cannot write the copy of {n}: {e}"))?; }
+    crate::fsx::write(scratch.join("similera.proj"), proj_text).map_err(|e| format!("cannot write the copy of similera.proj: {e}"))?;
     let r = run(scratch, tools, &LintOpts { record: false }, cancel, &mut |_| {})?;
     let (sd, pd) = (scratch.display().to_string(), proj_dir.display().to_string());
     let msgs = r.msgs.into_iter().filter(|m| m.id != "LNT-000").map(|mut m| {
@@ -418,7 +419,7 @@ pub struct LiveJob { pub rx: std::sync::mpsc::Receiver<Result<(Vec<Msg>, f32), S
 
 pub fn start_live(proj_dir: PathBuf, docs: Vec<(String, String)>, proj_text: String, tools: Tools) -> LiveJob {
     let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || { let r = run_live(&proj_dir, &docs, &proj_text, &live_scratch(), &tools, None); let _ = tx.send(r); });
+    crate::task::spawn(move || { let r = run_live(&proj_dir, &docs, &proj_text, &live_scratch(), &tools, None); let _ = tx.send(r); });
     LiveJob { rx }
 }
 

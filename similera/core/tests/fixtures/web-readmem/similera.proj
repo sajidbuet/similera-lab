@@ -1,0 +1,5 @@
+format=1
+name=web-readmem
+top=rom_reader
+part=xc7a100tcsg324-1
+sim_top=tb_rom_reader

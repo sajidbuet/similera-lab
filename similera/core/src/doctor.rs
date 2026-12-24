@@ -8,6 +8,7 @@
 // only), and the board (through the same classifier as the Hardware window). WebView is not needed and is stated as such.
 //
 // Message ids DOC-001..DOC-008 are rows of `messages::CODE_ROWS`; their explanations are in explanations.md.
+use crate::fsx::PathExt as _;
 use crate::bundle::{self, Tools};
 use crate::exec;
 use crate::hw::{self, BoardState, Guard};
@@ -130,9 +131,9 @@ fn ck(id: &'static str, key: &str, title: impl Into<String>, status: Status, det
 
 /// A file made and removed in `dir`: whether the folder accepts writes. `Err` carries the reason.
 pub fn write_test(dir: &Path) -> Result<(), String> {
-    let f = dir.join(format!(".similera-write-test-{}", std::process::id()));
-    std::fs::write(&f, b"x").map_err(|e| e.to_string())?;
-    std::fs::remove_file(&f).map_err(|e| e.to_string())
+    let f = dir.join(format!(".similera-write-test-{}", crate::plat::pid()));
+    crate::fsx::write(&f, b"x").map_err(|e| e.to_string())?;
+    crate::fsx::remove_file(&f).map_err(|e| e.to_string())
 }
 
 fn base_of_file(f: &str) -> String { Path::new(f).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| f.to_string()) }
@@ -162,7 +163,7 @@ pub fn run_with(o: &Opts, sink: &mut dyn FnMut(Check)) -> Report {
     // 2. each program: found, starts, version
     for (name, path, required, args, shows_version) in tool_list(&tools) {
         let key = format!("tool.{name}");
-        if !path.is_file() {
+        if !path.fs_is_file() {
             let (st, fix) = if required {
                 (Status::Fail, format!("Copy {} back into the bundle ({}), or set the path in Settings > Tools and paths.", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), path.parent().map(|p| p.display().to_string()).unwrap_or_default()))
             } else {
@@ -183,7 +184,7 @@ pub fn run_with(o: &Opts, sink: &mut dyn FnMut(Check)) -> Report {
 
     // 3. TEMP / TMP
     let tmp = ["TEMP", "TMP"].iter().map(|k| (*k, std::env::var(k).ok())).collect::<Vec<_>>();
-    let missing: Vec<&str> = tmp.iter().filter(|(_, v)| v.as_deref().map_or(true, |p| !Path::new(p).is_dir())).map(|(k, _)| *k).collect();
+    let missing: Vec<&str> = tmp.iter().filter(|(_, v)| v.as_deref().map_or(true, |p| !Path::new(p).fs_is_dir())).map(|(k, _)| *k).collect();
     if missing.is_empty() {
         put(ck("", "temp", "TEMP and TMP", Status::Ok, format!("{} (Yosys needs both)", tmp[0].1.clone().unwrap_or_default()), "", false), &mut rep, sink);
     } else {
@@ -214,14 +215,14 @@ pub fn run_with(o: &Opts, sink: &mut dyn FnMut(Check)) -> Report {
     // 5. X-Ray data of the part
     {
         let dirs = [tools.prjxray.join(&base), tools.prjxray.join(&part)];
-        let miss: Vec<String> = dirs.iter().filter(|d| !d.is_dir()).map(|d| d.display().to_string()).collect();
+        let miss: Vec<String> = dirs.iter().filter(|d| !d.fs_is_dir()).map(|d| d.display().to_string()).collect();
         if miss.is_empty() { put(ck("", "xray", "X-Ray data", Status::Ok, format!("{} (part {part})", tools.prjxray.display()), "", true), &mut rep, sink); }
         else { put(ck("DOC-005", "xray", "X-Ray data", Status::Fail, format!("missing: {}", miss.join(", ")), "Copy data/prjxray-db back into the bundle; the bitstream step cannot run without the data of the part.", true), &mut rep, sink); }
     }
 
     // 6. write permission
     {
-        let mut spots: Vec<(String, PathBuf)> = vec![("temporary folder".into(), std::env::temp_dir())];
+        let mut spots: Vec<(String, PathBuf)> = vec![("temporary folder".into(), crate::fsx::temp_dir())];
         if let Some(d) = &o.project { spots.push(("project folder".into(), d.clone())); }
         let mut bad = vec![];
         for (n, d) in &spots { if let Err(e) = write_test(d) { bad.push(format!("{n} {}: {e}", d.display())); } }
@@ -256,11 +257,11 @@ pub fn run_with(o: &Opts, sink: &mut dyn FnMut(Check)) -> Report {
 
     // 9. the board (read-only: --scan-usb and --detect)
     if o.probe_board {
-        if o.loader_backend == crate::backend::Choice::Ofl && !tools.loader.is_file() {
+        if o.loader_backend == crate::backend::Choice::Ofl && !tools.loader.fs_is_file() {
             put(ck("", "board", "Board", Status::Info, "not checked: openFPGALoader is not in the bundle", "", false), &mut rep, sink);
         } else {
-            let cwd = o.project.clone().unwrap_or_else(std::env::temp_dir);
-            let ofl: Option<Box<dyn hw::Loader>> = if tools.loader.is_file() { Some(Box::new(hw::real_loader(&tools, &cwd))) } else { None };
+            let cwd = o.project.clone().unwrap_or_else(crate::fsx::temp_dir);
+            let ofl: Option<Box<dyn hw::Loader>> = if tools.loader.fs_is_file() { Some(Box::new(hw::real_loader(&tools, &cwd))) } else { None };
             let mut loader = crate::backend::BackendLoader::new(o.loader_backend, Box::new(crate::d2xx_backend::D2xxLoader::hardware()), ofl, crate::backend::dll_present());
             let mut none = None;
             let d = hw::detect(&mut loader, &mut none);
@@ -375,12 +376,12 @@ mod tests {
 
     #[test]
     fn write_test_leaves_nothing_behind() {
-        let d = std::env::temp_dir().join(format!("similera-doctor-wt-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-doctor-wt-{}", crate::plat::pid()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(&d).unwrap();
         write_test(&d).unwrap();
-        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
+        assert_eq!(crate::fsx::read_dir(&d).unwrap().count(), 0);
         assert!(write_test(&d.join("no-such-subfolder")).is_err());
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 }

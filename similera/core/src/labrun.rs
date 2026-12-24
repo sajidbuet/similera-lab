@@ -7,6 +7,7 @@
 // lines are read with the group list. The key is new for every run and reaches the testbench as `+key=<word>`, so a design that prints a
 // CHECK line cannot know it (unless it reads plusargs, which the P4 scan marks untrusted). `TB RESULT` and bare PASS lines are never read
 // here. The run is done twice and a difference is flagged. Marks are not computed here: the groups, flags and records go to a person (P1).
+use crate::fsx::PathExt as _;
 use crate::labverify::{self, Sub};
 use crate::project::{self, Kind};
 use std::path::{Path, PathBuf};
@@ -111,8 +112,8 @@ pub struct Report {
 pub fn new_key() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
-    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let h = crate::pack::sha256_hex(format!("{t}/{}/{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)).as_bytes());
+    let t = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let h = crate::pack::sha256_hex(format!("{t}/{}/{}", crate::plat::pid(), N.fetch_add(1, Ordering::Relaxed)).as_bytes());
     format!("k{}", &h[..12])
 }
 
@@ -131,15 +132,15 @@ fn exec_capture(exe: &Path, args: &[String], cwd: &Path, limit: Option<Duration>
 /// is a `Report` with status "compile_error".
 pub fn run(sub: &Sub, o: &RunOpts) -> Result<Report, String> {
     let v = labverify::verify(sub, None, &[], None);
-    let tb_text = std::fs::read_to_string(o.tb).map_err(|e| format!("cannot read the testbench {}: {e}", o.tb.display()))?;
+    let tb_text = crate::fsx::read_to_string(o.tb).map_err(|e| format!("cannot read the testbench {}: {e}", o.tb.display()))?;
     let tb_module = project::module_names(&tb_text).into_iter().next().ok_or_else(|| format!("{}: no module in the testbench", o.tb.display()))?;
     let mut r = Report {
         submission: sub.from.display().to_string(), student: v.student.clone(), lab: v.lab.clone(), variant: v.variant.clone(),
         testbench: o.tb.file_name().map_or(String::new(), |n| n.to_string_lossy().to_string()), testbench_sha256: crate::pack::sha256_hex(tb_text.as_bytes()),
         tb_module: tb_module.clone(), ..Report::default()
     };
-    if !o.iverilog.is_file() || !o.vvp.is_file() { r.status = "tools_missing".into(); return Ok(r); }
-    std::fs::create_dir_all(&o.parent).map_err(|e| format!("cannot create {}: {e}", o.parent.display()))?;
+    if !o.iverilog.fs_is_file() || !o.vvp.fs_is_file() { r.status = "tools_missing".into(); return Ok(r); }
+    crate::fsx::create_dir_all(&o.parent).map_err(|e| format!("cannot create {}: {e}", o.parent.display()))?;
     r.icarus = exec_capture(o.iverilog, &["-V".to_string()], &o.parent, Some(Duration::from_secs(20))).1.lines().next().unwrap_or("").trim().to_string();
     // the design files: Verilog files the project's rule calls design files, at the project's top level; the student's testbenches and
     // anything with the marking testbench's name are left out
@@ -162,18 +163,18 @@ pub fn run(sub: &Sub, o: &RunOpts) -> Result<Report, String> {
     // the run folder
     let name: String = format!("{}-{}", if v.student.is_empty() { "unknown" } else { &v.student }, crate::timeutil::now().id()).chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '+' { c } else { '_' }).collect();
     let dir = o.parent.join(name);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    crate::fsx::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     r.run_folder = dir.display().to_string();
     let result = (|| -> Result<(), String> {
-        for (n, d) in &design { std::fs::write(dir.join(n), d).map_err(|e| format!("cannot write {n}: {e}"))?; }
+        for (n, d) in &design { crate::fsx::write(dir.join(n), d).map_err(|e| format!("cannot write {n}: {e}"))?; }
         let tbf = format!("marking_tb_{}", r.testbench);
-        std::fs::write(dir.join(&tbf), &tb_text).map_err(|e| format!("cannot write the testbench: {e}"))?;
+        crate::fsx::write(dir.join(&tbf), &tb_text).map_err(|e| format!("cannot write the testbench: {e}"))?;
         let mut a: Vec<String> = vec!["-g2012".into(), "-s".into(), tb_module.clone(), "-o".into(), "run.vvp".into()];
         a.extend(design.iter().map(|(n, _)| n.clone()));
         a.push(tbf);
         r.commands.push(format!("iverilog {}", a.join(" ")));
         let (cr, cout) = exec_capture(o.iverilog, &a, &dir, Some(Duration::from_secs(120)));
-        if !cr.info.ok || !dir.join("run.vvp").is_file() {
+        if !cr.info.ok || !dir.join("run.vvp").fs_is_file() {
             r.status = "compile_error".into();
             r.compile_errors = cout.lines().filter(|l| !l.trim().is_empty()).take(20).map(String::from).collect();
             if let Some(e) = cr.error { r.compile_errors.push(e); }
@@ -186,7 +187,7 @@ pub fn run(sub: &Sub, o: &RunOpts) -> Result<Report, String> {
         r.commands.push(format!("vvp {}", va.iter().map(|x| if x.starts_with("+key=") { "+key=<key>".to_string() } else { x.clone() }).collect::<Vec<_>>().join(" ")));
         let mut outs = vec![];
         for _ in 0..2 {
-            let t0 = std::time::Instant::now();
+            let t0 = web_time::Instant::now();
             let (rr, out) = exec_capture(o.vvp, &va, &dir, Some(o.time_limit));
             r.seconds.push(t0.elapsed().as_secs_f32());
             if rr.timed_out { if !r.flags.contains(&"time_limit".to_string()) { r.flags.push("time_limit".into()); } }
@@ -203,7 +204,7 @@ pub fn run(sub: &Sub, o: &RunOpts) -> Result<Report, String> {
         if outs[0].lines().any(|l| l.trim().starts_with("CHECK ") && !l.trim()[6..].starts_with(&format!("{key} "))) { r.flags.push("check_line_without_key".into()); }
         Ok(())
     })();
-    if !o.keep { let _ = std::fs::remove_dir_all(&dir); r.run_folder.clear(); }
+    if !o.keep { let _ = crate::fsx::remove_dir_all(&dir); r.run_folder.clear(); }
     result.map(|_| r)
 }
 
@@ -234,9 +235,9 @@ fn practice_path(dir: &Path, tb: &str) -> PathBuf {
 }
 /// The saved Check Lab results of a project (one per testbench).
 pub fn practice_results(dir: &Path) -> Vec<Practice> {
-    let mut v: Vec<Practice> = std::fs::read_dir(dir.join(PRACTICE_DIR)).into_iter().flatten().flatten()
+    let mut v: Vec<Practice> = crate::fsx::read_dir(dir.join(PRACTICE_DIR)).into_iter().flatten().flatten()
         .filter(|e| e.path().extension().map_or(false, |x| x == "json"))
-        .filter_map(|e| std::fs::read_to_string(e.path()).ok().and_then(|t| serde_json::from_str::<Practice>(&t).ok())).collect();
+        .filter_map(|e| crate::fsx::read_to_string(e.path()).ok().and_then(|t| serde_json::from_str::<Practice>(&t).ok())).collect();
     v.sort_by(|a, b| a.tb.cmp(&b.tb));
     v
 }
@@ -250,17 +251,17 @@ pub fn practice_passes<'a>(p: &Practice, groups: impl IntoIterator<Item = &'a St
 /// returns the result.
 pub fn practice(dir: &Path, l: &crate::lab::Lab, student: &str, tb: &str, groups: &[String], iverilog: &Path, vvp: &Path) -> Result<Practice, String> {
     let tbp = dir.join(tb);
-    if !tbp.is_file() { return Err(format!("the lab's testbench {tb} is not in the project folder (ask your TA for it)")); }
+    if !tbp.fs_is_file() { return Err(format!("the lab's testbench {tb} is not in the project folder (ask your TA for it)")); }
     let fingerprint = crate::lab::practice_fingerprint(dir)?;
     let sub = labverify::read_sub(dir)?;
     let v: std::collections::BTreeMap<String, String> = if student.is_empty() { Default::default() } else { crate::lab::variant_of(l, student) };
     let o = RunOpts { iverilog, vvp, tb: &tbp, groups: groups.to_vec(), key: Some(PRACTICE_KEY.into()), time_limit: PRACTICE_LIMIT,
-        plusargs: v.iter().map(|(k, x)| format!("+{k}={x}")).collect(), parent: std::env::temp_dir().join("similera-checklab"), keep: false };
+        plusargs: v.iter().map(|(k, x)| format!("+{k}={x}")).collect(), parent: crate::fsx::temp_dir().join("similera-checklab"), keep: false };
     let r = run(&sub, &o)?;
     let p = Practice { tb: tb.to_string(), fingerprint, when: crate::timeutil::now().iso(), status: r.status, groups: r.groups, flags: r.flags, compile_errors: r.compile_errors };
     let f = practice_path(dir, tb);
-    if let Some(d) = f.parent() { std::fs::create_dir_all(d).map_err(|e| format!("cannot create {}: {e}", d.display()))?; }
-    std::fs::write(&f, serde_json::to_string_pretty(&p).unwrap_or_default()).map_err(|e| format!("cannot write {}: {e}", f.display()))?;
+    if let Some(d) = f.parent() { crate::fsx::create_dir_all(d).map_err(|e| format!("cannot create {}: {e}", d.display()))?; }
+    crate::fsx::write(&f, serde_json::to_string_pretty(&p).unwrap_or_default()).map_err(|e| format!("cannot write {}: {e}", f.display()))?;
     Ok(p)
 }
 
@@ -281,7 +282,7 @@ pub fn cli(a: &[String]) -> i32 {
     let v = labverify::verify(&sub, None, &[], None);
     let plusargs: Vec<String> = if v.variant.is_empty() { vec![] } else { v.variant.split(';').map(|p| format!("+{}", p.trim())).filter(|p| p.len() > 1).collect() };
     let o = RunOpts { iverilog: &tools.iverilog, vvp: &tools.vvp, tb: Path::new(&tb), groups, key: opt("--key"), time_limit: Duration::from_secs_f64(limit),
-        plusargs, parent: std::env::temp_dir().join("similera-labrun"), keep: a.iter().any(|x| x == "--keep") };
+        plusargs, parent: crate::fsx::temp_dir().join("similera-labrun"), keep: a.iter().any(|x| x == "--keep") };
     let r = match run(&sub, &o) { Ok(r) => r, Err(e) => { eprintln!("Error: {e}"); return 2 } };
     if a.iter().any(|x| x == "--json") { println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default()); }
     else {
@@ -334,13 +335,13 @@ mod tests {
     fn run_with_icarus() {
         let Some(b) = crate::bundle::find(None) else { eprintln!("no bundle: skipped"); return };
         let t = crate::bundle::Tools::from_bundle(&b);
-        if !t.iverilog.is_file() { eprintln!("no iverilog: skipped"); return; }
-        let d = std::env::temp_dir().join(format!("similera-labrun-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        if !t.iverilog.fs_is_file() { eprintln!("no iverilog: skipped"); return; }
+        let d = crate::fsx::temp_dir().join(format!("similera-labrun-test-{}", crate::plat::pid()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(&d).unwrap();
         let tb = "`timescale 1ns/1ps\nmodule tb_add; reg [3:0] a, b; wire [4:0] s; string key; integer bad;\nadder dut(.a(a), .b(b), .s(s));\ninitial begin\n if (!$value$plusargs(\"key=%s\", key)) key = \"practice\";\n bad = 0; a = 3; b = 4; #1 if (s !== 7) bad = bad + 1;\n $display(\"CHECK %0s small: %0s\", key, bad ? \"FAIL\" : \"PASS\");\n bad = 0; a = 15; b = 15; #1 if (s !== 30) bad = bad + 1;\n $display(\"CHECK %0s carry: %0s\", key, bad ? \"FAIL\" : \"PASS\");\n $finish;\nend\nendmodule\n";
         let tbp = d.join("tb_add_mark.sv");
-        std::fs::write(&tbp, tb).unwrap();
+        crate::fsx::write(&tbp, tb).unwrap();
         let sub = |name: &str, design: &str| Sub { from: d.join(name), entries: vec![("similera.proj".into(), b"format=1\nname=add\ntop=adder\n".to_vec()), ("adder.v".into(), design.as_bytes().to_vec()), ("tb_mine.sv".into(), b"module tb_mine; initial $display(\"CHECK practice small: PASS\"); endmodule\n".to_vec())] };
         let o = |groups: &[&str], limit: u64| RunOpts { iverilog: &t.iverilog, vvp: &t.vvp, tb: &tbp, groups: l(groups), key: None, time_limit: Duration::from_secs(limit), plusargs: vec![], parent: d.clone(), keep: false };
         // a right design: both groups pass; the student's testbench is left out
@@ -364,14 +365,14 @@ mod tests {
         assert_eq!(broken.status, "compile_error");
         assert!(!broken.compile_errors.is_empty());
         // the run folders are gone
-        assert!(std::fs::read_dir(&d).unwrap().flatten().all(|e| e.path().is_file()));
+        assert!(crate::fsx::read_dir(&d).unwrap().flatten().all(|e| e.path().fs_is_file()));
         // Check Lab on a project folder: the practice testbench in the project, the key `practice`, the result saved in .checklab and left
         // out of the submission's files
         let pd = d.join("proj");
-        std::fs::create_dir_all(&pd).unwrap();
-        std::fs::write(pd.join("similera.proj"), "format=1\nname=add\ntop=adder\n").unwrap();
-        std::fs::write(pd.join("adder.v"), "module adder(input [3:0] a, b, output [4:0] s); assign s = a + b; endmodule\n").unwrap();
-        std::fs::write(pd.join("tb_add_practice.sv"), tb).unwrap();
+        crate::fsx::create_dir_all(&pd).unwrap();
+        crate::fsx::write(pd.join("similera.proj"), "format=1\nname=add\ntop=adder\n").unwrap();
+        crate::fsx::write(pd.join("adder.v"), "module adder(input [3:0] a, b, output [4:0] s); assign s = a + b; endmodule\n").unwrap();
+        crate::fsx::write(pd.join("tb_add_practice.sv"), tb).unwrap();
         let lab = crate::lab::parse(crate::lab::LAB1).unwrap();
         let before = crate::lab::project_files(&pd).unwrap();
         let p = practice(&pd, &lab, "2006001", "tb_add_practice.sv", &l(&["small", "carry"]), &t.iverilog, &t.vvp).unwrap();
@@ -380,6 +381,6 @@ mod tests {
         assert_eq!(crate::lab::project_files(&pd).unwrap(), before, ".checklab is not in the submission's files");
         assert_eq!(p.fingerprint, crate::lab::design_fingerprint(&before));
         assert!(practice(&pd, &lab, "", "missing.sv", &[], &t.iverilog, &t.vvp).is_err());
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 }

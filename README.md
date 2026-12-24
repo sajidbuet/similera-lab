@@ -10,6 +10,10 @@ This repository holds the **source code** of SIMILERA and the **releases of the 
 
 **1.0.0 is the first full release.** Its beta (1.0.0-beta.2) went through a trial on one lab PC on 2026-12-23. Read `CHANGELOG.md` for what is in it and what was checked.
 
+## SIMILERA Web
+
+The same window runs in a browser tab at https://sajidlab.org/similera/web/, for editing, simulation and batch board simulation. Building a design and loading a board need SIMILERA Lab.
+
 ## Install (Lab edition)
 
 1. Download `SIMILERA-<version>+lab-setup.exe` and its `.sha256` file from [Releases](../../releases).
@@ -22,14 +26,21 @@ To program the board, SIMILERA uses FTDI's driver library (`ftd2xx.dll`), which 
 
 ## Source
 
+The `main` branch holds the source of SIMILERA Web 1.0.0, which includes changes made after the Lab 1.0.0 installer was built. The source published with that installer is at the tag `v1.0.0`.
+
 - `similera/`: the Rust workspace (`core`: library and command line; `gui`: the application; `loader`: the board loader), device and board packs, templates, tests and build tools.
 - `docs/user/`: user guides (waveform figure export, lab session keys).
+- SIMILERA Web: `similera/web/` and `similera/webflow/`; built by `similera/tools/build-web.ps1` and `build-webflow.ps1`.
 - Build: Rust stable for `x86_64-pc-windows-gnu` with MinGW; `cargo build --release` in `similera/`; the Lab edition is `cargo build --release --features lab`. `cargo test --workspace --release` runs the tests; tests that need the bundled tools print `skipped` unless `SIMILERA_BUNDLE` points at an installed bundle.
 - The installer bundle is assembled by `similera/tools/make-bundle.ps1` from third-party tool builds that are not in this repository.
 
 ## Licences
 
-SIMILERA's own code is licensed under the Apache License 2.0 (`LICENSE`, `NOTICE`). The release bundle also contains separate third-party programs, libraries and data under their own licences, some of them GPL or LGPL: see `NOTICES.md` (section 5 lists what could not be verified and what is supplied instead), `THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.txt`, `licenses/` (the manifest of the source archives is `licenses/SOURCE-ARCHIVES.txt`) and the source offer in `SOURCE-OFFER.md`. The complete source archives of the GPL and LGPL components are inside the installer (folder `SOURCES\`) and are also attached to each release as a separate zip. Some code comments refer to `docs/research/...` notes of the author's development records that are not part of this repository; only the licence evidence and build recipes below are published. The licence evidence (an audit of every shipped `.exe` and `.dll`, the source provenance reports) is in `docs/research/measurements/licence/`, and the build recipes of our own tool builds are in `docs/research/measurements/v2-toolchain/` and `docs/research/measurements/k2/`.
+SIMILERA's own code is licensed under the Apache License 2.0 (`LICENSE`, `NOTICE`). The release bundle also contains separate third-party programs, libraries and data under their own licences, some of them GPL or LGPL: see `NOTICES.md` (section 5 lists what could not be verified and what is supplied instead), `THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.txt`, `licenses/` (the manifest of the source archives is `licenses/SOURCE-ARCHIVES.txt`) and the source offer in `SOURCE-OFFER.md`. The complete source archives of the GPL and LGPL components are inside the installer (folder `SOURCES\`) and are also attached to each release as a separate zip. Some code comments refer to `docs/research/...` notes of the author's development records that are not part of this repository; only the licence evidence and build recipes below are published. The licence evidence (an audit of every shipped `.exe` and `.dll`, the source provenance reports) is in `docs/research/measurements/licence/`, and the build recipes of our own tool builds are in `docs/research/measurements/v2-toolchain/` and `docs/research/measurements/k2/`; the Icarus Verilog changes and build scripts of SIMILERA Web are in `docs/research/measurements/web-plan/s1-icarus/`.
+
+## Citation
+
+See `CITATION.cff` (GitHub shows it as "Cite this repository").
 
 ## Contact
 

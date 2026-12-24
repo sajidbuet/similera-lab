@@ -1,0 +1,39 @@
+{
+  "name": "sweep: every main-menu item and every ribbon button clicked once, each from a fresh start (storage cleared, page loaded again); a dialog is closed with Escape, a simulation run is waited for; fails on a console error, an exception, a panic, a page that stops drawing or a run that does not end (report 78 section 7: no panic on any menu item)",
+  "comment": "Copyright (c) 2026 Sajid Muhaimin Choudhury. Licensed under the Apache License, Version 2.0. Item coordinates are not written here: the harness finds them in screenshots (web-test.mjs findRows/findButtons; a menu's rows inside the box of pixels that changed when it opened) and writes the list it found to sweep-<label>.json in the results folder. 'names' are the labels of gui/src/main.rs menu_items_in in drawing order for the browser build (no Exit; Open Project from Zip and Export Project as Zip; lab_pc_mode and lab_instructor off; split_view on); when the count found differs the step fails, so a changed menu shows up. The main menu and ribbon positions (the hamburger at 26,21, the File..Help rows at x 70, the ribbon tabs at y 61) are those of the layout of feature/web 5656740 at 1440x900.",
+  "allow": [],
+  "viewports": [
+    {"name": "desktop-1440x900", "width": 1440, "height": 900, "steps": [
+      {"sweep": "File", "kind": "rows", "region": [210, 31, 700, 849],
+       "open": [{"click": [26, 21]}, {"move": [70, 55]}],
+       "names": ["New Project...", "New Board Pack...", "New Schematic", "Open Project...", "Open Recent", "Save File", "Save All", "Archive Project...", "Open Project from Zip...", "Export Project as Zip...", "Archive Project with Run Folders...", "Export Project for Vivado...", "Open Waveform VCD...", "Save Waveform VCD..."],
+       "sub": {"Open Recent": {}}},
+      {"sweep": "Edit", "kind": "rows", "region": [210, 60, 700, 820],
+       "open": [{"click": [26, 21]}, {"move": [70, 84]}],
+       "names": ["Find", "Find and Replace", "Insert Template..."]},
+      {"sweep": "Flow", "kind": "rows", "region": [210, 89, 700, 791],
+       "open": [{"click": [26, 21]}, {"move": [70, 113]}],
+       "names": ["Run Simulation", "Waveform Simulation", "Run Synthesis", "Run Implementation", "Generate Bitstream", "Stop", "Check Design (Lint)", "Show Schematic", "Simulate Mapped Netlist", "Program Device / Hardware Manager"]},
+      {"sweep": "Tools", "kind": "rows", "region": [210, 118, 700, 762],
+       "open": [{"click": [26, 21]}, {"move": [70, 142]}],
+       "names": ["Settings...", "Edit Project...", "Project Settings...", "Language Templates", "Check Environment...", "Color theme", "Light theme"],
+       "sub": {"Color theme": {}}},
+      {"sweep": "Window", "kind": "rows", "region": [210, 147, 700, 733],
+       "open": [{"click": [26, 21]}, {"move": [70, 171]}],
+       "names": ["Reset Layout", "Maximize Pane", "Split view", "Sync scrolling of the editor panes", "Fold or unfold the left pane", "Fold or unfold the right pane", "Fold or unfold the Output pane", "Reports", "Simulation results", "Waveform editor", "Board Simulation", "Serial Monitor (Simulation)", "Waveform cursors"],
+       "sub": {"Waveform cursors": {"names": ["Show or hide both", "Show cursor A", "Show cursor B"]}}},
+      {"sweep": "Help", "kind": "rows", "region": [210, 176, 700, 704],
+       "open": [{"click": [26, 21]}, {"move": [70, 200]}],
+       "names": ["Welcome", "Lab 1 walkthrough (guided)", "Lab 1 walkthrough (page)", "USB driver for the board", "About SIMILERA Web"]},
+      {"sweep": "Ribbon Home", "kind": "buttons", "region": [0, 78, 1400, 66], "open": [{"click": [39, 61]}, {"move": [1300, 888]}]},
+      {"sweep": "Ribbon Simulation", "kind": "buttons", "region": [0, 78, 1400, 66], "open": [{"click": [116, 61]}, {"move": [1300, 888]}]},
+      {"sweep": "Ribbon Board Sim", "kind": "buttons", "runTimeout": 30000, "region": [0, 78, 1400, 66], "open": [{"click": [207, 61]}, {"move": [1300, 888]}]},
+      {"sweep": "Ribbon RTL Analysis", "kind": "buttons", "region": [0, 78, 1400, 66], "open": [{"click": [302, 61]}, {"move": [1300, 888]}]},
+      {"sweep": "Ribbon Synthesis", "kind": "buttons", "region": [0, 78, 1400, 66], "open": [{"click": [395, 61]}, {"move": [1300, 888]}]},
+      {"sweep": "Ribbon Implementation", "kind": "buttons", "region": [0, 78, 1400, 66], "open": [{"click": [499, 61]}, {"move": [1300, 888]}]},
+      {"sweep": "Ribbon Program and Debug", "kind": "buttons", "region": [0, 78, 1400, 66], "open": [{"click": [636, 61]}, {"move": [1300, 888]}]},
+      {"sweep": "Ribbon View", "kind": "buttons", "region": [0, 78, 1400, 66], "open": [{"click": [739, 61]}, {"move": [1300, 888]}]},
+      {"expectNoError": true}
+    ]}
+  ]
+}

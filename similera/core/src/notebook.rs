@@ -12,6 +12,7 @@
 // 3.5): Markdown through pulldown-cmark with raw HTML dropped (pulldown-cmark would write it unescaped), links kept only for http, https
 // and mailto, images only from files inside the project (PNG, JPEG, GIF), embedded as data URLs; no script; a Content-Security-Policy
 // that allows no script, no remote file and no form.
+#[cfg(test)] use crate::fsx::PathExt as _;
 use crate::lab::{Cell, Lab};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -47,9 +48,9 @@ impl Answers {
 /// Reads the project's answers file; no file: None.
 pub fn load(dir: &Path) -> Result<Option<Answers>, String> {
     let p = dir.join(ANSWERS_FILE);
-    let md = match std::fs::metadata(&p) { Ok(m) => m, Err(_) => return Ok(None) };
+    let md = match crate::fsx::metadata(&p) { Ok(m) => m, Err(_) => return Ok(None) };
     if md.len() > ANSWERS_MAX_BYTES { return Err(format!("{ANSWERS_FILE} is larger than {} MB", ANSWERS_MAX_BYTES / (1024 * 1024))); }
-    let t = std::fs::read_to_string(&p).map_err(|e| format!("cannot read {ANSWERS_FILE}: {e}"))?;
+    let t = crate::fsx::read_to_string(&p).map_err(|e| format!("cannot read {ANSWERS_FILE}: {e}"))?;
     let a: Answers = serde_json::from_str(&t).map_err(|e| format!("{ANSWERS_FILE} cannot be read: {e}"))?;
     if a.format > ANSWERS_FORMAT { return Err(format!("{ANSWERS_FILE} has format {}; this SIMILERA reads format {ANSWERS_FORMAT}", a.format)); }
     Ok(Some(a))
@@ -60,8 +61,8 @@ pub fn save(dir: &Path, a: &Answers) -> Result<(), String> {
     let mut t = serde_json::to_string_pretty(a).map_err(|e| e.to_string())?;
     t.push('\n');
     let tmp = dir.join(format!("{ANSWERS_FILE}.tmp"));
-    std::fs::write(&tmp, t.as_bytes()).map_err(|e| format!("cannot write {ANSWERS_FILE}: {e}"))?;
-    std::fs::rename(&tmp, dir.join(ANSWERS_FILE)).map_err(|e| { let _ = std::fs::remove_file(&tmp); format!("cannot write {ANSWERS_FILE}: {e}") })
+    crate::fsx::write(&tmp, t.as_bytes()).map_err(|e| format!("cannot write {ANSWERS_FILE}: {e}"))?;
+    crate::fsx::rename(&tmp, dir.join(ANSWERS_FILE)).map_err(|e| { let _ = crate::fsx::remove_file(&tmp); format!("cannot write {ANSWERS_FILE}: {e}") })
 }
 
 /// Whether `v` is an acceptable answer for the cell (an empty answer always is: it means "not answered").
@@ -122,13 +123,13 @@ pub fn project_image(dir: &Path, url: &str) -> Option<(&'static str, PathBuf)> {
     let l = url.to_ascii_lowercase();
     let mime = if l.ends_with(".png") { "image/png" } else if l.ends_with(".jpg") || l.ends_with(".jpeg") { "image/jpeg" } else if l.ends_with(".gif") { "image/gif" } else { return None };
     let p = dir.join(url);
-    let md = std::fs::symlink_metadata(&p).ok()?;
+    let md = crate::fsx::symlink_metadata(&p).ok()?;
     if !md.is_file() || md.len() > IMAGE_MAX || crate::datapack::is_reparse_point(&md) { return None; }
     Some((mime, p))
 }
 fn image_data(dir: &Path, url: &str) -> Option<String> {
     let (mime, p) = project_image(dir, url)?;
-    Some(format!("data:{mime};base64,{}", base64(&std::fs::read(&p).ok()?)))
+    Some(format!("data:{mime};base64,{}", base64(&crate::fsx::read(&p).ok()?)))
 }
 /// The image addresses a Markdown text names (reference-style ones resolved), as written.
 pub fn image_refs(text: &str) -> Vec<String> {
@@ -194,7 +195,7 @@ pub fn report_html(r: &ReportIn) -> String {
         (Some(a), _) if a.lab != l.id => format!("<span class=\"fail\">made for the lab \"{}\", not \"{}\"</span>", esc(&a.lab), esc(&l.id)),
         (Some(_), _) => "present".into(),
     };
-    let ans_hash = std::fs::read(r.dir.join(ANSWERS_FILE)).map(|b| crate::lab::text_hash(&b)).unwrap_or_else(|_| "-".into());
+    let ans_hash = crate::fsx::read(r.dir.join(ANSWERS_FILE)).map(|b| crate::lab::text_hash(&b)).unwrap_or_else(|_| "-".into());
     let ans = ans.filter(|a| a.lab == l.id);
     let practice = crate::labrun::practice_results(r.dir);
     let variant = crate::lab::variant_line(&crate::lab::variant_of(l, r.student));
@@ -286,9 +287,9 @@ fn cell_html(b: &mut String, r: &ReportIn, c: &Cell, ans: Option<&Answers>, prac
             b.push_str(&format!("<div class=\"cell\"><h3>{}</h3>\n", esc(&f.file)));
             if !f.body.is_empty() { b.push_str(&md_html(&f.body, r.dir)); }
             let p = r.dir.join(&f.file);
-            match (crate::datapack::check_rel_path(&f.file), std::fs::metadata(&p)) {
+            match (crate::datapack::check_rel_path(&f.file), crate::fsx::metadata(&p)) {
                 (Ok(_), Ok(m)) if m.is_file() => {
-                    let bytes = std::fs::read(&p).unwrap_or_default();
+                    let bytes = crate::fsx::read(&p).unwrap_or_default();
                     let h = crate::lab::text_hash(&bytes);
                     if m.len() <= FILE_SHOW_MAX { b.push_str(&format!("<pre><code>{}</code></pre>\n", esc(&String::from_utf8_lossy(&bytes)))); }
                     else { b.push_str(&format!("<p class=\"dim\">{} KB: not shown.</p>\n", m.len() / 1024)); }
@@ -305,7 +306,7 @@ fn cell_html(b: &mut String, r: &ReportIn, c: &Cell, ans: Option<&Answers>, prac
 /// Writes the report into the project folder; returns its path.
 pub fn write_report(r: &ReportIn) -> Result<PathBuf, String> {
     let p = r.dir.join(REPORT_FILE);
-    std::fs::write(&p, report_html(r)).map_err(|e| format!("cannot write {REPORT_FILE}: {e}"))?;
+    crate::fsx::write(&p, report_html(r)).map_err(|e| format!("cannot write {REPORT_FILE}: {e}"))?;
     Ok(p)
 }
 
@@ -313,7 +314,7 @@ pub fn write_report(r: &ReportIn) -> Result<PathBuf, String> {
 mod tests {
     use super::*;
 
-    fn tmp(name: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("similera-nb-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
+    fn tmp(name: &str) -> PathBuf { let d = crate::fsx::temp_dir().join(format!("similera-nb-{name}-{}", std::process::id())); let _ = crate::fsx::remove_dir_all(&d); crate::fsx::create_dir_all(&d).unwrap(); d }
 
     pub(crate) const NB: &str = r#"{ "format": 1, "id": "nb", "version": "1", "title": "Notebook test",
       "project": { "top": "led4", "files": ["led4.v"] },
@@ -371,8 +372,8 @@ mod tests {
         assert!(check_answer(cell("q3"), "led4").is_ok() && check_answer(cell("q3"), "a\nb").is_err());
         assert!(check_answer(cell("t1"), "x").is_err() && check_answer(cell("t1"), "").is_ok());
         let d = tmp("answers");
-        std::fs::write(d.join("similera.proj"), "format=1\nname=led4\ntop=led4\n").unwrap();
-        std::fs::write(d.join("led4.v"), "module led4; endmodule\n").unwrap();
+        crate::fsx::write(d.join("similera.proj"), "format=1\nname=led4\ntop=led4\n").unwrap();
+        crate::fsx::write(d.join("led4.v"), "module led4; endmodule\n").unwrap();
         assert_eq!(load(&d).unwrap(), None);
         assert_eq!(answered(&l, None), (0, 4));
         let fp_sub = crate::lab::design_fingerprint(&crate::lab::project_files(&d).unwrap());
@@ -383,12 +384,12 @@ mod tests {
         save(&d, &a).unwrap();
         assert_eq!(load(&d).unwrap().as_ref(), Some(&a));
         assert_eq!(answered(&l, Some(&a)), (2, 4));
-        assert!(!d.join(format!("{ANSWERS_FILE}.tmp")).exists());
+        assert!(!d.join(format!("{ANSWERS_FILE}.tmp")).fs_exists());
         assert_ne!(crate::lab::design_fingerprint(&crate::lab::project_files(&d).unwrap()), fp_sub, "the answers enter the submission fingerprint");
         assert_eq!(crate::lab::practice_fingerprint(&d).unwrap(), fp_prac, "but not Check Lab's");
-        std::fs::write(d.join(ANSWERS_FILE), "{ \"format\": 1, \"lab\": \"nb\", \"extra\": 1 }").unwrap();
+        crate::fsx::write(d.join(ANSWERS_FILE), "{ \"format\": 1, \"lab\": \"nb\", \"extra\": 1 }").unwrap();
         assert!(load(&d).is_err(), "unknown keys are refused");
-        std::fs::write(d.join(ANSWERS_FILE), "{ \"format\": 9, \"lab\": \"nb\" }").unwrap();
+        crate::fsx::write(d.join(ANSWERS_FILE), "{ \"format\": 9, \"lab\": \"nb\" }").unwrap();
         assert!(load(&d).unwrap_err().contains("format 9"));
     }
 
@@ -397,10 +398,10 @@ mod tests {
     #[test]
     fn p3_report_is_sanitised() {
         let d = tmp("report");
-        std::fs::write(d.join("similera.proj"), "format=1\nname=led4\ntop=led4\n").unwrap();
-        std::fs::write(d.join("led4.v"), "module led4(output <x>); endmodule\n").unwrap();
-        std::fs::write(d.join("pic.png"), [0x89u8, b'P', b'N', b'G']).unwrap();
-        std::fs::write(d.parent().unwrap().join("far.png"), [0x89u8, b'P', b'N', b'G']).unwrap();
+        crate::fsx::write(d.join("similera.proj"), "format=1\nname=led4\ntop=led4\n").unwrap();
+        crate::fsx::write(d.join("led4.v"), "module led4(output <x>); endmodule\n").unwrap();
+        crate::fsx::write(d.join("pic.png"), [0x89u8, b'P', b'N', b'G']).unwrap();
+        crate::fsx::write(d.parent().unwrap().join("far.png"), [0x89u8, b'P', b'N', b'G']).unwrap();
         let l = crate::lab::parse(NB).unwrap();
         let mut a = Answers::new("nb", "abc");
         a.answers.insert("w1".into(), "It <img src=x onerror=alert(1)> counts. [click](javascript:alert(2)) ![s](C:/Windows/x.png)".into());
@@ -423,14 +424,14 @@ mod tests {
         assert!(h.contains("U1") && h.contains("A1 Check the counter") && h.contains("Check Lab (tb_p.sv): not run"));
         let p = write_report(&ReportIn { dir: &d, lab: &l, lab_file: "lab.simlab", lab_hash: "abc", student: "U1", ticked: &ticked, made_utc: "x" }).unwrap();
         let files = crate::lab::project_files(&d).unwrap();
-        assert!(p.is_file() && !files.iter().any(|(n, _)| n == REPORT_FILE), "the report is not in the fingerprint");
+        assert!(p.fs_is_file() && !files.iter().any(|(n, _)| n == REPORT_FILE), "the report is not in the fingerprint");
     }
 
     /// Remote images stay off: no `ehttp` (egui's HTTP loader) in the lock file (report 75 section 3.5; Cargo merges features across the
     /// tree, so a later dependency could turn it on).
     #[test]
     fn p3_no_remote_image_loader() {
-        let lock = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("Cargo.lock")).unwrap();
+        let lock = crate::fsx::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("Cargo.lock")).unwrap();
         assert!(lock.contains("name = \"egui_commonmark\""), "the lock file was read");
         assert!(!lock.contains("name = \"ehttp\""), "ehttp is in Cargo.lock: remote images could be loaded");
     }

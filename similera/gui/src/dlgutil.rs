@@ -29,10 +29,147 @@ impl raw_window_handle::HasDisplayHandle for Owner {
 }
 
 /// A native file dialog owned by the main window (S20, S28): it opens on the main window's monitor, centred on it, and stays above it.
-pub fn file_dialog() -> rfd::FileDialog {
-    let d = rfd::FileDialog::new();
-    let h = OWNER.load(Ordering::Relaxed);
-    if cfg!(windows) && h != 0 { d.set_parent(&Owner(h)) } else { d }
+pub fn file_dialog() -> FileDialog {
+    let d = FileDialog::new();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let h = OWNER.load(Ordering::Relaxed);
+        if cfg!(windows) && h != 0 { return FileDialog(d.0.set_parent(&Owner(h))); }
+    }
+    d
+}
+
+// ---- file dialogs on the desktop and in the browser (SIMILERA Web, report 78) ----
+// Every file dialog of the GUI is made here. On the desktop `FileDialog` is rfd's blocking dialog, unchanged. In a browser a dialog cannot block:
+// `pick_file`/`pick_files` open the browser's file picker and return `None` at once; the chosen files arrive later through `take_picked`, which the
+// shell reads every frame. `save_download` gives a path under `DOWNLOADS`; `write_file` to such a path is a browser download. Folder pickers and
+// `save_file` are not available in a browser yet: they return `None` and leave a notice (`take_notices`) for the shell to show. Nothing panics.
+
+/// Files chosen in the browser's file picker: the dialog's title (what it was for) and each file's name and bytes.
+#[derive(Clone, Debug, Default)]
+pub struct Picked { pub title: String, pub files: Vec<(String, Vec<u8>)> }
+
+static PICKED: std::sync::Mutex<Vec<Picked>> = std::sync::Mutex::new(Vec::new());
+static NOTICES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+static REPAINT: std::sync::Mutex<Option<egui::Context>> = std::sync::Mutex::new(None);
+
+/// The folder of paths that `write_file` turns into browser downloads (never a real folder).
+pub const DOWNLOADS: &str = "/downloads";
+
+/// Called once a frame by the shell: keeps the context so that a file arriving from the browser's picker asks for a frame.
+pub fn set_repaint_ctx(ctx: &egui::Context) { if let Ok(mut g) = REPAINT.lock() { if g.is_none() { *g = Some(ctx.clone()); } } }
+#[allow(dead_code)]
+fn repaint() { if let Ok(g) = REPAINT.lock() { if let Some(c) = g.as_ref() { c.request_repaint(); } } }
+/// Files chosen in the browser since the last call (always empty on the desktop).
+pub fn take_picked() -> Vec<Picked> { PICKED.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default() }
+/// Notices of dialogs that are not available here (always empty on the desktop).
+pub fn take_notices() -> Vec<String> { NOTICES.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default() }
+fn notice(s: impl Into<String>) { if let Ok(mut v) = NOTICES.lock() { v.push(s.into()); } repaint(); }
+
+/// Writes a file chosen with `save_file`/`save_download`: on the desktop `similera_core::fsx::write`; in a browser a path under `DOWNLOADS` is downloaded.
+pub fn write_file(path: &std::path::Path, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Ok(rest) = path.strip_prefix(DOWNLOADS) {
+            let name = rest.to_string_lossy().to_string();
+            return download(if name.is_empty() { "download" } else { &name }, bytes.as_ref()).map(|_| ()).map_err(std::io::Error::other);
+        }
+    }
+    similera_core::fsx::write(path, bytes)
+}
+
+/// After a file was written to a path from `save_download` (e.g. by the archive writer): in a browser the file is taken out of the virtual file
+/// system and downloaded (returns true); on the desktop, or for any other path, nothing happens (false).
+pub fn finish_download(path: &std::path::Path) -> Result<bool, String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Ok(rest) = path.strip_prefix(DOWNLOADS) {
+            let bytes = similera_core::fsx::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+            let _ = similera_core::fsx::remove_file(path);
+            let name = rest.to_string_lossy().to_string();
+            download(if name.is_empty() { "download" } else { &name }, &bytes)?;
+            return Ok(true);
+        }
+    }
+    let _ = path;
+    Ok(false)
+}
+
+/// A notice for the shell to show (a toast), e.g. from the browser storage layer of the web crate.
+pub fn web_notice(s: impl Into<String>) { notice(s) }
+
+/// Set when the user saves files (Save, Save All): the web crate then writes browser storage at once and asks the browser to keep it.
+static SAVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn mark_saved() { SAVED.store(true, Ordering::Relaxed); }
+/// True once after each `mark_saved`.
+pub fn take_saved() -> bool { SAVED.swap(false, Ordering::Relaxed) }
+
+/// Desktop: rfd's blocking file dialog (the same calls as before).
+#[cfg(not(target_arch = "wasm32"))]
+pub struct FileDialog(rfd::FileDialog);
+#[cfg(not(target_arch = "wasm32"))]
+impl FileDialog {
+    pub fn new() -> Self { FileDialog(rfd::FileDialog::new()) }
+    pub fn set_title(self, t: impl Into<String>) -> Self { FileDialog(self.0.set_title(t)) }
+    pub fn set_file_name(self, n: impl Into<String>) -> Self { FileDialog(self.0.set_file_name(n)) }
+    pub fn set_directory<P: AsRef<std::path::Path>>(self, p: P) -> Self { FileDialog(self.0.set_directory(p)) }
+    pub fn add_filter(self, name: impl Into<String>, ext: &[impl ToString]) -> Self { FileDialog(self.0.add_filter(name, ext)) }
+    pub fn pick_file(self) -> Option<PathBuf> { self.0.pick_file() }
+    pub fn pick_files(self) -> Option<Vec<PathBuf>> { self.0.pick_files() }
+    pub fn pick_folder(self) -> Option<PathBuf> { self.0.pick_folder() }
+    pub fn save_file(self) -> Option<PathBuf> { self.0.save_file() }
+    /// The same as `save_file` on the desktop; in a browser the file is downloaded (write it with `write_file`).
+    pub fn save_download(self) -> Option<PathBuf> { self.0.save_file() }
+}
+
+/// Browser: the picker is asynchronous (see above).
+#[cfg(target_arch = "wasm32")]
+pub struct FileDialog { title: String, file_name: String, filters: Vec<(String, Vec<String>)> }
+#[cfg(target_arch = "wasm32")]
+impl FileDialog {
+    pub fn new() -> Self { FileDialog { title: String::new(), file_name: String::new(), filters: vec![] } }
+    pub fn set_title(mut self, t: impl Into<String>) -> Self { self.title = t.into(); self }
+    pub fn set_file_name(mut self, n: impl Into<String>) -> Self { self.file_name = n.into(); self }
+    pub fn set_directory<P: AsRef<std::path::Path>>(self, _p: P) -> Self { self }
+    pub fn add_filter(mut self, name: impl Into<String>, ext: &[impl ToString]) -> Self { self.filters.push((name.into(), ext.iter().map(|e| e.to_string()).collect())); self }
+    fn what(&self) -> String { if self.title.is_empty() { "this file dialog".into() } else { format!("\"{}\"", self.title) } }
+    fn spawn_pick(self, multi: bool) {
+        let mut d = rfd::AsyncFileDialog::new();
+        if !self.title.is_empty() { d = d.set_title(&self.title); }
+        for (n, e) in &self.filters { d = d.add_filter(n, e); }
+        let title = self.title;
+        wasm_bindgen_futures::spawn_local(async move {
+            let handles = if multi { d.pick_files().await.unwrap_or_default() } else { d.pick_file().await.into_iter().collect() };
+            let mut files = vec![];
+            for h in handles { let name = h.file_name(); files.push((name, h.read().await)); }
+            if !files.is_empty() { if let Ok(mut v) = PICKED.lock() { v.push(Picked { title, files }); } repaint(); }
+        });
+    }
+    pub fn pick_file(self) -> Option<PathBuf> { self.spawn_pick(false); None }
+    pub fn pick_files(self) -> Option<Vec<PathBuf>> { self.spawn_pick(true); None }
+    pub fn pick_folder(self) -> Option<PathBuf> { notice(format!("Choosing a folder ({}) is not available in the browser yet", self.what())); None }
+    pub fn save_file(self) -> Option<PathBuf> { notice(format!("Saving to a chosen file ({}) is not available in the browser yet", self.what())); None }
+    pub fn save_download(self) -> Option<PathBuf> {
+        let n = if self.file_name.is_empty() { "download".to_string() } else { self.file_name.replace(['/', '\\'], "_") };
+        Some(PathBuf::from(DOWNLOADS).join(n))
+    }
+}
+
+/// A browser download of `bytes` as the file `name` (an object URL clicked through a hidden link).
+#[cfg(target_arch = "wasm32")]
+pub fn download(name: &str, bytes: &[u8]) -> Result<String, String> {
+    use wasm_bindgen::JsCast;
+    let e = |x: wasm_bindgen::JsValue| format!("{x:?}");
+    let parts = js_sys::Array::new();
+    parts.push(&js_sys::Uint8Array::from(bytes));
+    let blob = web_sys::Blob::new_with_u8_array_sequence(&parts).map_err(e)?;
+    let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(e)?;
+    let doc = web_sys::window().and_then(|w| w.document()).ok_or("no document")?;
+    let a: web_sys::HtmlAnchorElement = doc.create_element("a").map_err(e)?.dyn_into().map_err(|_| "not an anchor".to_string())?;
+    a.set_href(&url);
+    a.set_download(name);
+    a.click();
+    Ok(name.to_string())
 }
 
 /// A path typed by the user: surrounding spaces and quotes removed, and on Windows `/` turned into `\` (the native dialog refuses `F:/x.v`).

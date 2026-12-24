@@ -11,6 +11,7 @@
 // register is followed through its D input with the values just before its clock edge. Signals the testbench drives end the trace with "set by
 // the testbench": Yosys cannot read a testbench (probe section 3a), and no line is guessed (author 2026-12-10).
 // No GUI types: used by the GUI's Cause panel and by `similera-cli why`.
+use crate::fsx::PathExt as _;
 use crate::schem::{self, Bit, Dir, Module, C0, C1, CZ};
 use crate::value4::{Bit4, V4};
 use crate::vcd::Vcd;
@@ -87,7 +88,7 @@ fn cache_key(designs: &[PathBuf], module: &str) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     module.hash(&mut h);
-    for d in designs { d.hash(&mut h); std::fs::read(d).unwrap_or_default().hash(&mut h); }
+    for d in designs { d.hash(&mut h); crate::fsx::read(d).unwrap_or_default().hash(&mut h); }
     format!("{:016x}", h.finish())
 }
 
@@ -97,17 +98,17 @@ pub fn load(dir: &Path, tools: &crate::bundle::Tools, module: &str, cancel: Opti
     let cfg = crate::flow::Cfg::from_project(&proj, tools);
     if cfg.designs.is_empty() { return Err("the project has no design file".into()); }
     let docs: Vec<String> = proj.docs.iter().filter(|d| d.kind == crate::project::Kind::Design).map(|d| d.name.clone()).collect();
-    let _ = std::fs::create_dir_all(&cfg.build);
+    let _ = crate::fsx::create_dir_all(&cfg.build);
     let safe: String = module.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' }).collect();
     let json = cfg.build.join(format!("debug-{safe}.json"));
     let keyf = cfg.build.join(format!("debug-{safe}.key"));
     let k = cache_key(&cfg.designs, module);
-    let fresh = json.is_file() && std::fs::read_to_string(&keyf).map_or(false, |s| s.trim() == k);
+    let fresh = json.fs_is_file() && crate::fsx::read_to_string(&keyf).map_or(false, |s| s.trim() == k);
     if !fresh {
         let ys = cfg.build.join(format!("debug-{safe}.ys"));
-        let _ = std::fs::remove_file(&json);
-        let _ = std::fs::remove_file(&keyf);
-        std::fs::write(&ys, script(&cfg.designs, module, &json)).map_err(|e| format!("cannot write {}: {e}", ys.display()))?;
+        let _ = crate::fsx::remove_file(&json);
+        let _ = crate::fsx::remove_file(&keyf);
+        crate::fsx::write(&ys, script(&cfg.designs, module, &json)).map_err(|e| format!("cannot write {}: {e}", ys.display()))?;
         log(&format!("Debug netlist: Yosys reads {} design file(s) with {module} as top ...", cfg.designs.len()));
         let buf: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(vec![]));
         let make = { let b = buf.clone(); move |_e: bool| -> crate::exec::LineSink { let b = b.clone(); Box::new(move |t: &str, _| b.lock().unwrap().push(t.trim_end().to_string())) } };
@@ -119,9 +120,9 @@ pub fn load(dir: &Path, tools: &crate::bundle::Tools, module: &str, cancel: Opti
             let first = buf.lock().unwrap().iter().find(|l| l.contains("ERROR")).cloned().unwrap_or_else(|| "yosys stopped with an error".into());
             return Err(format!("the debug netlist could not be made: {first}"));
         }
-        let _ = std::fs::write(&keyf, &k);
+        let _ = crate::fsx::write(&keyf, &k);
     }
-    let text = std::fs::read_to_string(&json).map_err(|e| format!("{}: {e}", json.display()))?;
+    let text = crate::fsx::read_to_string(&json).map_err(|e| format!("{}: {e}", json.display()))?;
     let nl = schem::parse_netlist(&text, &docs)?;
     let m = nl.module(module).or_else(|| nl.top(module)).cloned().ok_or_else(|| format!("the debug netlist has no module {module}"))?;
     let raw = raw_srcs(&text, &m.name);
@@ -796,9 +797,9 @@ pub fn cli(a: &[String]) -> i32 {
     let explicit = a.iter().position(|x| x == "--bundle").and_then(|i| a.get(i + 1)).map(PathBuf::from);
     let Some(bundle) = crate::bundle::find(explicit.as_deref()) else { eprintln!("no tool bundle found: pass --bundle <dir> or set SIMILERA_BUNDLE"); return 3 };
     let tools = crate::bundle::Tools::from_bundle(&bundle);
-    let newest = [dirp.join("build"), dirp.to_path_buf()].iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().filter_map(|e| e.ok()).filter(|e| e.path().extension().map_or(false, |x| x == "vcd")).max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
+    let newest = [dirp.join("build"), dirp.to_path_buf()].iter().filter_map(|d| crate::fsx::read_dir(d).ok()).flatten().filter_map(|e| e.ok()).filter(|e| e.path().extension().map_or(false, |x| x == "vcd")).max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
     let Some(f) = newest else { eprintln!("no simulation result (.vcd): run Simulation first"); return 1 };
-    let vcd = match std::fs::read_to_string(f.path()).map_err(|e| e.to_string()).and_then(|t| crate::vcd::parse(&t)) { Ok(v) => v, Err(e) => { eprintln!("{}: {e}", f.path().display()); return 1 } };
+    let vcd = match crate::fsx::read_to_string(f.path()).map_err(|e| e.to_string()).and_then(|t| crate::vcd::parse(&t)) { Ok(v) => v, Err(e) => { eprintln!("{}: {e}", f.path().display()); return 1 } };
     let designs: Vec<(String, String)> = p.docs.iter().filter(|d| d.kind == crate::project::Kind::Design).map(|d| (d.name.clone(), d.text.clone())).collect();
     let all: Vec<&str> = p.docs.iter().map(|d| d.text.as_str()).collect();
     let tb = vcd.vars.first().map(|v| v.scope.split('.').next().unwrap_or("").to_string()).unwrap_or_default();

@@ -4,12 +4,13 @@
 // (Auto: by the resolution); Show Video, or a double-click on the small monitor, opens a window with the video at full resolution (one screen
 // pixel per VGA pixel, or fitted to the window) with its own frame skip. Frame skip lowers the work of reading and drawing frames; it does not
 // make the simulation faster (the model captures every frame). Simulation only: nothing here touches a board.
+#[cfg(test)] use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/canonicalize through core::fsx (used by the tests)
 use crate::theme::Palette;
 use crate::ui_board::{fmt_ns, Sim};
 use eframe::egui::{self, pos2, vec2, Color32, Rect, RichText, Sense, Stroke, Ui};
 use similera_core::boardsim::{self, VgaEvent, VGA_MODES};
 use std::path::PathBuf;
-use std::time::Instant;
+use web_time::Instant;
 
 /// The frame skips offered: show every frame, every 2nd, 4th or 8th.
 pub const SKIPS: [u32; 4] = [1, 2, 4, 8];
@@ -94,7 +95,7 @@ impl Monitor {
         if !running { self.pending = false; }
         use std::io::{Read, Seek, SeekFrom};
         let mut add = String::new();
-        if let Ok(mut f) = std::fs::File::open(dir.join(boardsim::VGA_INDEX)) {
+        if let Ok(mut f) = similera_core::fsx::File::open(dir.join(boardsim::VGA_INDEX)) {
             if f.seek(SeekFrom::Start(self.off)).is_ok() { if let Ok(n) = f.read_to_string(&mut add) { self.off += n as u64; } }
         }
         self.part.push_str(&add);
@@ -112,7 +113,7 @@ impl Monitor {
         let mut sum = 0u64;
         let mut cut_at = 0;
         for (i, f) in self.frames.iter().enumerate().rev() { sum += file_bytes(f.mode); if sum > self.keep_bytes { cut_at = i + 1; break; } }
-        for f in self.frames.drain(..cut_at) { let _ = std::fs::remove_file(boardsim::vga_file(&dir, f.n)); self.dropped += 1; }
+        for f in self.frames.drain(..cut_at) { let _ = similera_core::fsx::remove_file(boardsim::vga_file(&dir, f.n)); self.dropped += 1; }
     }
     /// Wall seconds between two frames of the live run (the mean of the last few), once two have arrived.
     pub fn live_every_s(&self) -> Option<f32> {
@@ -151,7 +152,7 @@ impl Monitor {
         if let Some((_, t)) = self.tex.iter().find(|x| x.0 == f.n) { return Some(t.clone()); }
         let dir = self.dir.as_ref()?;
         let m = VGA_MODES[f.mode];
-        let text = match std::fs::read_to_string(boardsim::vga_file(dir, f.n)) { Ok(t) => t, Err(e) => { self.status = format!("Cannot read VGA frame {}: {e}", f.n); return None } };
+        let text = match similera_core::fsx::read_to_string(boardsim::vga_file(dir, f.n)) { Ok(t) => t, Err(e) => { self.status = format!("Cannot read VGA frame {}: {e}", f.n); return None } };
         let (px, bad) = boardsim::vga_frame(&text, m.w, m.h);
         self.status = if bad > 0 { format!("Frame {}: {bad} pixels were X or Z (drawn black)", f.n) } else { String::new() };
         let img = egui::ColorImage::from_rgb([m.w as usize, m.h as usize], &px);
@@ -288,13 +289,13 @@ mod tests {
     /// A folder with an index of `n` frames of mode 0 (one every 16.8 ms from 32 ms) and their files (left half red, right half blue).
     fn frames_dir(tag: &str, n: u64) -> PathBuf {
         let d = std::env::temp_dir().join(format!("similera-vgamon-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let _ = similera_core::fsx::remove_dir_all(&d);
+        similera_core::fsx::create_dir_all(&d).unwrap();
         let row = format!("{}{}\n", "f00".repeat(320), "00f".repeat(320));
         let text = row.repeat(480);
         let mut idx = String::new();
-        for k in 0..n { std::fs::write(boardsim::vga_file(&d, k), &text).unwrap(); idx.push_str(&format!("frame {k} {} 0\n", 32_000_000 + k * 16_800_000)); }
-        std::fs::write(d.join(boardsim::VGA_INDEX), idx).unwrap();
+        for k in 0..n { similera_core::fsx::write(boardsim::vga_file(&d, k), &text).unwrap(); idx.push_str(&format!("frame {k} {} 0\n", 32_000_000 + k * 16_800_000)); }
+        similera_core::fsx::write(d.join(boardsim::VGA_INDEX), idx).unwrap();
         d
     }
 
@@ -304,18 +305,18 @@ mod tests {
     #[test]
     fn the_monitor_reads_the_index_and_picks_frames_by_skip() {
         let d = frames_dir("idx", 6);
-        let full = std::fs::read_to_string(d.join(boardsim::VGA_INDEX)).unwrap();
+        let full = similera_core::fsx::read_to_string(d.join(boardsim::VGA_INDEX)).unwrap();
         let cut = full.find("frame 3").unwrap() + 4;
-        std::fs::write(d.join(boardsim::VGA_INDEX), &full[..cut]).unwrap();
+        similera_core::fsx::write(d.join(boardsim::VGA_INDEX), &full[..cut]).unwrap();
         let mut m = Monitor::default();
         m.reset(Some(d.clone()));
         m.poll(true, false);
         assert!(m.frames.is_empty(), "a run that is not live is read when it has ended");
         m.poll(true, true);
         assert_eq!(m.frames.iter().map(|f| f.n).collect::<Vec<_>>(), vec![0, 1, 2]);
-        std::fs::write(d.join(boardsim::VGA_INDEX), &full).unwrap();
+        similera_core::fsx::write(d.join(boardsim::VGA_INDEX), &full).unwrap();
         // the last read is "just now" (writing the file may take longer than READ_MS when the whole test suite runs in parallel)
-        m.read_at = Some(std::time::Instant::now());
+        m.read_at = Some(web_time::Instant::now());
         m.poll(true, true);
         assert_eq!(m.frames.len(), 3, "read again only after READ_MS");
         m.read_at = None;
@@ -336,8 +337,8 @@ mod tests {
         m2.reset(Some(d.clone()));
         m2.poll(false, false);
         assert_eq!((m2.frames.iter().map(|f| f.n).collect::<Vec<_>>(), m2.dropped), (vec![4, 5], 4));
-        assert!(!boardsim::vga_file(&d, 3).exists() && boardsim::vga_file(&d, 4).exists());
-        let _ = std::fs::remove_dir_all(&d);
+        assert!(!boardsim::vga_file(&d, 3).fs_exists() && boardsim::vga_file(&d, 4).fs_exists());
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 
     /// One frame of the small monitor and the window in a headless egui context.
@@ -374,7 +375,7 @@ mod tests {
         assert!(mon.big, "the double-click opens the window");
         assert_eq!((mon.shown_small, mon.shown_big, mon.loads), (Some(2), Some(3), 2));
         // the decoded picture: left half red, right half blue
-        let (px, bad) = boardsim::vga_frame(&std::fs::read_to_string(boardsim::vga_file(&d, 3)).unwrap(), 640, 480);
+        let (px, bad) = boardsim::vga_frame(&similera_core::fsx::read_to_string(boardsim::vga_file(&d, 3)).unwrap(), 640, 480);
         assert_eq!((bad, &px[0..3], &px[(640 * 240 + 639) * 3..(640 * 240 + 640) * 3]), (0, &[255u8, 0, 0][..], &[0u8, 0, 255][..]));
         let at = ctx.data(|x| x.get_temp::<Rect>(egui::Id::new("vga_show"))).unwrap().center();
         let pb = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
@@ -384,6 +385,6 @@ mod tests {
         }
         assert!(!mon.big, "Hide Video closes it");
         assert_eq!(mon.shown_big, None);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = similera_core::fsx::remove_dir_all(&d);
     }
 }

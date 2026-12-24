@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Sajid Muhaimin Choudhury.
 // Tool bundle layout (docs/research/measurements/bundle/README.md): oss/bin, xilinx, data/chipdb, data/prjxray-db. Programs sit next to
 // the DLLs they need, so no PATH is set.
+use crate::fsx::PathExt as _;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug)]
@@ -10,7 +11,7 @@ pub struct Tools {
     pub chipdb_dir: PathBuf, pub prjxray: PathBuf,
 }
 
-fn has(p: &Path) -> bool { p.join("xilinx").join("nextpnr-himbaechel.exe").exists() }
+fn has(p: &Path) -> bool { p.join("xilinx").join("nextpnr-himbaechel.exe").fs_exists() }
 
 /// Bundle folder: explicit argument, then `SIMILERA_BUNDLE`, then folders next to the executable. `None` if none holds a bundle.
 pub fn find(explicit: Option<&Path>) -> Option<PathBuf> {

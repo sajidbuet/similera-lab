@@ -270,18 +270,18 @@ mod tests {
 
     #[test]
     fn the_run_folder_records_the_setting_and_the_backend_used() {
-        let d = std::env::temp_dir().join(format!("similera-backend-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-backend-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d);
+        crate::fsx::create_dir_all(&d).unwrap();
         let mut run = Run::create(&d, "Detect Board", "t").ok();
         assert!(run.is_some());
         let mut l = BackendLoader::new(Choice::Auto, fake(SCAN_FTDI, READY), Some(fake(SCAN_NONE, NOTHING)), true);
         let _ = hw::detect(&mut l, &mut run);
         let dir = run.as_ref().unwrap().dir.clone();
-        let t = std::fs::read_to_string(dir.join("commands.jsonl")).unwrap();
+        let t = crate::fsx::read_to_string(dir.join("commands.jsonl")).unwrap();
         let first = t.lines().next().unwrap();
         assert!(first.contains("\"backend\"") && first.contains("setting=auto") && first.contains("used=d2xx") && first.contains(D2XX_UNVERIFIED), "{first}");
         assert_eq!(t.matches("loader-backend").count(), 1, "recorded once per job");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 }

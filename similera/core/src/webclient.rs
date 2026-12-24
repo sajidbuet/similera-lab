@@ -1,0 +1,197 @@
+// Copyright (c) 2026 Sajid Muhaimin Choudhury.
+// Licensed under the Apache License, Version 2.0.
+//! SIMILERA Web (report 78): the page's side of a flow run in the simulation Worker. The page's main thread must not wait for a tool, so a
+//! run goes to the Worker (web/js/flow-worker.js) through the JavaScript client web/js/flow-client.js, which installs
+//! `globalThis.simileraFlow = { start(id, reqJson, filesPack, liveJson), cancel(), liveSupport() }`. [`start`] returns a `flow::Job` like
+//! `flow::start`; its events arrive in `job.rx` when the Worker answers: the client calls the export [`similera_flow_reply`], which first
+//! writes the files the run created or changed into the page's file system (VCD, sim.vvp, the run folder), removes the ones it removed,
+//! prunes the run folders, and then sends every event in order and calls `notify` (the GUI's repaint).
+//!
+//! [`start_board`] sends a batch board simulation (`webproto::BoardReq`, author 2026-12-23) the same way; its answer (`webproto::BoardResult`)
+//! goes to the caller's `done` after the files are written, so the page reads the run's VCD from its own file system.
+//!
+//! A live board run (`BoardReq::live`, [`LiveIo`]) needs a cross-origin isolated page ([`live_support`]): the page and the Worker share a
+//! SharedArrayBuffer (web/js/live.js). The client asks [`similera_live_inputs`] every few milliseconds for the input files the board pane
+//! writes into the page's file system (the control line, the Force line; the desktop format) and puts them into the buffer, which the
+//! Worker's host reads when vvp opens them; the VCD pieces the Worker sends while vvp runs are appended to the page's copy of the VCD by
+//! [`similera_live_chunk`], so the board pane reads the growing file as on the desktop. Stop sets the buffer's stop flag: vvp stops at its
+//! next WASI call and the Worker answers as for any run (stopped, with what was simulated); a Worker that does not answer in time is ended
+//! by the client, which then calls [`similera_flow_stopped`].
+//!
+//! The project folder is sent without its `runs/` folder (the Worker writes one new run folder). Cancel: [`cancel`] stops the Worker
+//! (the JavaScript client starts a new one at the next run); every pending job ends with a "stopped" warning and `Done { ok: false }` (a board
+//! run with the error "stopped"). `job.cancel` is not watched: call [`cancel`] where the desktop sets it.
+
+use crate::flow::{Cfg, Event, Job, Notify, Sev, Step};
+use crate::webproto::{self, BoardReq, BoardResult, FlowReq, FlowResp};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::Sender;
+use std::sync::Arc;
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(catch, js_namespace = simileraFlow, js_name = start)]
+    fn js_start(id: u32, req: &str, files: &[u8], live: &str) -> Result<(), JsValue>;
+    #[wasm_bindgen(catch, js_namespace = simileraFlow, js_name = cancel)]
+    fn js_cancel() -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch, js_namespace = simileraFlow, js_name = liveSupport)]
+    fn js_live_support() -> Result<JsValue, JsValue>;
+}
+
+/// What a board run's answer goes to (called once, on the page's thread).
+pub type BoardDone = Box<dyn FnOnce(Result<BoardResult, String>)>;
+
+/// The files of a live board run in the page's file system: the input files the testbench reads (in order: the control file, then the Force
+/// file), and the VCD the Worker's pieces are appended to.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct LiveIo { pub inputs: Vec<String>, pub vcd: String }
+
+enum To { Flow(Sender<Event>), Board(BoardDone) }
+struct Pending { to: To, notify: Notify, dir: PathBuf, keep: usize }
+
+thread_local! {
+    static PENDING: RefCell<HashMap<u32, Pending>> = RefCell::new(HashMap::new());
+    static LIVE: RefCell<HashMap<u32, LiveIo>> = RefCell::new(HashMap::new());
+    static NEXT: Cell<u32> = const { Cell::new(1) };
+}
+
+fn line(tx: &Sender<Event>, sev: Sev, text: String) {
+    let _ = tx.send(Event::Line { tool: "flow".into(), sev, text, promote: true, loc: None });
+}
+
+/// Ends a pending job with an error (a flow run: an Error line and `Done { ok: false }`; a board run: `Err`).
+fn fail(p: Pending, sev: Sev, text: String) {
+    match p.to {
+        To::Flow(tx) => { line(&tx, sev, text); let _ = tx.send(Event::Done { ok: false }); }
+        To::Board(done) => done(Err(text)),
+    }
+    (p.notify)();
+}
+
+/// The files of the project folder to send (everything but `runs/`), as a pack.
+pub fn project_pack(dir: &Path) -> Vec<u8> {
+    let runs = format!("{}/runs/", dir.display().to_string().replace('\\', "/").trim_end_matches('/'));
+    let files: Vec<(String, Vec<u8>)> = webproto::tree(dir).into_iter().filter(|(p, _)| !p.starts_with(&runs)).collect();
+    webproto::pack(&files)
+}
+
+fn send(req: &FlowReq, dir: &Path, p: Pending, live: Option<LiveIo>) {
+    let id = NEXT.with(|n| { let v = n.get(); n.set(v + 1); v });
+    let json = serde_json::to_string(req).unwrap_or_default();
+    let files = project_pack(dir);
+    let live_json = live.as_ref().map_or(String::new(), |l| serde_json::to_string(l).unwrap_or_default());
+    PENDING.with(|x| x.borrow_mut().insert(id, p));
+    if let Some(l) = live { LIVE.with(|x| x.borrow_mut().insert(id, l)); }
+    if let Err(e) = js_start(id, &json, &files, &live_json) {
+        LIVE.with(|x| x.borrow_mut().remove(&id));
+        if let Some(p) = PENDING.with(|x| x.borrow_mut().remove(&id)) {
+            fail(p, Sev::Error, format!("the simulation worker could not be started: {}", e.as_string().unwrap_or_else(|| format!("{e:?}"))));
+        }
+    }
+}
+
+/// Starts `steps` of the project `c` in the simulation Worker (only `Sim` and `Vwf` can succeed in a browser).
+pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let total = steps.len();
+    let req = FlowReq {
+        dir: c.dir.display().to_string().replace('\\', "/"), steps, verbosity: Some(c.verbosity.as_str().to_string()),
+        vwf_tb: c.vwf_tb.as_ref().map(|p| p.display().to_string().replace('\\', "/")), record: Some(c.record),
+        sim_timeout_s: Some(c.sim_limits.timeout.map_or(0, |d| d.as_secs())), board: None,
+    };
+    send(&req, &c.dir, Pending { to: To::Flow(tx), notify, dir: c.dir.clone(), keep: c.keep_runs }, None);
+    Job { rx, cancel: Arc::new(AtomicBool::new(false)), total }
+}
+
+/// Starts a board simulation of the project in `dir` in the simulation Worker; `done` gets its answer after the run's files (the VCD,
+/// the testbench, the run folder) are in the page's file system. `live`: the files of a live run (`req.live` is set), see the module notes.
+pub fn start_board(notify: Notify, dir: &Path, keep_runs: usize, req: BoardReq, live: Option<LiveIo>, done: BoardDone) {
+    let r = FlowReq { dir: dir.display().to_string().replace('\\', "/"), board: Some(req), ..Default::default() };
+    send(&r, dir, Pending { to: To::Board(done), notify, dir: dir.to_path_buf(), keep: keep_runs }, live);
+}
+
+/// Whether a live board run can start in this page: `Err` with the reason when it cannot (no SharedArrayBuffer: the page is not cross-origin
+/// isolated; or the simulation worker's client is not loaded).
+pub fn live_support() -> Result<(), String> {
+    match js_live_support() {
+        Ok(v) => match v.as_string() { Some(s) if !s.is_empty() => Err(s), _ => Ok(()) },
+        Err(_) => Err("the simulation worker is not loaded in this page".into()),
+    }
+}
+
+/// Stop. A live run is asked to stop (its answer comes as for any run, with what was simulated). Otherwise the Worker is ended and every
+/// pending job ends with a "stopped" warning and `Done { ok: false }` (a board run: `Err("simulation stopped")`).
+pub fn cancel() {
+    let graceful = js_cancel().ok().and_then(|v| v.as_bool()).unwrap_or(false);
+    if graceful { return; }
+    LIVE.with(|x| x.borrow_mut().clear());
+    let all: Vec<Pending> = PENDING.with(|p| p.borrow_mut().drain().map(|(_, v)| v).collect());
+    for p in all { fail(p, Sev::Warning, "simulation stopped".into()); }
+}
+
+/// Called by web/js/flow-client.js with the Worker's answer to job `id`: `resp_json` is a `webproto::FlowResp`, `files` the pack of
+/// created or changed files. An unknown id (a cancelled job) is ignored.
+#[wasm_bindgen]
+pub fn similera_flow_reply(id: u32, resp_json: &str, files: &[u8]) {
+    LIVE.with(|x| x.borrow_mut().remove(&id));
+    let Some(p) = PENDING.with(|x| x.borrow_mut().remove(&id)) else { return };
+    let resp = match serde_json::from_str::<FlowResp>(resp_json) {
+        Ok(r) => r,
+        Err(e) => return fail(p, Sev::Error, format!("the simulation worker's answer cannot be read: {e}")),
+    };
+    let written = webproto::unpack(files).map_err(|e| e.to_string()).and_then(|f| webproto::write_files(&f).map_err(|e| e.to_string()));
+    webproto::remove_files(&resp.removed);
+    let ran = resp.ok || resp.board.as_ref().map_or(false, |b| b.error.is_none());
+    if ran { crate::runlog::prune(&p.dir, p.keep); }
+    match p.to {
+        To::Flow(tx) => {
+            if let Err(e) = written { line(&tx, Sev::Error, format!("the simulation results could not be stored: {e}")); }
+            for e in resp.events { let _ = tx.send(e); }
+        }
+        To::Board(done) => done(match (written, resp.board) {
+            (Err(e), _) => Err(format!("the simulation results could not be stored: {e}")),
+            (Ok(()), Some(b)) => Ok(b),
+            (Ok(()), None) => Err("the simulation worker answered without a board simulation result".into()),
+        }),
+    }
+    (p.notify)();
+}
+
+/// Called by web/js/flow-client.js when the Worker failed (a load error, a crash): the job ends with that error.
+#[wasm_bindgen]
+pub fn similera_flow_failed(id: u32, error: &str) {
+    LIVE.with(|x| x.borrow_mut().remove(&id));
+    let Some(p) = PENDING.with(|x| x.borrow_mut().remove(&id)) else { return };
+    fail(p, Sev::Error, format!("the simulation worker failed: {error}"));
+}
+
+/// Called by web/js/flow-client.js when it ended the Worker after Stop (a live run that did not answer in time): the job ends "stopped".
+#[wasm_bindgen]
+pub fn similera_flow_stopped(id: u32) {
+    LIVE.with(|x| x.borrow_mut().remove(&id));
+    let Some(p) = PENDING.with(|x| x.borrow_mut().remove(&id)) else { return };
+    fail(p, Sev::Warning, "simulation stopped".into());
+}
+
+/// Called by web/js/flow-client.js during live run `id`: the input files as they are now in the page's file system (a pack, in the order
+/// of `LiveIo::inputs`; a missing file is empty). An unknown id gives an empty pack.
+#[wasm_bindgen]
+pub fn similera_live_inputs(id: u32) -> Vec<u8> {
+    let files: Vec<(String, Vec<u8>)> = LIVE.with(|x| x.borrow().get(&id).map_or(vec![], |l| l.inputs.iter().map(|p| (p.clone(), crate::fsx::read(p).unwrap_or_default())).collect()));
+    webproto::pack(&files)
+}
+
+/// Called by web/js/flow-client.js with a piece of live run `id`'s VCD: appended to the page's copy of the VCD (the board pane reads it at its
+/// own refresh rate, so no repaint is asked here).
+#[wasm_bindgen]
+pub fn similera_live_chunk(id: u32, chunk: &[u8]) {
+    use std::io::Write;
+    let Some(vcd) = LIVE.with(|x| x.borrow().get(&id).map(|l| l.vcd.clone())) else { return };
+    if let Some(parent) = Path::new(&vcd).parent() { let _ = crate::fsx::create_dir_all(parent); }
+    // a failed append shows as a picture that stops growing; the Worker's answer brings the whole VCD at the end
+    if let Ok(mut f) = crate::fsx::OpenOptions::new().append(true).create(true).open(&vcd) { let _ = f.write_all(chunk); }
+}

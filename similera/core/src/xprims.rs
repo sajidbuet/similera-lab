@@ -17,6 +17,7 @@
 // real limits depend on the speed grade, so a design inside this range may still be out of range on the board.
 
 /// Rising input edges the model waits for before it starts the outputs and raises LOCKED.
+#[cfg(test)] use crate::fsx::PathExt as _;
 pub const LOCK_EDGES: u32 = 64;
 
 /// The models this module has, by primitive name (the clock core is added when one of the MMCM/PLL models is). `similera_qspi_flash` is not a
@@ -745,10 +746,10 @@ mod tests {
         let Ok(b) = std::env::var("SIMILERA_BUNDLE") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
         let b = std::path::PathBuf::from(b);
         let (iv, vvp) = (b.join("oss/bin/iverilog.exe"), b.join("oss/bin/vvp.exe"));
-        if !iv.is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
-        let work = std::env::temp_dir().join(format!("similera-xprims-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
-        std::fs::create_dir_all(&work).unwrap();
+        if !iv.fs_is_file() { println!("skipped: no iverilog in {}", b.display()); return; }
+        let work = crate::fsx::temp_dir().join(format!("similera-xprims-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&work);
+        crate::fsx::create_dir_all(&work).unwrap();
         let tb = r#"`timescale 1ns/1ps
 module t;
     reg clk = 0, rst = 0;
@@ -798,7 +799,7 @@ endmodule
 "#;
         let prims = needed(&[tb]);
         assert_eq!(prims, vec!["MMCME2_BASE", "MMCME2_ADV", "PLLE2_BASE", "PLLE2_ADV"]);
-        std::fs::write(work.join("t.v"), format!("{tb}{}", models(&prims))).unwrap();
+        crate::fsx::write(work.join("t.v"), format!("{tb}{}", models(&prims))).unwrap();
         let o = std::process::Command::new(&iv).args(["-g2012", "-s", "t", "-o", "t.vvp", "t.v"]).current_dir(&work).output().unwrap();
         assert!(o.status.success(), "iverilog: {}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
         let o = std::process::Command::new(&vvp).arg("t.vvp").current_dir(&work).output().unwrap();
@@ -820,6 +821,6 @@ endmodule
         line("RELOCK");
         // the notes: lock report, the unused divide-1 outputs, no VCO warning for these settings
         assert!(out.contains("SIMILERA MMCME2_BASE") && out.contains("CLKOUT2 has divide 1") && !out.contains("SIMILERA warning"), "{out}");
-        let _ = std::fs::remove_dir_all(&work);
+        let _ = crate::fsx::remove_dir_all(&work);
     }
 }

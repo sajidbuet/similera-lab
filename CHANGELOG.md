@@ -4,6 +4,11 @@ Copyright (c) 2026 Sajid Muhaimin Choudhury.
 
 Versions follow the crate version (`similera` and `similera-core`). Dates are the build dates. The only lab-PC trial so far is the one of 1.0.0-beta.2 on one PC, described under 1.0.0; no other entry is a claim about a lab PC.
 
+## SIMILERA Web 1.0.0 (branch feature/web, published 2026-12-24)
+
+- The browser edition, at https://sajidlab.org/similera/web/: the program's code compiled to WebAssembly, for editing, simulation and batch board simulation. Building a design and loading a board need SIMILERA Lab.
+- **Checked:** desktop tests 1243 passed, 0 failed; 9 browser scenarios passed in headless Edge. Not tested: Firefox, Safari, phones.
+
 ## 1.0.0 (branch feature/release-1.0.0, 2026-12-23): first full release (author's decision 2026-12-23, after the lab-PC trial of 1.0.0-beta.2)
 
 - **Versioning:** every crate is `1.0.0`; the lab edition is `1.0.0+lab`. The program's code is that of 1.0.0-beta.2, and the bundled tools, device data and samples are the files of the 1.0.0-beta.2 installer.

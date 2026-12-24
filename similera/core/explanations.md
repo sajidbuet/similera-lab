@@ -736,6 +736,14 @@ why: Usually the tool bundle is incomplete or damaged (a file was removed by an 
 fix: Run Check Environment. If it reports a problem with the tools, reinstall SIMILERA. If the step crashes again with the same design, keep the run folder and report it.
 example: yosys could not start: a DLL it needs was not found (Windows code 0xC0000135); the tool bundle may be incomplete. Run Check Environment, or reinstall SIMILERA.
 hint: run Check Environment; reinstall SIMILERA if a tool file is missing
+
+## FLW-004 tool-not-in-browser
+title: This tool does not run in the web version
+what: SIMILERA Web runs in a web browser, which can only run the simulator (Icarus Verilog: iverilog and vvp). The step asked for another tool, such as Yosys, nextpnr, the bitstream writer, Verilator or the board programmer, and it was not started.
+why: Synthesis, implementation, bitstream generation, Verilator and board programming need the desktop tool bundle, which the web version does not include yet.
+fix: Use Run Simulation in the web version. For synthesis, implementation, the bitstream and loading the board, open the project in the desktop SIMILERA.
+example: yosys: not available in the browser (SIMILERA Web runs only the simulator, Icarus Verilog); use the desktop SIMILERA for this step
+hint: use the desktop SIMILERA for this step
 ## FLW-002 cmd-metachar
 title: A step script was not generated
 what: The script that "Run in terminal" would run was not written because a path or argument contains a double quote or a line break.
@@ -1406,3 +1414,27 @@ fix: Use the key the instructor made with similera-cli lab key new (16 character
 example: [LAB-020] a session key needs at least 10 characters (spaces and - do not count): use the key the instructor made with similera-cli lab key new
 see: LAB-010
 hint: Use the 16-character key from similera-cli lab key new; spaces and - do not count.
+
+## WEB-001 not-in-browser
+title: Not available in the browser version
+what: You chose an action of SIMILERA Web (the version that runs in a web browser) that needs a program of the desktop SIMILERA: synthesis (Yosys), implementation (nextpnr), the bitstream (fpga-as), the design check, the RTL schematic, the Verilator build of the board simulation, the Device view, Check Environment, or loading a board over USB. The browser version does not have these programs, so nothing was run.
+why: The desktop SIMILERA brings these tools as Windows programs. A web page cannot start programs on your computer, and the browser versions of the tools are not part of SIMILERA Web 1.0.0. Editing, the waveform editor, opening a VCD file, the schematic editor, the lab notebook and the message explanations work in the browser.
+fix: Take the project to a computer with the desktop SIMILERA: File > Archive Project... saves the whole project as one .zip file; open that zip in the desktop SIMILERA and run the step there. File > Export Project for Vivado is the other way out.
+example: [WEB-001] Run Synthesis is not available in SIMILERA Web: it needs Yosys, part of the desktop SIMILERA.
+hint: This step runs in the desktop SIMILERA: save the project as a zip (File > Archive Project...) and open it there.
+
+## WEB-002 board-part-not-in-browser
+title: A board part is not simulated in the browser
+what: The board simulation of SIMILERA Web (the version that runs in a web browser) simulates only the 16 LEDs, the eight-digit seven-segment display, the push buttons (with CPU reset) and the 16 slide switches. Your design also uses other parts of the board, such as the RGB LEDs, the VGA connector, the audio output, the microphone, Ethernet, PS/2, the microSD card, the Quad-SPI flash, the sensors or a Pmod header. Those parts are left out of the run.
+why: In a browser the simulator is slower than on the desktop and the run must stay small. The design still simulates: the inputs of the left-out parts are held at their idle level (for example the serial input high) and their outputs are not drawn on the board.
+fix: Nothing has to change for the LEDs, the display, the buttons and the switches. To see the other parts, open the project in the desktop SIMILERA (File > Archive Project... saves it as a .zip), which simulates every part of the board.
+example: [WEB-002] Not simulated in the browser: RGB LEDs, VGA (led16_r, led16_g, led16_b, vga_r[0], vga_r[1], vga_r[2] and 14 more).
+hint: The browser simulates the LEDs, the seven-segment display, the buttons and the switches; the desktop SIMILERA simulates every part.
+
+## WEB-003 live-not-in-this-page
+title: Live board simulation cannot run in this page
+what: You chose Live in the Board Simulation of SIMILERA Web (the version that runs in a web browser), but this page cannot run a live simulation. A live run sends your clicks on the switches and buttons into the simulation while it runs, and that needs memory shared between the page and the simulator (SharedArrayBuffer). The browser gives shared memory only to a page that is "cross-origin isolated", and this page is not, so nothing was started.
+why: A browser makes a page cross-origin isolated only when its server sends two headers with it (Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp), or when the browser has no SharedArrayBuffer at all. The official SIMILERA Web page sends both; a copy served from another place, a page opened from a file, or an older browser may not.
+fix: Use Simulate: it runs the board for the run length in the Run settings, with the switch and button changes you recorded, and works in every page. For Live, open SIMILERA Web from its official address, or have the server that hosts your copy send the two headers. The desktop SIMILERA runs Live without this need: File > Archive Project... saves the project as a .zip to open there.
+example: [WEB-003] Live board simulation cannot run in this page: the page is not cross-origin isolated (the server must send the headers Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp).
+hint: Simulate works here; Live needs a cross-origin isolated page (or the desktop SIMILERA).

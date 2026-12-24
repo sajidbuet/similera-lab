@@ -3524,7 +3524,7 @@ mod tests {
             w.style = st;
             let sc = w.export_scene(&ExportOpts { names: true, whole: true, light: true, scale: 2 }, &pal);
             let (pw, ph, px) = export::rasterize(&sc, 2.0, &export::builtin_fonts()).unwrap();
-            std::fs::write(std::path::Path::new(&dir).join(format!("wave-{name}.png")), export::encode_png(pw, ph, &px).unwrap()).unwrap();
+            similera_core::fsx::write(std::path::Path::new(&dir).join(format!("wave-{name}.png")), export::encode_png(pw, ph, &px).unwrap()).unwrap();
         }
     }
 

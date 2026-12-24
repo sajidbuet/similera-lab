@@ -104,13 +104,18 @@ type FnQueue = unsafe extern "system" fn(*mut c_void, *mut u32) -> FtStatus;
 
 /// The function table of a loaded `ftd2xx.dll`. Dropping it unloads the DLL.
 pub struct Api {
+    #[cfg(not(target_arch = "wasm32"))]
     _lib: libloading::Library,
     create_list: FnCreateList, get_list: FnGetList, open: FnOpen, close: FnClose, reset: FnReset, set_bit_mode: FnSetBitMode,
     set_latency: FnSetLatency, set_usb: FnSetUsb, set_timeouts: FnSetTimeouts, purge: FnPurge, write: FnRw, read: FnRw, queue: FnQueue,
 }
 
 impl Api {
+    /// SIMILERA Web (report 78): a browser has no D2XX; every load is the `LDR-010` error, so the loader is reported as absent.
+    #[cfg(target_arch = "wasm32")]
+    pub fn load_from(name: &str) -> Result<Api, LdrError> { Err(LdrError::DllMissing { tried: name.to_string(), why: "the board loader is not available in a web browser".into() }) }
     /// Loads the DLL by name (the normal Windows search order) or by an explicit path. A failure is an error value, `LDR-010`.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn load_from(name: &str) -> Result<Api, LdrError> {
         // SAFETY: loading a DLL runs its initialisation code; the DLL is FTDI's driver library the user has installed.
         let lib = unsafe { libloading::Library::new(name) }.map_err(|e| LdrError::DllMissing { tried: name.to_string(), why: e.to_string() })?;

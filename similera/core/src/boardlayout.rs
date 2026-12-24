@@ -8,6 +8,7 @@
 // except the seven-segment cathodes, which the eight `digit` shapes share; a shape names one resource, except a digit and an RGB LED (one part
 // each); no shape names a resource that `board.json` does not have. Parts that are not visible on the front of the board
 // are listed in `hidden` shapes (not drawn, but still mapped, so the simulator can name them).
+use crate::fsx::PathExt as _;
 use crate::board::BoardPack;
 use serde::Deserialize;
 use serde_json::Value;
@@ -75,8 +76,8 @@ impl Layout {
     /// `layout.json` in a board pack's folder (an installed pack, GS-13); `None` if the pack has no layout.
     pub fn from_dir(dir: &Path) -> Option<Result<Layout, String>> {
         let p = dir.join("layout.json");
-        if !p.is_file() { return None; }
-        Some(std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display())).and_then(|t| Layout::parse(&t)))
+        if !p.fs_is_file() { return None; }
+        Some(crate::fsx::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display())).and_then(|t| Layout::parse(&t)))
     }
     /// The layout for a board: the `layout.json` in the folder of the installed pack (GS-13, report 61 L3) when it has one, else the built-in
     /// drawing. Err: that file does not parse or does not fit the pack (`check`); the pane then draws nothing and says why.
@@ -196,8 +197,8 @@ mod tests {
     #[test]
     fn a_packs_own_layout_is_read_from_its_folder() {
         let (l, b) = nexys();
-        let d = std::env::temp_dir().join(format!("similera-layout-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+        let d = crate::fsx::temp_dir().join(format!("similera-layout-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d); crate::fsx::create_dir_all(&d).unwrap();
         // no layout.json in the folder, or no folder: the built-in drawing
         assert_eq!(Layout::for_board_in(&b, Some(&d)).unwrap().map(|x| x.shapes.len()), Some(l.shapes.len()));
         let b50 = BoardPack::builtin("nexys_a7_50").unwrap();
@@ -205,16 +206,16 @@ mod tests {
         // the folder's own file wins: one shape moved
         let mut own: serde_json::Value = serde_json::from_str(NEXYS_A7_100_LAYOUT).unwrap();
         own["shapes"][0]["x"] = serde_json::json!(12345.0);
-        std::fs::write(d.join("layout.json"), own.to_string()).unwrap();
+        crate::fsx::write(d.join("layout.json"), own.to_string()).unwrap();
         assert_eq!(Layout::for_board_in(&b, Some(&d)).unwrap().unwrap().shapes[0].x, 12345.0);
         // a file that does not fit (a resource left without a shape) or does not parse: refused, with the file named
         own["shapes"].as_array_mut().unwrap().retain(|s| s["res"].as_array().map_or(true, |r| !r.iter().any(|x| x == "sw3")));
-        std::fs::write(d.join("layout.json"), own.to_string()).unwrap();
+        crate::fsx::write(d.join("layout.json"), own.to_string()).unwrap();
         let e = Layout::for_board_in(&b, Some(&d)).unwrap_err();
         assert!(e.contains("layout.json does not fit the board pack") && e.contains("`sw3`"), "{e}");
-        std::fs::write(d.join("layout.json"), "{").unwrap();
+        crate::fsx::write(d.join("layout.json"), "{").unwrap();
         assert!(Layout::for_board_in(&b, Some(&d)).unwrap_err().contains("layout.json"));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]

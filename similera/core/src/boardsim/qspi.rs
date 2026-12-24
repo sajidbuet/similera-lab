@@ -4,6 +4,7 @@
 // copied to the build folder before each run (the model only reads that copy) and merged with the run's journal after it. The journal's
 // records (written by `models/qspi_flash.v`, little-endian): 'P' t page(4) data(256); 'E' t addr(4) len(4); 'R' t sr1 cr1 sr2 bar; t is
 // 8 bytes of ps.
+use crate::fsx::PathExt as _;
 use std::path::{Path, PathBuf};
 
 /// The flash's size: 128 Mbit.
@@ -100,7 +101,7 @@ pub fn source_image(src: &FlashSrc, bit: &Path) -> Result<Vec<u8>, String> {
     match src {
         FlashSrc::Blank => {}
         FlashSrc::Bitstream => {
-            let b = std::fs::read(bit).map_err(|_| "the project has no bitstream yet (run Build first)".to_string())?;
+            let b = crate::fsx::read(bit).map_err(|_| "the project has no bitstream yet (run Build first)".to_string())?;
             let d = bit_data(&b).ok_or(format!("{} is not a bitstream file (.bit)", bit.display()))?;
             if d.len() > SIZE { return Err(format!("{} at 0 runs past the end of the flash (16 MiB)", bit.display())); }
             img[..d.len()].copy_from_slice(d);
@@ -108,7 +109,7 @@ pub fn source_image(src: &FlashSrc, bit: &Path) -> Result<Vec<u8>, String> {
         FlashSrc::Files(v) => {
             let mut placed: Vec<(u64, u64, &Path)> = vec![];
             for (off, p) in v {
-                let data = std::fs::read(p).map_err(|_| format!("file not found: {}", p.display()))?;
+                let data = crate::fsx::read(p).map_err(|_| format!("file not found: {}", p.display()))?;
                 let end = off + data.len() as u64;
                 if end > SIZE as u64 { return Err(format!("{} at {} runs past the end of the flash (16 MiB)", p.display(), hex_addr(*off))); }
                 if let Some((a, _, q)) = placed.iter().find(|(a, e, _)| *off < *e && *a < end) {
@@ -140,8 +141,8 @@ pub fn state_paths(dir: &Path) -> (PathBuf, PathBuf) { let d = dir.join(STATE_DI
 /// The project's flash state, if it has one.
 pub fn state_regs(dir: &Path) -> Option<Regs> {
     let (bin, regs) = state_paths(dir);
-    if !bin.is_file() { return None; }
-    Regs::parse(&std::fs::read_to_string(regs).ok()?)
+    if !bin.fs_is_file() { return None; }
+    Regs::parse(&crate::fsx::read_to_string(regs).ok()?)
 }
 
 /// Reset flash: make the project's state from the source and the chosen registers. `bit`: the project's bitstream file.
@@ -149,10 +150,10 @@ pub fn reset(dir: &Path, cfg: &FlashCfg, bit: &Path) -> Result<(), String> {
     let img = source_image(&cfg.src, bit)?;
     let (bin, regs) = state_paths(dir);
     let d = dir.join(STATE_DIR);
-    std::fs::create_dir_all(&d).map_err(|e| format!("cannot create {}: {e}", d.display()))?;
-    std::fs::write(&bin, img).map_err(|e| format!("cannot write {}: {e}", bin.display()))?;
+    crate::fsx::create_dir_all(&d).map_err(|e| format!("cannot create {}: {e}", d.display()))?;
+    crate::fsx::write(&bin, img).map_err(|e| format!("cannot write {}: {e}", bin.display()))?;
     let r = Regs { chip: cfg.chip, sr1: cfg.sr1, cr1: cfg.cr1, sr2: 0 }.masked();
-    std::fs::write(&regs, r.text()).map_err(|e| format!("cannot write {}: {e}", regs.display()))
+    crate::fsx::write(&regs, r.text()).map_err(|e| format!("cannot write {}: {e}", regs.display()))
 }
 
 /// The flash of a run, resolved: the base image the model reads (a copy of the state), the settings, the end of the bitstream area, and the
@@ -178,10 +179,10 @@ pub fn resolve(dir: &Path, build: &Path, cfg: &FlashCfg, bit: &Path, device_bite
     if regs.chip != cfg.chip {
         return Err(format!("the project's flash state belongs to the {}; reset the flash (Reset flash, --flash-reset) to use the {}", regs.chip.part(), cfg.chip.part()));
     }
-    std::fs::create_dir_all(build).map_err(|e| format!("cannot create {}: {e}", build.display()))?;
+    crate::fsx::create_dir_all(build).map_err(|e| format!("cannot create {}: {e}", build.display()))?;
     let base = build.join(super::parts::QSPI_BASE);
-    std::fs::copy(state_paths(dir).0, &base).map_err(|e| format!("cannot copy the flash state to {}: {e}", base.display()))?;
-    let bitend = match &cfg.src { FlashSrc::Bitstream => std::fs::read(bit).ok().and_then(|b| bit_data(&b).map(|d| d.len() as u64)).unwrap_or(device_bitend), _ => device_bitend };
+    crate::fsx::copy(state_paths(dir).0, &base).map_err(|e| format!("cannot copy the flash state to {}: {e}", base.display()))?;
+    let bitend = match &cfg.src { FlashSrc::Bitstream => crate::fsx::read(bit).ok().and_then(|b| bit_data(&b).map(|d| d.len() as u64)).unwrap_or(device_bitend), _ => device_bitend };
     let text = format!("{}, {} timing, {} ({}): SR1 {:02X}h, CR1 {:02X}h", regs.chip.part(), cfg.timing.name(), if made { "state made from the source" } else { "the project's flash state" },
                        match &cfg.src { FlashSrc::Blank => "blank".to_string(), FlashSrc::Bitstream => "the project's bitstream".into(), FlashSrc::Files(v) => format!("{} file(s)", v.len()) }, regs.sr1, regs.cr1);
     Ok(Resolved { base, regs, timing: cfg.timing, bitend, text })
@@ -240,7 +241,7 @@ pub fn view(build: &Path, j: &[u8], t_ps: u64, addr: u32, n: usize) -> Result<(V
     use std::io::{Read, Seek, SeekFrom};
     let a = addr as usize % SIZE;
     let n = n.min(SIZE - a);
-    let mut f = std::fs::File::open(build.join(super::parts::QSPI_BASE)).map_err(|_| "no simulation run has used the Quad-SPI flash yet".to_string())?;
+    let mut f = crate::fsx::File::open(build.join(super::parts::QSPI_BASE)).map_err(|_| "no simulation run has used the Quad-SPI flash yet".to_string())?;
     let mut v = vec![0xFFu8; n];
     f.seek(SeekFrom::Start(a as u64)).map_err(|e| e.to_string())?;
     let mut got = 0;
@@ -261,24 +262,24 @@ pub fn view(build: &Path, j: &[u8], t_ps: u64, addr: u32, n: usize) -> Result<(V
 /// After a board run (finished or stopped): the run's base with its journal becomes the project's state; the registers' non-volatile bits
 /// from the journal's last register record. Returns the number of records merged.
 pub fn merge(dir: &Path, build: &Path) -> Result<usize, String> {
-    let base = std::fs::read(build.join(super::parts::QSPI_BASE)).map_err(|e| format!("cannot read the run's flash base: {e}"))?;
-    let j = std::fs::read(build.join(super::parts::QSPI_JNL)).unwrap_or_default();
+    let base = crate::fsx::read(build.join(super::parts::QSPI_BASE)).map_err(|e| format!("cannot read the run's flash base: {e}"))?;
+    let j = crate::fsx::read(build.join(super::parts::QSPI_JNL)).unwrap_or_default();
     let n = records(&j).len();
     let (img, regs) = replay(&base, &j, None);
     let (bin, rf) = state_paths(dir);
-    std::fs::write(&bin, img).map_err(|e| format!("cannot write {}: {e}", bin.display()))?;
+    crate::fsx::write(&bin, img).map_err(|e| format!("cannot write {}: {e}", bin.display()))?;
     if let (Some((sr1, cr1, sr2, _)), Some(r)) = (regs, state_regs(dir)) {
-        std::fs::write(&rf, Regs { sr1, cr1, sr2, ..r }.masked().text()).map_err(|e| format!("cannot write {}: {e}", rf.display()))?;
+        crate::fsx::write(&rf, Regs { sr1, cr1, sr2, ..r }.masked().text()).map_err(|e| format!("cannot write {}: {e}", rf.display()))?;
     }
     Ok(n)
 }
 
 /// Save flash image: the 16 MiB contents as at `t_ps` (None: the end of the last run) into `out`.
 pub fn save(build: &Path, t_ps: Option<u64>, out: &Path) -> Result<usize, String> {
-    let base = std::fs::read(build.join(super::parts::QSPI_BASE)).map_err(|_| "no simulation run has used the Quad-SPI flash yet".to_string())?;
-    let j = std::fs::read(build.join(super::parts::QSPI_JNL)).unwrap_or_default();
+    let base = crate::fsx::read(build.join(super::parts::QSPI_BASE)).map_err(|_| "no simulation run has used the Quad-SPI flash yet".to_string())?;
+    let j = crate::fsx::read(build.join(super::parts::QSPI_JNL)).unwrap_or_default();
     let n = records(&j).iter().filter(|r| t_ps.map_or(true, |t| r.t() <= t)).count();
-    std::fs::write(out, replay(&base, &j, t_ps).0).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
+    crate::fsx::write(out, replay(&base, &j, t_ps).0).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
     Ok(n)
 }
 
