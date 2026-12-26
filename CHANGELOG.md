@@ -4,11 +4,14 @@ Copyright (c) 2026 Sajid Muhaimin Choudhury.
 
 Versions follow the crate version (`similera` and `similera-core`). Dates are the build dates. The only lab-PC trial so far is the one of 1.0.0-beta.2 on one PC, described under 1.0.0; no other entry is a claim about a lab PC.
 
-## 1.0.2 (branch feature/release-1.0.2, 2026-12-26): New Project fix, no new features (author's decision 2026-12-26)
+## 1.0.2 (branch feature/release-1.0.2, 2026-12-26): New Project and start window fixes, new icon, no new features (author's decision 2026-12-26)
 
 - **Versioning:** every crate is `1.0.2`; the lab edition is `1.0.2+lab`. The bundled tools, device data and samples are the files of the 1.0.1 installer (the ready-made simulations of two samples are rebuilt).
 - **Fixed: New Project refused Four LEDs with PRJ-005** ("`my_design1.xdc` already exists in the sources") when the project type was switched to an example in the wizard: the board clock chosen automatically for the first template stayed selected. An example now starts with its own constraint file. The same leftover choice gave MINI-CPU a clock-only constraint file in place of its pin assignments.
-- **Checked:** `cargo test --workspace --release`: 1208 passed, 0 failed, 4 ignored. 1.0.2 has not been loaded onto a board.
+- **Fixed: the window started larger than the screen** at 150 % scaling on a 1920 x 1080 screen (1920 x 1110 pixels, partly off the screen). It is now made to fit the screen it opens on.
+- **Start behind another window:** when Windows opens SIMILERA behind the active window (it can, when the user types or clicks elsewhere during the start), SIMILERA raises itself once, without taking the keyboard.
+- **New icon** (the square icon adopted on 2026-12-23, already used by SIMILERA Web and the landing page): program, window and installer.
+- **Checked:** `cargo test --workspace --release`: 1209 passed, 0 failed, 4 ignored. 1.0.2 has not been loaded onto a board.
 
 ## 1.0.1 (branch feature/release-1.0.1, 2026-12-26): window fix, no new features (author's decision 2026-12-26)
 

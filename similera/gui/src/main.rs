@@ -4271,7 +4271,7 @@ fn load_logo(ctx: &egui::Context) -> Option<[egui::TextureHandle; 2]> {
 }
 
 /// Window and taskbar icon: the folded L (assets/similera-icon-64.png, made by assets/logo tools); falls back to the old drawn mark.
-/// The Lab edition shows the same mark with a yellow "Lab" (assets/similera-lab-icon-64.png, made by assets/make-lab-icon.py; S-01).
+/// The Lab edition shows the same mark with a yellow "Lab" (assets/similera-lab-icon-64.png, made by assets/logo/tools/build_app_icons.py of the main branch; S-01).
 #[cfg(not(feature = "lab"))]
 const APP_ICON_PNG: &[u8] = include_bytes!("../assets/similera-icon-64.png");
 #[cfg(feature = "lab")]
@@ -4328,7 +4328,15 @@ impl eframe::App for App {
             guide::begin(&ctx, self.s.lab.guide.is_some());
         }
         { let tl = self.s.tools(); self.s.packs.ensure(&tl); }   // GS-13: the packs are read once per tool folder (and by Rescan)
-        if self.hwnd == 0 { self.hwnd = native_hwnd(frame); }
+        if self.hwnd == 0 {
+            self.hwnd = native_hwnd(frame);
+            dlgutil::fit_to_screen(self.hwnd);   // still hidden: it is shown after the first frame
+        }
+        // Windows leaves a new window behind the active one when the user types or clicks elsewhere while it starts: raise it once, without the focus
+        if self.frames < 3 { ctx.request_repaint(); }
+        if self.frames == 2 && self.demo.is_empty() && !dlgutil::is_foreground(self.hwnd) {
+            set_topmost(self.hwnd, true); set_topmost(self.hwnd, false); self.pin_applied = None;
+        }
         // Board Simulation: the smoothed CPU time of a frame (Auto refresh of a live run); its changed live options are saved
         if let Some(c) = frame.info().cpu_usage { let (ms, e) = (c * 1000.0, &mut self.s.board.sim.frame_cpu_ms); *e = if *e == 0.0 { ms } else { *e * 0.9 + ms * 0.1 }; }
         // report 74: the profile-guided build is a project key (it changes the build); the checkbox shows the project's value
