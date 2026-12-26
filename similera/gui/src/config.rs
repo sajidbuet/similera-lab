@@ -49,7 +49,7 @@ pub struct Config {
     pub wave_cursors: String,   // hidden waveform cursors: "" none (default), "a", "b" or "ab"
     pub wave_grid: String,      // waveform grid settings, one line (see grid.rs); empty = default
     pub theme: String,          // colour theme id (see theme.rs); empty = from `dark`
-    pub pin_top: bool,          // keep the window on top of other windows (default off)
+    pub pin_top: bool,          // keep the window on top of other windows: for this run only, never saved (a saved pin hid the windows opened from the taskbar)
     pub animations: bool,       // short slide of the overlay of a collapsed pane (default on)
     pub lint_auto: bool,        // run the lint check before synthesis (Settings > Flow; default OFF; advisory, never blocks the flow)
     pub first_run_done: bool,   // the environment check page was shown once at start (GS-1); it never blocks and is always in Tools > Check Environment
@@ -106,7 +106,6 @@ impl Config {
             match k.trim() {
                 "dark" => c.dark = v != "0",
                 "theme" => if !v.is_empty() { c.theme = v.into(); has_theme = true; },
-                "pin_top" => c.pin_top = v == "1",
                 "animations" => c.animations = v != "0",
                 "lint_auto" => c.lint_auto = v == "1",
                 "live_check" => c.live_check = v != "0",
@@ -163,7 +162,7 @@ impl Config {
     pub fn save(&self) {
         let d = dir();
         let _ = std::fs::create_dir_all(&d);
-        let mut s = format!("dark={}\nui_scale={}\neditor_pt={}\nbundle={}\nlast={}\nfull_menu={}\nbar={}\nribbon_collapsed={}\nanimate_logo={}\nwave_grid={}\nwave_cursors={}\ntheme={}\npin_top={}\nanimations={}\nlint_auto={}\nfirst_run_done={}\nverbosity={}\neditor_font={}\neditor_font_path={}\nlog_follow={}\nsplit_view={}\nsync_scroll={}\nschem_detail={}\nschem_wheel_scroll={}\nschem_all_wires={}\nschem_cluster_cap={}\nlive_refresh={}\nlive_low_prio={}\nboard_keys={}\nboard_engine={}\nboard_all_parts={}\nboard_strip={}\nboard_arrows_ps2={}\nboard_wave_coarse={}\nsim_timeout_s={}\nlive_check={}\nloader_backend={}\n", self.dark as u8, self.ui_scale, self.editor_pt, self.bundle, self.last, self.full_menu as u8, self.bar, self.ribbon_collapsed as u8, self.animate_logo as u8, self.wave_grid, self.wave_cursors, self.theme, self.pin_top as u8, self.animations as u8, self.lint_auto as u8, self.first_run_done as u8, self.verbosity, one_line(&self.editor_font), one_line(&self.editor_font_path), self.log_follow as u8, self.split_view as u8, self.sync_scroll as u8, self.schem_detail, self.schem_wheel_scroll as u8, self.schem_all_wires as u8, self.schem_cluster_cap, self.live_refresh, self.live_low_prio as u8, self.board_keys as u8, self.board_engine, self.board_all_parts as u8, self.board_strip as u8, self.board_arrows_ps2 as u8, self.board_wave_coarse as u8, self.sim_timeout_s, self.live_check as u8, self.backend().as_str());
+        let mut s = format!("dark={}\nui_scale={}\neditor_pt={}\nbundle={}\nlast={}\nfull_menu={}\nbar={}\nribbon_collapsed={}\nanimate_logo={}\nwave_grid={}\nwave_cursors={}\ntheme={}\nanimations={}\nlint_auto={}\nfirst_run_done={}\nverbosity={}\neditor_font={}\neditor_font_path={}\nlog_follow={}\nsplit_view={}\nsync_scroll={}\nschem_detail={}\nschem_wheel_scroll={}\nschem_all_wires={}\nschem_cluster_cap={}\nlive_refresh={}\nlive_low_prio={}\nboard_keys={}\nboard_engine={}\nboard_all_parts={}\nboard_strip={}\nboard_arrows_ps2={}\nboard_wave_coarse={}\nsim_timeout_s={}\nlive_check={}\nloader_backend={}\n", self.dark as u8, self.ui_scale, self.editor_pt, self.bundle, self.last, self.full_menu as u8, self.bar, self.ribbon_collapsed as u8, self.animate_logo as u8, self.wave_grid, self.wave_cursors, self.theme, self.animations as u8, self.lint_auto as u8, self.first_run_done as u8, self.verbosity, one_line(&self.editor_font), one_line(&self.editor_font_path), self.log_follow as u8, self.split_view as u8, self.sync_scroll as u8, self.schem_detail, self.schem_wheel_scroll as u8, self.schem_all_wires as u8, self.schem_cluster_cap, self.live_refresh, self.live_low_prio as u8, self.board_keys as u8, self.board_engine, self.board_all_parts as u8, self.board_strip as u8, self.board_arrows_ps2 as u8, self.board_wave_coarse as u8, self.sim_timeout_s, self.live_check as u8, self.backend().as_str());
         for (i, t) in TOOLS.iter().enumerate() { if !self.tools[i].is_empty() { s.push_str(&format!("tool.{t}={}\n", self.tools[i])); } }
         for r in self.recent.iter().take(8) { s.push_str(&format!("recent={r}\n")); }
         s.push_str(&format!("msgs_keep={}\n", if self.msgs_keep { 1 } else { 0 }));
@@ -271,24 +270,24 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    /// "Pin on top" follows the saved choice across restarts: default off, saved as pin_top=1, read back, and switched off again by the next save.
-    /// (Applying the saved value to the window happens once at the first frame: main.rs `pin_applied`; the button reads the real window style.)
+    /// "Keep window on top" lasts for one run of the program (2026-12-26): a saved pin came back at every start, and the windows opened from the
+    /// taskbar then stayed hidden behind SIMILERA. The choice is not written, and the pin_top=1 of a file from 1.0.0 or earlier is ignored.
     #[test]
-    fn pin_on_top_is_saved_and_restored() {
+    fn pin_on_top_is_not_kept_across_restarts() {
         let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("similera-cfg-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::env::set_var("SIMILERA_CONFIG_DIR", &d);
         assert!(!Config::load().pin_top, "default is off");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("gui.cfg"), "theme=light\npin_top=1\nui_scale=0.8\n").unwrap();
         let mut c = Config::load();
+        assert!(!c.pin_top, "a pin saved by 1.0.0 is ignored");
+        assert_eq!(c.ui_scale, 0.8, "the other settings of that file are kept");
         c.pin_top = true;
         c.save();
-        assert!(std::fs::read_to_string(d.join("gui.cfg")).unwrap().contains("pin_top=1"));
-        assert!(Config::load().pin_top, "restored after a restart");
-        let mut c = Config::load();
-        c.pin_top = false;
-        c.save();
-        assert!(!Config::load().pin_top, "off again");
+        assert!(!std::fs::read_to_string(d.join("gui.cfg")).unwrap().contains("pin_top"));
+        assert!(!Config::load().pin_top, "off after a restart");
         std::env::remove_var("SIMILERA_CONFIG_DIR");
         let _ = std::fs::remove_dir_all(&d);
     }

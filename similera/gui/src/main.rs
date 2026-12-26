@@ -1752,7 +1752,7 @@ fn output_panel(ui: &mut Ui, s: &mut Shell) {
 
 // -------------------------------------------------------------------------------------------------------- application shell
 
-struct App { pin_applied: bool, hold_mods: Option<egui::Modifiers>, raw_pending: Vec<egui::Event>, was_max: bool, timer: Option<(Instant, u8)>, hwnd: isize, dock: DockState<Tab>, s: Shell, demo: String, frames: u32, last_layout: String, last_save: Instant, last_state: String, last_state_at: Instant, state_file: Option<String>, inject: Option<String>, docks: docks::Docks<Tab>, overlay: Option<(docks::Side, usize)>, dock_rect: Rect, dock_dirty: u8, step_help_frame: u64, first_run_checked: bool }
+struct App { pin_applied: Option<bool>, hold_mods: Option<egui::Modifiers>, raw_pending: Vec<egui::Event>, was_max: bool, timer: Option<(Instant, u8)>, hwnd: isize, dock: DockState<Tab>, s: Shell, demo: String, frames: u32, last_layout: String, last_save: Instant, last_state: String, last_state_at: Instant, state_file: Option<String>, inject: Option<String>, docks: docks::Docks<Tab>, overlay: Option<(docks::Side, usize)>, dock_rect: Rect, dock_dirty: u8, step_help_frame: u64, first_run_checked: bool }
 
 /// Key of the context data that carries the step whose "Explain this step" popover should open (set by the info icons, taken by `App::step_help_window`).
 pub const STEP_HELP_ID: &str = "similera_step_help";
@@ -2918,7 +2918,7 @@ impl App {
                     self.s.cfg.wave_cursors = self.s.wave.hidden_cursors_text(); self.s.settings_dirty = true;
                     self.s.toast(Sev::Info, format!("Cursor A {}, cursor B {}", if a { "shown" } else { "hidden" }, if b { "shown" } else { "hidden" }));
                 }
-                Act::TogglePin => { let on = !win_is_topmost(self.hwnd).unwrap_or(self.s.cfg.pin_top); set_topmost(self.hwnd, on); self.s.cfg.pin_top = on; self.s.cfg.save(); self.s.toast(Sev::Info, if on { "Window kept on top" } else { "Window no longer kept on top" }.to_string()); }
+                Act::TogglePin => { let on = !self.s.cfg.pin_top; self.s.cfg.pin_top = on; ctx.request_repaint(); self.s.toast(Sev::Info, if on { "Window kept on top until SIMILERA closes; not while it is maximized or full screen" } else { "Window no longer kept on top" }.to_string()); }
                 Act::Stop => {
                     if let Some(j) = &self.s.job { j.cancel.store(true, std::sync::atomic::Ordering::Relaxed); self.s.cancelled = true; }
                     if let Some(j) = &self.s.lint_job { j.cancel.store(true, std::sync::atomic::Ordering::Relaxed); }
@@ -3964,8 +3964,8 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if win_button(ui, &p, Glyph::Close, 48.0, "Close") { vcmd(&ctx, egui::ViewportCommand::Close); }
                 if win_button(ui, &p, if fullscreen { Glyph::FullExit } else { Glyph::Full }, 44.0, if fullscreen { "Leave full screen (F11)" } else { "Full screen (F11)" }) { self.s.acts.push(Act::ToggleFull); }
-                let pinned = win_is_topmost(hwnd).unwrap_or(self.s.cfg.pin_top);
-                if win_button(ui, &p, if pinned { Glyph::PinOn } else { Glyph::Pin }, 40.0, if pinned { "Keep window on top: on" } else { "Keep window on top: off" }) { self.s.acts.push(Act::TogglePin); }
+                let pinned = self.s.cfg.pin_top;
+                if win_button(ui, &p, if pinned { Glyph::PinOn } else { Glyph::Pin }, 40.0, if pinned && (maximized || fullscreen) { "Keep window on top: on (paused while the window is maximized or full screen)" } else if pinned { "Keep window on top: on" } else { "Keep window on top: off" }) { self.s.acts.push(Act::TogglePin); }
                 if win_button(ui, &p, if maximized { Glyph::Restore } else { Glyph::Max }, 44.0, if maximized { "Restore" } else { "Maximize" }) { if fullscreen { self.s.acts.push(Act::ToggleFull); } else { toggle_max(&ctx, hwnd, maximized); } }
                 if win_button(ui, &p, Glyph::Min, 44.0, "Minimize") { vcmd(&ctx, egui::ViewportCommand::Minimized(true)); }
             });
@@ -4177,14 +4177,10 @@ mod win32 {
     extern "system" {
         pub fn IsZoomed(h: *mut c_void) -> i32; pub fn ShowWindow(h: *mut c_void, cmd: i32) -> i32;
         pub fn SetWindowPos(h: *mut c_void, after: *mut c_void, x: i32, y: i32, cx: i32, cy: i32, flags: u32) -> i32;
-        pub fn GetWindowLongPtrW(h: *mut c_void, index: i32) -> isize;
     }
 }
-/// Whether the window has the WS_EX_TOPMOST style (read from Windows, not from our own flag).
-fn win_is_topmost(hwnd: isize) -> Option<bool> {
-    #[cfg(windows)] { if hwnd != 0 { return Some(unsafe { win32::GetWindowLongPtrW(hwnd as *mut std::ffi::c_void, -20) } & 0x8 != 0); } }
-    let _ = hwnd; None
-}
+/// Whether the window should be above all others now: pinned, and neither maximized nor full screen (it would cover every other window).
+fn pin_wanted(pinned: bool, maximized: bool, fullscreen: bool) -> bool { pinned && !maximized && !fullscreen }
 /// Keeps the window above other windows (HWND_TOPMOST) or puts it back among them (HWND_NOTOPMOST); position, size and focus are not changed.
 fn set_topmost(hwnd: isize, on: bool) {
     #[cfg(windows)] { if hwnd != 0 { unsafe { win32::SetWindowPos(hwnd as *mut std::ffi::c_void, (if on { -1isize } else { -2isize }) as *mut std::ffi::c_void, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); } } }
@@ -4343,8 +4339,12 @@ impl eframe::App for App {
         self.s.board.sim.pgo = similera_core::boardsim::pgo_of(&self.s.proj);
         self.s.refresh_steps(false);   // U-3b: the build steps' state for the navigator and the ribbon (read again every 2 s)
         if std::mem::take(&mut self.s.board.sim.live_cfg_changed) { self.s.cfg.live_refresh = self.s.board.sim.live_refresh; self.s.cfg.live_low_prio = self.s.board.sim.live_low_prio; self.s.cfg.board_wave_coarse = self.s.board.sim.wave_coarse; self.s.cfg.board_keys = self.s.board.sim.keys; self.s.cfg.board_all_parts = self.s.board.sim.all_parts; self.s.cfg.board_strip = self.s.board.sim.strip; self.s.cfg.board_arrows_ps2 = self.s.board.sim.arrows_ps2; self.s.cfg.board_engine = self.s.board.sim.engine.key().into(); self.s.settings_dirty = true; }
-        // the saved 'keep on top' choice (default off) is applied once; a window that is not pinned is explicitly put back among the others
-        if self.hwnd != 0 && !self.pin_applied { self.pin_applied = true; set_topmost(self.hwnd, self.s.cfg.pin_top); }
+        // 'keep on top' (default off, for this run only): applied when the wanted state changes, so a window that is not pinned is explicitly put
+        // back among the others, and a maximized or full-screen window never hides the windows the user opens from the taskbar
+        if self.hwnd != 0 {
+            let want = pin_wanted(self.s.cfg.pin_top, win_is_zoomed(self.hwnd).unwrap_or(false), ctx.input(|i| i.viewport().fullscreen.unwrap_or(false)));
+            if self.pin_applied != Some(want) { self.pin_applied = Some(want); set_topmost(self.hwnd, want); }
+        }
         self.s.hwnd = self.hwnd;
         dlgutil::set_owner(self.hwnd); dlgutil::update_work_area(&ctx, self.hwnd); // S13, S20, S28
         if self.s.renderer.is_none() { self.s.renderer = Some(gl_renderer(frame)); }
@@ -4694,7 +4694,7 @@ fn main() -> eframe::Result {
         let loaded = if test_hook("SIMILERA_DEMO").is_some() { None } else { load_layout(s.proj.docs.len(), &s.proj.dir.display().to_string()) };
         let first_run = loaded.is_none();
         let (mut dock, docks0) = loaded.unwrap_or_else(|| (layout(), docks::Docks::default()));
-        let mut app = App { pin_applied: false, hold_mods: None, raw_pending: vec![], was_max: false, timer: None, hwnd: 0, dock: DockState::new(vec![]), s, demo: test_hook("SIMILERA_DEMO").unwrap_or_default(), frames: 0, last_layout: String::new(), last_save: Instant::now(), last_state: String::new(), last_state_at: Instant::now(), state_file: test_hook("SIMILERA_STATE"), inject: test_hook("SIMILERA_INJECT"), docks: docks0, overlay: None, dock_rect: Rect::ZERO, dock_dirty: 0, step_help_frame: 0, first_run_checked: false };
+        let mut app = App { pin_applied: None, hold_mods: None, raw_pending: vec![], was_max: false, timer: None, hwnd: 0, dock: DockState::new(vec![]), s, demo: test_hook("SIMILERA_DEMO").unwrap_or_default(), frames: 0, last_layout: String::new(), last_save: Instant::now(), last_state: String::new(), last_state_at: Instant::now(), state_file: test_hook("SIMILERA_STATE"), inject: test_hook("SIMILERA_INJECT"), docks: docks0, overlay: None, dock_rect: Rect::ZERO, dock_dirty: 0, step_help_frame: 0, first_run_checked: false };
         if first_run { let top = app.s.proj.top_doc().unwrap_or(0); if !app.s.proj.docs.is_empty() { app.s.open_doc(&mut dock, top); } }
         app.dock = dock;
         // B2-09: what the last run recorded before it closed unexpectedly (APP-001)
@@ -4737,6 +4737,13 @@ mod ribbon_tests {
         (0..RIBBON_TABS.len()).flat_map(|t| ribbon_groups(t).into_iter().flat_map(move |g| { let title = g.title; g.items.into_iter().map(move |it| (t, title, it)) })).collect()
     }
     fn led4() -> Project { Project::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/led4")).expect("led4 fixture loads") }
+
+    /// A pinned window that covers the whole screen would hide every window opened from the taskbar (2026-12-26).
+    #[test]
+    fn a_maximized_or_full_screen_window_is_never_kept_on_top() {
+        assert!(pin_wanted(true, false, false));
+        assert!(!pin_wanted(true, true, false) && !pin_wanted(true, false, true) && !pin_wanted(false, false, false));
+    }
 
     #[test]
     fn u3_ribbon_tabs_are_in_flow_order() {
@@ -5152,7 +5159,7 @@ mod max_pane_tests {
         std::env::set_var("SIMILERA_CONFIG_DIR", root.join("cfg"));
         let mut cfg = config::Config::default(); cfg.last = proj.display().to_string();
         let s = Shell::new(cfg, theme::palette(false), String::new());
-        let mut app = App { pin_applied: false, hold_mods: None, raw_pending: vec![], was_max: false, timer: None, hwnd: 0, dock: DockState::new(vec![]), s, demo: String::new(), frames: 0, last_layout: String::new(), last_save: Instant::now(), last_state: String::new(), last_state_at: Instant::now(), state_file: None, inject: None, docks: docks::Docks::default(), overlay: None, dock_rect: Rect::ZERO, dock_dirty: 0, step_help_frame: 0, first_run_checked: false };
+        let mut app = App { pin_applied: None, hold_mods: None, raw_pending: vec![], was_max: false, timer: None, hwnd: 0, dock: DockState::new(vec![]), s, demo: String::new(), frames: 0, last_layout: String::new(), last_save: Instant::now(), last_state: String::new(), last_state_at: Instant::now(), state_file: None, inject: None, docks: docks::Docks::default(), overlay: None, dock_rect: Rect::ZERO, dock_dirty: 0, step_help_frame: 0, first_run_checked: false };
         let mut dock = layout(); let top = app.s.proj.top_doc().unwrap_or(0); if !app.s.proj.docs.is_empty() { app.s.open_doc(&mut dock, top); }
         app.dock = dock;
         (g, app, egui::Context::default(), root, w)
