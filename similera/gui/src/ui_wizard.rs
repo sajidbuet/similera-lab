@@ -48,12 +48,13 @@ pub struct State {
     samples: Option<PathBuf>, // U-6 (D2): the bundle's samples folder, where the sample examples are copied from
     cons_auto: bool,  // S25: an RTL project's constraints follow the top module (board clock with a clock port, else none) until the author picks one
     raise: bool,      // S22: bring the window to the top once when it opens
+    cons_err: bool,   // the plan's error comes from the constraints choice (without constraints the plan is fine)
     path_txt: String, // S28: a source file path typed on the Sources page (forward slashes accepted)
 }
 
 impl State {
     pub fn new(parent: &str) -> State {
-        State { open: false, page: 0, reached: 0, name: "my_design".into(), parent: parent.into(), kind: Kind::Rtl, example: 0, src: Src::Template, templ: "counter".into(), vals: BTreeMap::new(), vals_for: String::new(), files: vec![], top: String::new(), board: 0, cons: 0, import: String::new(), err: None, plan: None, dirty: true, tpls: vec![], focus_first: true, confirm: false, base: String::new(), keys: vec![], samples: None, cons_auto: true, raise: false, path_txt: String::new() }
+        State { open: false, page: 0, reached: 0, name: "my_design".into(), parent: parent.into(), kind: Kind::Rtl, example: 0, src: Src::Template, templ: "counter".into(), vals: BTreeMap::new(), vals_for: String::new(), files: vec![], top: String::new(), board: 0, cons: 0, import: String::new(), err: None, plan: None, dirty: true, tpls: vec![], focus_first: true, confirm: false, base: String::new(), keys: vec![], samples: None, cons_auto: true, raise: false, cons_err: false, path_txt: String::new() }
     }
     pub fn open_dialog(&mut self, bundle: Option<&Path>) { self.open_with(bundle, &NewDefaults::default()); }
 
@@ -98,6 +99,13 @@ impl State {
         if let Some(b) = self.chosen_example().and_then(|e| e.board) { if let Some(i) = np::boards().iter().position(|x| x.id == b) { self.board = i; } }
     }
 
+    /// The project type. A constraints choice made for the other type does not carry over: an example starts with its own constraint file, an RTL
+    /// project with the automatic choice.
+    fn set_kind(&mut self, k: Kind) {
+        if self.kind != k { self.cons = 0; self.cons_auto = true; }
+        self.kind = k;
+    }
+
     fn fingerprint(&self) -> String {
         // S25: a constraints choice made automatically is not an edit (Esc does not ask about it)
         let cons = if self.auto_cons() { usize::MAX } else { self.cons };
@@ -138,6 +146,7 @@ impl State {
                 if self.cons != want { self.cons = want; self.plan = Some(np::plan(&self.spec())); }
             }
         }
+        self.cons_err = matches!(&self.plan, Some(Err(e)) if e.id == "PRJ-005") && { let mut s = self.spec(); s.constraints = Constraints::None; np::plan(&s).is_ok() };
     }
 
     /// What blocks leaving page `page` (the reason shown next to the button and as its tooltip), `None` when Next may be used.
@@ -147,8 +156,8 @@ impl State {
                 .or_else(|| if self.parent.trim().is_empty() { Some("choose a location".into()) } else { None })
                 .or_else(|| nearest_existing(Path::new(self.parent.trim())).filter(|a| !a.is_dir()).map(|a| format!("{} is a file, a project cannot be created below it", a.display())))
                 .or_else(|| destination_note(&self.dir()).filter(|d| d.0 == Dest::Bad).map(|d| d.1)),
-            2 => match &self.plan { Some(Err(e)) if e.id == "TPL-001" || e.id == "PRJ-005" => Some(e.to_string()), _ => if self.kind == Kind::Rtl && self.src == Src::Files && self.files.is_empty() { Some("add at least one file".into()) } else { None } },
-            4 => if self.cons == 3 && self.import.trim().is_empty() { Some("choose an .xdc file".into()) } else { None },
+            2 => match &self.plan { Some(Err(e)) if e.id == "TPL-001" || (e.id == "PRJ-005" && !self.cons_err) => Some(e.to_string()), _ => if self.kind == Kind::Rtl && self.src == Src::Files && self.files.is_empty() { Some("add at least one file".into()) } else { None } },
+            4 => if self.cons == 3 && self.import.trim().is_empty() { Some("choose an .xdc file".into()) } else { match &self.plan { Some(Err(e)) if self.cons_err => Some(e.to_string()), _ => None } },
             5 => match &self.plan { Some(Ok(_)) => None, Some(Err(e)) => Some(e.to_string()), None => Some("planning".into()) },
             _ => None,
         }
@@ -430,7 +439,7 @@ fn page_type(ui: &mut Ui, st: &mut State, p: &Palette) {
     ui.horizontal_wrapped(|ui| {
         for (k, title, text) in [(Kind::Example, "From an example", "Design, testbench and constraints, ready to build."), (Kind::Rtl, "RTL project", "A template, files you already have, or an empty project.")] {
             let resp = text_card(ui, p, w, st.kind == k, title, "", &[(title, FontId::proportional(14.5), p.text), (text, FontId::proportional(12.5), p.dim)], None);
-            if resp.clicked() { st.kind = k; }
+            if resp.clicked() { st.set_kind(k); }
         }
     });
     if st.kind == Kind::Example {
@@ -684,6 +693,38 @@ mod tests {
         let busy = base.join("busy"); std::fs::create_dir_all(&busy).unwrap(); std::fs::write(busy.join("x"), "x").unwrap();
         s.name = "busy".into(); assert!(s.blocker(0).unwrap().contains("not empty"));
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Switching the project type from RTL to an example takes the example's own constraint file: the board clock chosen automatically for the
+    /// RTL template (or picked for it) must not stay, else Four LEDs is refused with PRJ-005 and MINI-CPU loses its pin assignments.
+    #[test]
+    fn switching_to_an_example_uses_its_own_constraints() {
+        for picked in [false, true] {
+            for (i, e) in np::EXAMPLES.iter().enumerate().filter(|(_, e)| !e.folder) {
+                let mut s = State::new("C:\\tmp\\similera-wiz-switch");
+                s.open_dialog(None); s.name = "my_design1".into(); s.refresh();
+                assert_eq!(s.cons, 1, "the counter template has a clock port");
+                if picked { s.cons_auto = false; }
+                s.set_kind(Kind::Example); s.example = i; s.dirty = true; s.refresh();
+                assert_eq!(s.blocker(2), None, "{}", e.id);
+                assert_eq!(s.spec().constraints, Constraints::Example, "{}", e.id);
+                let Some(Ok(pl)) = &s.plan else { panic!("{}: plan failed", e.id) };
+                assert_eq!(pl.files.iter().filter(|f| f.0.ends_with(".xdc")).count(), 1, "{}", e.id);
+                // and back: the template gets the board clock again
+                s.set_kind(Kind::Rtl); s.dirty = true; s.refresh();
+                assert_eq!(s.spec().constraints, Constraints::BoardClock);
+                assert!(matches!(s.plan, Some(Ok(_))));
+            }
+        }
+    }
+
+    /// A clash caused by the constraints choice is shown on the Constraints page, where it can be changed, not on the Sources page.
+    #[test]
+    fn a_constraints_clash_blocks_the_constraints_page() {
+        let mut s = State::new("C:\\tmp\\similera-wiz-clash");
+        s.open_dialog(None); s.set_kind(Kind::Example); s.cons = 1; s.cons_auto = false; s.dirty = true; s.refresh();
+        assert_eq!(s.blocker(2), None);
+        assert!(s.blocker(4).unwrap().contains("PRJ-005"));
     }
 
     /// U-6 (T6f): a Welcome card opens the wizard at its example with the New project defaults' location; Create copies the example from the

@@ -8,7 +8,7 @@ This repository holds the **source code** of SIMILERA and the **releases of the 
 
 ## Status
 
-**1.0.1 fixes a window fault of 1.0.0:** windows opened from the taskbar could stay hidden behind SIMILERA. 1.0.0 was the first full release. Its beta (1.0.0-beta.2) went through a trial on one lab PC on 2026-12-23. Read `CHANGELOG.md` for what is in it and what was checked.
+**1.0.2 fixes New Project,** which refused the Four LEDs example after a change of the project type. 1.0.1 fixed a window fault of 1.0.0: windows opened from the taskbar could stay hidden behind SIMILERA. 1.0.0 was the first full release. Its beta (1.0.0-beta.2) went through a trial on one lab PC on 2026-12-23. Read `CHANGELOG.md` for what is in it and what was checked.
 
 ## Install (Lab edition)
 
