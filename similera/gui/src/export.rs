@@ -422,7 +422,7 @@ pub fn copy_text_to_clipboard(text: &str) -> Result<(), String> {
 #[cfg(not(windows))]
 pub fn copy_text_to_clipboard(_text: &str) -> Result<(), String> { Err("the clipboard is only supported on Windows".into()) }
 
-/// Text on the Windows clipboard, if any (tests and the verification scripts).
+/// Text on the Windows clipboard, if any.
 #[cfg(windows)]
 pub fn clipboard_text() -> Option<String> {
     unsafe {
@@ -449,9 +449,53 @@ pub fn clipboard_text() -> Option<String> {
 #[cfg(not(windows))]
 pub fn clipboard_text() -> Option<String> { None }
 
-/// Copy text: the Windows clipboard first (see `copy_text_to_clipboard`), and egui's own copy for a build that has clipboard support.
+/// The text the window library's private clipboard always holds (see `link_clipboard`); never shown, never put on the Windows clipboard.
+#[cfg(windows)]
+const CLIP_MARK: &str = "\u{0}similera-windows-clipboard\u{0}";
+
+/// Connects every text field to the Windows clipboard. This build of eframe keeps a private clipboard: Ctrl+C in a field did not reach other
+/// programs, and Ctrl+V gave the text last copied inside SIMILERA, or nothing at all when there was none (found 2026-12-27). At the end of each
+/// pass a copied text goes to Windows and a mark takes its place in the private clipboard; Ctrl+V then always arrives as a Paste event with
+/// the mark, which `fill_paste` replaces by the text on the Windows clipboard at that moment.
+#[cfg(windows)]
+pub fn link_clipboard(ctx: &eframe::egui::Context) {
+    let primed = std::sync::atomic::AtomicBool::new(false);
+    ctx.on_end_pass("similera clipboard", std::sync::Arc::new(move |ui: &mut eframe::egui::Ui| {
+        let ctx = ui.ctx().clone();
+        let prime = !primed.swap(true, std::sync::atomic::Ordering::Relaxed);
+        let copied = ctx.output_mut(|o| {
+            let mut last = None;
+            for c in o.commands.iter_mut() {
+                if let eframe::egui::OutputCommand::CopyText(t) = c { if t != CLIP_MARK { last = Some(std::mem::replace(t, CLIP_MARK.to_string())); } }
+            }
+            if prime { o.commands.push(eframe::egui::OutputCommand::CopyText(CLIP_MARK.to_string())); }
+            last
+        });
+        if let Some(t) = copied { let _ = copy_text_to_clipboard(&t); }
+    }));
+}
+#[cfg(not(windows))]
+pub fn link_clipboard(_ctx: &eframe::egui::Context) {}
+
+/// Puts the Windows clipboard's text into the Paste events of `link_clipboard`; an event is dropped when the clipboard holds no text (a picture).
+#[cfg(windows)]
+pub fn fill_paste(events: &mut Vec<eframe::egui::Event>) {
+    events.retain_mut(|e| match e {
+        eframe::egui::Event::Paste(t) if t == CLIP_MARK => match clipboard_text() { Some(x) if !x.is_empty() => { *t = x; true } _ => false },
+        _ => true,
+    });
+}
+#[cfg(not(windows))]
+pub fn fill_paste(_events: &mut Vec<eframe::egui::Event>) {}
+
+/// The Paste event of a menu item (the same path as Ctrl+V).
+#[cfg(windows)]
+pub fn paste_event() -> eframe::egui::Event { eframe::egui::Event::Paste(CLIP_MARK.to_string()) }
+#[cfg(not(windows))]
+pub fn paste_event() -> eframe::egui::Event { eframe::egui::Event::Paste(String::new()) }
+
+/// Copy text (a button or a menu item): the window's clipboard link puts it on the Windows clipboard at the end of the pass.
 pub fn copy_text(ctx: &eframe::egui::Context, text: String) {
-    let _ = copy_text_to_clipboard(&text);
     ctx.copy_text(text);
 }
 
@@ -510,7 +554,7 @@ pub(crate) fn well_formed(x: &str) -> Result<(), String> {
 
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     fn scene() -> Scene {
@@ -540,6 +584,45 @@ mod tests {
         assert_eq!(clipboard_text().as_deref(), Some(s));
         copy_text_to_clipboard("").unwrap();
         assert_eq!(clipboard_text().as_deref(), Some(""));
+        if let Some(o) = old { let _ = copy_text_to_clipboard(&o); }
+    }
+
+    /// Ctrl+C in a text field reaches the Windows clipboard, and Ctrl+V gives the text another program put there (not the last text copied in
+    /// SIMILERA, which was the fault of 1.0.2); without text on the clipboard nothing is pasted.
+    #[cfg(windows)]
+    #[test]
+    fn text_fields_use_the_windows_clipboard_both_ways() {
+        use eframe::egui::{self, Event, OutputCommand};
+        let _g = CLIPBOARD_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let old = clipboard_text();
+        let ctx = egui::Context::default();
+        link_clipboard(&ctx);
+        let id = egui::Id::new("field");
+        let mut text = String::from("from SIMILERA");
+        // what the window library does: its private clipboard keeps the last CopyText and Ctrl+V gives it back
+        let mut private = String::new();
+        let mut frame = |events: Vec<Event>, text: &mut String, private: &mut String| {
+            let mut ri = egui::RawInput { events, ..Default::default() };
+            fill_paste(&mut ri.events);
+            let mut o = ctx.run_ui(ri, |ui| { let r = ui.add(egui::TextEdit::multiline(text).id(id)); r.request_focus(); });
+            o.textures_delta.clear();
+            for c in o.platform_output.commands { if let OutputCommand::CopyText(t) = c { *private = t; } }
+        };
+        copy_text_to_clipboard("kept").unwrap();
+        for _ in 0..3 { frame(vec![], &mut text, &mut private); }
+        assert_eq!(clipboard_text().as_deref(), Some("kept"), "starting SIMILERA leaves the clipboard alone");
+        assert!(!private.is_empty(), "Ctrl+V arrives as a Paste event from the start");
+        let all = Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND };
+        frame(vec![all.clone()], &mut text, &mut private);
+        frame(vec![Event::Copy], &mut text, &mut private);
+        assert_eq!(clipboard_text().as_deref(), Some("from SIMILERA"));
+        copy_text_to_clipboard("a = 0; b = 0;\nline two").unwrap(); // another program copies
+        frame(vec![all.clone()], &mut text, &mut private);
+        frame(vec![Event::Paste(private.clone())], &mut text, &mut private);
+        assert_eq!(text, "a = 0; b = 0;\nline two");
+        unsafe { clip::OpenClipboard(0); clip::EmptyClipboard(); clip::CloseClipboard(); }
+        frame(vec![Event::Paste(private.clone())], &mut text, &mut private);
+        assert_eq!(text, "a = 0; b = 0;\nline two", "nothing to paste");
         if let Some(o) = old { let _ = copy_text_to_clipboard(&o); }
     }
 

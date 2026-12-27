@@ -50,11 +50,12 @@ pub struct State {
     raise: bool,      // S22: bring the window to the top once when it opens
     cons_err: bool,   // the plan's error comes from the constraints choice (without constraints the plan is fine)
     path_txt: String, // S28: a source file path typed on the Sources page (forward slashes accepted)
+    moved: Option<(String, String)>, // an example's folder was taken: (the usual location, the location proposed instead)
 }
 
 impl State {
     pub fn new(parent: &str) -> State {
-        State { open: false, page: 0, reached: 0, name: "my_design".into(), parent: parent.into(), kind: Kind::Rtl, example: 0, src: Src::Template, templ: "counter".into(), vals: BTreeMap::new(), vals_for: String::new(), files: vec![], top: String::new(), board: 0, cons: 0, import: String::new(), err: None, plan: None, dirty: true, tpls: vec![], focus_first: true, confirm: false, base: String::new(), keys: vec![], samples: None, cons_auto: true, raise: false, cons_err: false, path_txt: String::new() }
+        State { open: false, page: 0, reached: 0, name: "my_design".into(), parent: parent.into(), kind: Kind::Rtl, example: 0, src: Src::Template, templ: "counter".into(), vals: BTreeMap::new(), vals_for: String::new(), files: vec![], top: String::new(), board: 0, cons: 0, import: String::new(), err: None, plan: None, dirty: true, tpls: vec![], focus_first: true, confirm: false, base: String::new(), keys: vec![], samples: None, cons_auto: true, raise: false, cons_err: false, path_txt: String::new(), moved: None }
     }
     pub fn open_dialog(&mut self, bundle: Option<&Path>) { self.open_with(bundle, &NewDefaults::default()); }
 
@@ -62,6 +63,8 @@ impl State {
     /// from them again.
     pub fn open_with(&mut self, bundle: Option<&Path>, d: &NewDefaults) {
         self.name = "my_design".into();
+        // the location proposed for one example only is not the start of the next project
+        if let Some((home, there)) = self.moved.take() { if self.parent == there { self.parent = home; } }
         if !d.location.trim().is_empty() { self.parent = d.location.trim().to_string(); }
         self.board = np::boards().iter().position(|b| b.id == d.board).unwrap_or(0);
         // S25: the built-in choice (no default set) is an RTL project from a template; "example" starts from an example
@@ -87,9 +90,20 @@ impl State {
         if let Some(i) = np::EXAMPLES.iter().position(|e| e.id == id) {
             self.kind = Kind::Example; self.example = i; self.cons = 0;
             self.name = id.replace('-', "_");
+            self.free_location();
             self.fix_board();
             self.base = self.fingerprint();
         }
+    }
+
+    /// An example keeps its own name (the lab guide, the module and the files use it), so when its folder is taken the next free location is
+    /// proposed: `projects\led4_2\led4`. In 1.0.2 the card opened with "already holds a project" and Next was grey.
+    fn free_location(&mut self) {
+        let taken = |d: &Path| destination_note(d).is_some_and(|n| n.0 == Dest::Bad);
+        let home = self.parent.trim().to_string();
+        if home.is_empty() || !taken(&self.dir()) { return; }
+        let there = (2..100).map(|k| Path::new(&home).join(format!("{}_{k}", self.name))).find(|p| !taken(&p.join(&self.name)) && !p.join("similera.proj").exists() && !p.is_file());
+        if let Some(t) = there { let t = t.display().to_string(); self.parent = t.clone(); self.moved = Some((home, t)); }
     }
 
     fn chosen_example(&self) -> Option<&'static np::Example> { if self.kind == Kind::Example { np::EXAMPLES.get(self.example) } else { None } }
@@ -428,6 +442,7 @@ fn page_name(ui: &mut Ui, st: &mut State, p: &Palette, pick_folder: &dyn Fn(&str
         Some((_, n)) => note(ui, p, None, &n),
         None => { if nearest_existing(Path::new(st.parent.trim())).map_or(true, |a| a.is_dir()) && !st.parent.trim().is_empty() { note(ui, p, None, "a new folder"); } }
     }
+    if let Some((home, there)) = &st.moved { if st.parent == *there { note(ui, p, None, &format!("{} already holds a project named {}, so another folder is proposed.", home, st.name)); } }
     if !st.dir().to_string_lossy().is_ascii() { note(ui, p, Some(false), "The path has non-ASCII letters. The tools cannot open such paths, so the flow reaches the folder through an ASCII alias; the files stay where they are."); }
     ui.add_space(6.0);
     note(ui, p, None, "Not allowed in a name: \\ / : * ? \" < > | and & % ^ ! (Windows file names and cmd.exe).");
@@ -572,7 +587,7 @@ fn page_board(ui: &mut Ui, st: &mut State, p: &Palette) {
             let label = format!("{}, {}, {}", b.name, b.part, if b.build_only { "build only" } else { "tested" });
             let facts = format!("package {}, speed {}, clock pin {} at {:.0} MHz ({})", b.package, b.speed, b.clock_pin, b.clock_mhz, b.clock_std);
             let resp = text_card(ui, p, w, st.board == i, &label, "", &[(&b.name, FontId::proportional(15.0), p.text), (&b.part, FontId::monospace(12.5), p.text), (&facts, FontId::proportional(12.5), p.dim)],
-                Some((if b.build_only { "Build only" } else { "Tested on this PC" }, if b.build_only { p.warn } else { p.ok }, if b.build_only { "no 50T board to test on" } else { "SRAM load" })));
+                Some((if b.build_only { "Build only" } else { "Tested board" }, if b.build_only { p.warn } else { p.ok }, if b.build_only { "no 50T board to test on" } else { "SRAM load" })));
             if resp.clicked() { st.board = i; }
         }
     });
@@ -725,6 +740,33 @@ mod tests {
         s.open_dialog(None); s.set_kind(Kind::Example); s.cons = 1; s.cons_auto = false; s.dirty = true; s.refresh();
         assert_eq!(s.blocker(2), None);
         assert!(s.blocker(4).unwrap().contains("PRJ-005"));
+    }
+
+    /// 1.0.2: the card "Four LEDs" opened with a folder that "already holds a project" and Next was grey. The example keeps its name (Lab 1 and the
+    /// files use it) and gets another folder; the next project starts from the usual location again.
+    #[test]
+    fn a_card_proposes_a_free_folder() {
+        let base = std::env::temp_dir().join(format!("similera-wizfree-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let home = base.join("projects");
+        std::fs::create_dir_all(&home).unwrap();
+        let mut s = State::new(&home.display().to_string());
+        for k in 0..4 {
+            s.open_example(None, &NewDefaults::default(), "led4"); s.refresh();
+            let want = if k == 0 { home.join("led4") } else { home.join(format!("led4_{}", k + 1)).join("led4") };
+            assert_eq!(s.dir(), want);
+            assert_eq!((s.blocker(0), s.edited()), (None, false));
+            let c = np::create(&s.spec()).unwrap();
+            assert_eq!(c.project.top, "led4");
+            assert!(want.join("led4.v").is_file() && want.join("tb_led4.sv").is_file());
+        }
+        s.open_dialog(None);
+        assert_eq!(s.dir(), home.join("my_design"), "the usual location again");
+        // a location the student typed stays
+        s.open_example(None, &NewDefaults::default(), "led4"); s.parent = base.join("mine").display().to_string();
+        s.open_dialog(None);
+        assert_eq!(s.dir(), base.join("mine").join("my_design"));
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// U-6 (T6f): a Welcome card opens the wizard at its example with the New project defaults' location; Create copies the example from the

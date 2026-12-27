@@ -16,6 +16,9 @@ use std::time::SystemTime;
 
 /// The built-in Lab 1 (report 75 P1).
 pub const LAB1: &str = include_str!("../labs/lab1.simlab");
+/// The SHA-256 of the built-in Lab 1 of 1.0.0 to 1.0.2 (version 1.0): the same steps and checks with other wording in a4, b2 and b3, so ticks
+/// earned with it stay valid (as `lab_file_hash` gives it).
+pub const LAB1_EARLIER: &[&str] = &["2a482c4b700f9e650d3024d520ba71d355bad5eaeb4a6155fc2f816b0735f141"];
 /// The file name of a project's own lab.
 pub const PROJECT_LAB: &str = "lab.simlab";
 /// The SHA-256 of a lab file's bytes, as shown on top of the Lab panel and printed by `similera-cli lab validate`: the TA publishes it
@@ -861,7 +864,7 @@ mod tests {
         let ok = |t: &str| parse(t);
         let base = LAB1.to_string();
         assert_eq!(ok(&base.replacen("\"format\": 1", "\"format\": 2", 1)).unwrap_err().id, "LAB-010");
-        assert_eq!(ok(&base.replacen("\"version\": \"1.0\"", "\"version\": \"1.0\", \"colour\": 1", 1)).unwrap_err().id, "LAB-010");
+        assert_eq!(ok(&base.replacen("\"version\": \"1.1\"", "\"version\": \"1.1\", \"colour\": 1", 1)).unwrap_err().id, "LAB-010");
         assert_eq!(ok(&base.replacen("\"kind\": \"bit_fresh\"", "\"kind\": \"bit_fresh\", \"x\": 1", 1)).unwrap_err().id, "LAB-010", "unknown key in a check");
         assert_eq!(ok(&base.replacen("\"kind\": \"detected\"", "\"kind\": \"detectd\"", 1)).unwrap_err().id, "LAB-010", "unknown check kind");
         assert_eq!(ok(&base.replacen("\"id\": \"a2\"", "\"id\": \"a1\"", 1)).unwrap_err().id, "LAB-011");

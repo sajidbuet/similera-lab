@@ -903,11 +903,25 @@ impl Sim {
     /// The top's parameters, read again when the top changes (the typed values are kept for names that stay).
     fn load_params(&mut self, proj: &Project) {
         if self.eth_bridge_ports.is_empty() { if let Some(v) = proj.get(boardsim::bridge::PORTS_KEY) { self.eth_bridge_ports = v.to_string(); } }
-        if self.params_for == proj.top && !self.params.is_empty() { return; }
-        self.params_for = proj.top.clone();
+        let who = format!("{}|{}", proj.dir.display(), proj.top);
+        if self.params_for == who && !self.params.is_empty() { return; }
+        let other_dir = !self.params_for.is_empty() && !self.params_for.starts_with(&format!("{}|", proj.dir.display()));
+        self.params_for = who;
         let text = proj.docs.iter().find(|d| similera_core::project::module_names(&d.text).iter().any(|m| *m == proj.top)).map(|d| d.text.clone()).unwrap_or_default();
-        let old = std::mem::take(&mut self.params);
-        self.params = boardsim::top_params(&text, &proj.top).into_iter().map(|(n, d)| { let v = old.iter().find(|o| o.0 == n).map(|o| o.2.clone()).unwrap_or_default(); (n, d, v) }).collect();
+        // the values typed last time in this project; another project's values are not taken over
+        let mut old = std::mem::take(&mut self.params);
+        if other_dir { old.clear(); }
+        let tops = boardsim::top_params(&text, &proj.top);
+        let saved = if tops.is_empty() { vec![] } else { read_params(&params_file(&proj.dir)) };
+        self.params = tops.into_iter().map(|(n, d)| { let v = old.iter().find(|o| o.0 == n).map(|o| o.2.clone()).filter(|v| !v.trim().is_empty()).or_else(|| saved.iter().find(|s| s.0 == n).map(|s| s.1.clone())).unwrap_or_default(); (n, d, v) }).collect();
+    }
+    /// Keeps the typed parameter values with the project (`build/board-params.txt`: not a design file, so nothing becomes out of date).
+    fn save_params(&self, proj: &Project) {
+        let f = params_file(&proj.dir);
+        let t: String = self.params.iter().filter(|x| !x.2.trim().is_empty()).map(|x| format!("{}={}\n", x.0, x.2.trim())).collect();
+        if t.is_empty() { let _ = std::fs::remove_file(&f); return; }
+        if let Some(d) = f.parent() { let _ = std::fs::create_dir_all(d); }
+        let _ = std::fs::write(&f, t);
     }
     /// The inputs, parameters or run length changed since the shown run.
     pub fn stale(&self) -> bool { !self.live() && !self.shown_live && self.replay.is_some() && self.ran_with.as_ref().map_or(true, |w| *w != self.ran_key()) }
@@ -2277,10 +2291,13 @@ fn run_settings(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: Option<&BoardMap>,
 /// The settings row under the first row, shown with Settings: the run length, the top's parameters as simulation-only overrides, the estimate
 /// (its tooltip has the cycle count and where the estimate comes from), the button press length and the live options.
 fn settings_row(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: Option<&BoardMap>, proj: &Project) {
+    // every field has an id of its own: a line that appears above the row ("parameters changed since this run") would otherwise give the field
+    // being typed in another automatic id, and it would lose the keyboard after the first digit
+    let mut params_changed = false;
     egui::Frame::group(ui.style()).inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.label("Run for");
-            ui.add(egui::TextEdit::singleline(&mut sim.run_txt).desired_width(60.0)).on_hover_text("Run length: simulated time, e.g. 2ms, 500us, 0.9s");
+            ui.add(egui::TextEdit::singleline(&mut sim.run_txt).id(egui::Id::new("board_run_for")).desired_width(60.0)).on_hover_text("Run length: simulated time, e.g. 2ms, 500us, 0.9s");
             match (sim.run_ns(), map) {
                 (Ok(ns), Some(m)) => {
                     let cycles = boardsim::cycles(m, ns);
@@ -2294,7 +2311,7 @@ fn settings_row(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: Option<&BoardMap>,
             }
             ui.separator();
             ui.label("Press");
-            ui.add(egui::TextEdit::singleline(&mut sim.press_txt).desired_width(44.0)).on_hover_text("How long a click on a button holds it down (simulated time)");
+            ui.add(egui::TextEdit::singleline(&mut sim.press_txt).id(egui::Id::new("board_press")).desired_width(44.0)).on_hover_text("How long a click on a button holds it down (simulated time)");
             ui.separator();
             live_options(ui, p, sim);
             if !sim.params.is_empty() {
@@ -2302,11 +2319,18 @@ fn settings_row(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: Option<&BoardMap>,
                 ui.label(RichText::new("Parameters").color(p.dim)).on_hover_text("Parameters of the top module, for the simulation only: a value here overrides the one in the generated testbench, not in your source. Empty: the source's value (shown greyed).");
                 for (n, d, v) in sim.params.iter_mut() {
                     ui.label(RichText::new(n.as_str()).monospace().small());
-                    ui.add(egui::TextEdit::singleline(v).hint_text(d.as_str()).desired_width(56.0));
+                    params_changed |= ui.add(egui::TextEdit::singleline(v).id(egui::Id::new(("board_param", n.as_str()))).hint_text(d.as_str()).desired_width(56.0)).changed();
                 }
             }
         });
     });
+    if params_changed { sim.save_params(proj); }
+}
+
+/// The parameter values typed in Board Simulation's settings, one `NAME=value` per line.
+fn params_file(dir: &std::path::Path) -> std::path::PathBuf { dir.join("build").join("board-params.txt") }
+fn read_params(f: &std::path::Path) -> Vec<(String, String)> {
+    std::fs::read_to_string(f).unwrap_or_default().lines().filter_map(|l| l.split_once('=')).map(|(n, v)| (n.trim().to_string(), v.trim().to_string())).filter(|x| !x.1.is_empty()).collect()
 }
 
 /// G-12: the Force row, shown with Force: each signal with its Force check box, its value and x (remove); a field to add a name, with the
@@ -2335,7 +2359,7 @@ fn force_row(ui: &mut Ui, p: &Palette, sim: &mut Sim, proj: &Project) {
                 let tip = if live && !in_run { "Added during this run: it is forced from the next Live run" } else { "Forced (checked) or released (unchecked)" };
                 ui.checkbox(&mut r.on, RichText::new(name).monospace()).on_hover_text(tip);
                 let bad = boardsim::parse_force_value(&r.val).err();
-                let mut te = egui::TextEdit::singleline(&mut r.val).desired_width(104.0).hint_text("value");
+                let mut te = egui::TextEdit::singleline(&mut r.val).id(egui::Id::new(("board_force", r.path.as_str()))).desired_width(104.0).hint_text("value");
                 if bad.is_some() { te = te.text_color(p.err); }
                 ui.add(te).on_hover_text(bad.unwrap_or_else(|| "The value: 5, 0x1F, 8'hFF or 4'b0101 (bits above the signal's width are dropped)".to_string()));
                 if ui.add_enabled(!in_run, egui::Button::new("x").small()).on_hover_text("Remove from the Force row").on_disabled_hover_text("Stop the live run to remove it").clicked() { remove = Some(i); }
@@ -2343,7 +2367,7 @@ fn force_row(ui: &mut Ui, p: &Palette, sim: &mut Sim, proj: &Project) {
             }
             if let Some(i) = remove { sim.forces.remove(i); }
             if !sim.forces.is_empty() { ui.end_row(); }
-            let resp =ui.add(egui::TextEdit::singleline(&mut sim.force_new).desired_width(120.0).hint_text("signal, e.g. cnt"));
+            let resp =ui.add(egui::TextEdit::singleline(&mut sim.force_new).id(egui::Id::new("board_force_new")).desired_width(120.0).hint_text("signal, e.g. cnt"));
             let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let mut add: Option<String> = None;
             if (ui.add_enabled(!live && !sim.force_new.trim().is_empty(), egui::Button::new("Add")).on_hover_text("Add the signal to the Force row (released, value 0)").on_disabled_hover_text("Type a name; during a live run, Stop first").clicked() || enter) && !live { add = Some(sim.force_new.clone()); }
@@ -5008,6 +5032,45 @@ mod tests {
         assert!(!st.sim.blocked, "a warning does not block");
         let m = st.map_of(&p);
         assert_eq!(checks(&st, &p, m.as_ref()).iter().find(|c| c.text.starts_with("Not on a board pin")).unwrap().jump, Some(Jump::Pins));
+    }
+
+    /// 1.0.2: after a run, the first digit typed into W made the line "parameters changed since this run" appear, and the field lost the
+    /// keyboard: 20 became 2. The value is kept with the project and is there when it is opened again; another project does not take it over.
+    #[test]
+    fn w_keeps_the_keyboard_and_its_value() {
+        let d = std::env::temp_dir().join(format!("similera-w-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let mut p = Project::create(&d, "led4").unwrap();
+        let mut other = Project::create(&d.join("b"), "led4").unwrap();
+        let ctx = egui::Context::default();
+        let mut st = State::default();
+        st.sim.show_settings = true;
+        frames(&ctx, &mut st, &mut p, 3);
+        load_replay(&mut st, &p, "led4-900ms.vcd", 900_000_000);
+        st.sim.ran_with = Some(st.sim.ran_key());
+        frames(&ctx, &mut st, &mut p, 2);
+        let id = egui::Id::new(("board_param", "W"));
+        ctx.memory_mut(|m| m.request_focus(id));
+        frame2(&ctx, &mut st, None, &mut p, vec![]);
+        for c in ["2", "0"] {
+            frame2(&ctx, &mut st, None, &mut p, vec![egui::Event::Text(c.into())]);
+            frame2(&ctx, &mut st, None, &mut p, vec![]);
+            assert!(ctx.memory(|m| m.has_focus(id)), "the field keeps the keyboard after {c}");
+        }
+        assert!(st.sim.stale(), "the line above the row is shown");
+        assert_eq!(st.sim.overrides(), vec![("W".to_string(), "20".to_string())]);
+        // opened again
+        let mut st2 = State::default(); st2.sim.load_params(&p);
+        assert_eq!(st2.sim.overrides(), vec![("W".to_string(), "20".to_string())]);
+        st.sim.load_params(&other);
+        assert!(st.sim.overrides().is_empty(), "another project with the same top module");
+        frames(&ctx, &mut st, &mut other, 1);
+        st.sim.load_params(&p);
+        assert_eq!(st.sim.overrides().len(), 1);
+        // emptied: nothing is kept
+        st.sim.params[0].2.clear(); st.sim.save_params(&p);
+        assert!(!params_file(&p.dir).exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

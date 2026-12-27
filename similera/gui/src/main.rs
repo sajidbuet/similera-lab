@@ -78,6 +78,7 @@ use messages::Msg;
 
 
 enum Act {
+    /** events for the next frame, as if they came from the keyboard (the editor's right-click menu) */ Keys(Vec<egui::Event>),
     Split(Tab, bool), MoveToOther(Tab), CloseTab(Tab), ToggleSplit, /** U-8a: maximize this tab's pane (None: the focused pane); when a pane is maximized, restore the panes */ MaxPane(Option<Tab>),
     Run(Step), RunNoLint(Step), Lint, Device, Fsm, Mem, Timing, Cov, /** N-01: a step back for (VCD variable, time in ns); true: asked from the Cause panel */ Why(usize, f64, bool), Open(usize), Hardware, /** U-4a: a page of Settings; None: Application (its last page) */ Settings(Option<Section>), /** U-5: the Edit Project wizard */ EditProject, AddSource, Templates, Pins, Board, BoardDemo, SerialMonitor, ShowReports, ResetLayout, Save, SaveAll, Archive(bool, Option<PathBuf>), ExportVivado(Option<PathBuf>), NewTestbench(String), About, ToggleTheme, Stop, Find(bool),
     NewProject, /** U-6: the New Project wizard at this example (a Welcome card) */ NewFromExample(String), NewBoardPack, OpenProjectDlg, OpenProject(PathBuf), Welcome, /** G-05: Lab 1, the guided panel; the page */ Lab, LabPage, /** Make Submission after Save All (true: replace the zip) */ LabSubmit(bool), /** Finish and clear, Save for later and clear: delete the project and these files for good */ LabClear(Vec<PathBuf>), /** Lab PC mode: open a saved project (.simlock or .zip) */ OpenSaved, SetTop(usize), Jump(String, usize), JumpKeep(String, usize), ShowSim, ShowWave,
@@ -225,7 +226,27 @@ fn short_path(p: &str) -> String {
     if n <= 52 { p.to_string() } else { let tail: String = p.chars().skip(n - 49).collect(); format!("...{tail}") }
 }
 
+/// The folder of the example project shown at the first start. It is listed under the recent projects only once it was used, so that the list
+/// does not show two projects named led4 of which one is not the student's.
+fn start_dir() -> PathBuf { config::dir().join("start") }
+
+/// Whether something was done in the first start's example: a run, a build, or a changed file.
+fn start_used(dir: &Path) -> bool {
+    use similera_core::newproject as np;
+    if dir.join("runs").is_dir() || dir.join("build").is_dir() { return true; }
+    let Ok(pl) = np::plan(&np::NewSpec::new(dir.join("none"), "led4")) else { return true };
+    pl.files.iter().filter(|f| f.0 != "similera.proj" && !f.0.starts_with('.')).any(|(n, b)| std::fs::read(dir.join(n)).map_or(true, |x| x != *b))
+}
+
 impl Shell {
+    /// The testbench's verdict of the run that just ended: its summary message (ICV-004).
+    fn tb_summary(&self) -> Option<&Msg> { self.msgs.iter().rev().take_while(|m| !(m.id == "FLW-000" && m.text.ends_with(" started"))).find(|m| m.id == "ICV-004") }
+    /// The mark of Run Simulation: a check only when the testbench passed, a cross when it failed, no mark when it checked nothing (1.0.2 showed
+    /// a check whenever the simulator itself ran).
+    fn sim_mark(&self, ok: bool) -> Option<bool> {
+        if !ok { return Some(false); }
+        match self.tb_summary().map(|m| m.key.as_str()) { Some("tb-summary-fail") => Some(false), Some("tb-summary-none") => None, _ => Some(true) }
+    }
     /// Editor font size in points, 8 to 40; persisted with the other settings; a small indicator toast shows the size.
     fn set_editor_pt(&mut self, pt: f32) {
         let pt = pt.clamp(config::EDITOR_PT_MIN, config::EDITOR_PT_MAX);
@@ -247,15 +268,18 @@ impl Shell {
             // Lab PC mode: a shared PC starts with no project open (the last one is another student's)
             None if cfg.lab_pc_mode => Project { name: "empty".into(), dir: root.clone(), part: project::PARTS[0].into(), top: String::new(), format: 0, extra: vec![], docs: vec![] },
             None => {
+                // the example shown at the first start has a folder of its own: in the projects folder it took the place of the student's led4
+                // (New Project > Four LEDs then said "already holds a project"); a led4 that is there is opened as before
                 let _ = std::fs::create_dir_all(&root);
-                match Project::load(&root.join("led4")).or_else(|_| Project::create(&root, "led4")) {
+                let start = start_dir();
+                match Project::load(&root.join("led4")).or_else(|_| Project::load(&start.join("led4"))).or_else(|_| { let _ = std::fs::create_dir_all(&start); Project::create(&start, "led4") }) {
                     Ok(p) => p,
                     Err(e) => { note = Some(e); Project { name: "empty".into(), dir: root.clone(), part: project::PARTS[0].into(), top: String::new(), format: 0, extra: vec![], docs: vec![] } }
                 }
             }
         };
         let mut cfg = cfg;
-        if cfg.recent.is_empty() { cfg.add_recent(&proj.dir); cfg.save(); }
+        if cfg.recent.is_empty() && !proj.dir.starts_with(start_dir()) { cfg.add_recent(&proj.dir); cfg.save(); }
         let mut s = Shell {
             cfg, p, proj, sel_src: 0, msgs: vec![], con: consoles::Consoles::default(), hw: hardware::Hardware::default(), run_marks: vec![], msg_step: vec![], mark_pending: false, mark_prev: None, mv: msgview::MsgView::default(), jump_focus: true, out_tab: OutTab::Messages, report: None, cells: vec![], rep: Default::default(), pins: Default::default(), board: Default::default(), serial_closed: false, schem: ui_schem::State::new(), net: ui_netcmp::NetCmp::new(), clock: Default::default(), data: Default::default(),
             sch: Default::default(), sch_refs: Default::default(), sch_seq: 0, sch_posted: Default::default(), sch_conflict: None, vwf_dut: None,
@@ -721,7 +745,7 @@ impl Shell {
                 Event::Started(s) => { self.sync_msg_steps(); self.running = Some(s); self.state[step_ix(s)] = None; self.say(Sev::Info, "flow", format!("{} started", s.title())); }
                 Event::Finished { step, ok, secs } => {
                     self.sync_msg_steps();
-                    self.state[step_ix(step)] = Some(ok);
+                    self.state[step_ix(step)] = if step == Step::Sim { self.sim_mark(ok) } else { Some(ok) };
                     self.stepst_at = None;
                     self.lab.poke();
                     self.steps_done += 1;
@@ -746,7 +770,7 @@ impl Shell {
             self.rep.reload(&self.proj.dir);
             if self.cancelled { self.say(Sev::Warning, "flow", "Run cancelled".into()); self.toast(Sev::Warning, "Run cancelled"); }
             else if !ok { self.say(Sev::Error, "flow", "The run stopped at the first failing step".into()); self.toast(Sev::Error, format!("{} failed: see Messages", last.map_or("Run", |s| s.title()))); }
-            else if let Some(m) = self.msgs.iter().rev().take_while(|m| !(m.id == "FLW-000" && m.text.ends_with(" started"))).find(|m| m.id == "ICV-004").cloned() {
+            else if let Some(m) = self.tb_summary().cloned() {
                 // G-02: Run Simulation ends with the testbench's verdict, not only "completed"
                 let (sev, word) = match m.key.as_str() { "tb-summary-fail" => (Sev::Warning, "testbench FAILED"), "tb-summary-pass" => (Sev::Info, "testbench PASSED"), _ => (Sev::Info, "testbench made no checks") };
                 self.toast(sev, format!("{} completed: {word} (see Messages)", last.map_or("Run", |s| s.title())));
@@ -1621,6 +1645,10 @@ fn editor_panel(ui: &mut Ui, s: &mut Shell, i: usize, view: u8) {
     let lead = if s.sync_hover.is_some() { s.sync_hover == Some((i, view)) } else { mine };
     let mut sa = egui::ScrollArea::both().id_salt(("ed_scroll", i, view)).auto_shrink([false, false]);
     if syncing && !lead { if let Some(y) = s.sync_y { sa = sa.vertical_scroll_offset(y); } }
+    // the right-click menu: a right press keeps the selection it is made for (the text field would drop it), and its items act as the keys do
+    let right_press = ctx.input(|x| x.pointer.button_pressed(egui::PointerButton::Secondary));
+    let before = if right_press { egui::text_edit::TextEditState::load(&ctx, id).and_then(|t| t.cursor.char_range()).filter(|r| !r.is_empty()) } else { None };
+    let mut menu: Option<Vec<egui::Event>> = None;
     let sout = sa.show(ui, |ui| {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
@@ -1634,6 +1662,11 @@ fn editor_panel(ui: &mut Ui, s: &mut Shell, i: usize, view: u8) {
             let out = egui::TextEdit::multiline(&mut doc.text).id(id).font(egui::TextStyle::Monospace).frame(egui::Frame::NONE).margin(Margin::symmetric(8, 4))
                 .desired_width(f32::INFINITY).desired_rows(((avail.y / row_h) as usize).max(4)).code_editor().lock_focus(true).layouter(&mut layouter).show(ui);
             changed |= out.response.changed();
+            if let (Some(r), true) = (before, out.response.contains_pointer()) {
+                let mut st = out.state.clone(); st.cursor.set_char_range(Some(r)); st.store(&ctx, id);
+                ctx.data_mut(|d| d.insert_temp(id.with("menu_sel"), r));
+            } else if right_press { ctx.data_mut(|d| d.remove::<egui::text::CCursorRange>(id.with("menu_sel"))); }
+            out.response.context_menu(|ui| { if let Some(v) = edit_menu(ui) { menu = Some(v); ui.close(); } });
             let cur_idx = out.cursor_range.map(|c| c.primary.index.0);
             if let Some(cr) = out.cursor_range { chars = Some((cr.secondary.index.0, cr.primary.index.0)); }
             let cur_rc = cur_idx.map(|ix| row_col(&doc.text, ix)); let cur_row = cur_rc.map(|x| x.0 - 1);
@@ -1683,6 +1716,12 @@ fn editor_panel(ui: &mut Ui, s: &mut Shell, i: usize, view: u8) {
             }
         });
     });
+    if let Some(v) = menu {
+        // the click on the menu took the keyboard from the text field, which drops its selection then: both are given back
+        if let (Some(r), Some(mut st)) = (ctx.data(|d| d.get_temp::<egui::text::CCursorRange>(id.with("menu_sel"))), egui::text_edit::TextEditState::load(&ctx, id)) { st.cursor.set_char_range(Some(r)); st.store(&ctx, id); }
+        ctx.memory_mut(|m| m.request_focus(id));
+        s.acts.push(Act::Keys(v));
+    }
     if syncing && lead { s.sync_y = Some(sout.state.offset().y); }
     if changed { s.invalidate(); s.live.touch(Instant::now()); }
     if s.active_view == (i, view) {
@@ -1690,6 +1729,19 @@ fn editor_panel(ui: &mut Ui, s: &mut Shell, i: usize, view: u8) {
         if let Some((a, b)) = chars { s.cur_chars = (i, a, b); }
     }
     if s.find.open && mine && ui.input(|x| x.key_pressed(egui::Key::Escape)) { s.find.open = false; }
+}
+
+/// The editor's right-click menu: the events of the chosen item, the ones its keys give.
+fn edit_menu(ui: &mut Ui) -> Option<Vec<egui::Event>> {
+    let mut v = None;
+    if ui.add(egui::Button::new("Cut").shortcut_text("Ctrl+X")).clicked() { v = Some(vec![egui::Event::Cut]); }
+    if ui.add(egui::Button::new("Copy").shortcut_text("Ctrl+C")).clicked() { v = Some(vec![egui::Event::Copy]); }
+    if ui.add(egui::Button::new("Paste").shortcut_text("Ctrl+V")).clicked() { v = Some(vec![export::paste_event()]); }
+    ui.separator();
+    if ui.add(egui::Button::new("Select All").shortcut_text("Ctrl+A")).clicked() {
+        v = Some(vec![egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
+    }
+    v
 }
 
 fn row_col(text: &str, char_idx: usize) -> (usize, usize) {
@@ -2466,7 +2518,8 @@ impl App {
     fn open_project(&mut self, path: &Path) {
         match Project::load(path) {
             Ok(pr) => {
-                self.s.proj = pr;
+                let old = std::mem::replace(&mut self.s.proj, pr).dir;
+                if old != path && old.starts_with(start_dir()) && start_used(&old) { self.s.cfg.add_recent(&old); }
                 self.s.cfg.add_recent(path); self.s.cfg.save();
                 self.dock = layout(); self.docks = docks::Docks::default(); self.overlay = None;
                 self.s.after_open();
@@ -2748,6 +2801,7 @@ impl App {
                 Act::LabClear(files) => self.finish_and_clear(&files),
                 Act::OpenSaved => self.open_saved(None),
                 Act::ShowSim => self.show_tab(Tab::SimView),
+                Act::Keys(v) => { self.raw_pending.extend(v); ctx.request_repaint(); }
                 Act::ShowWave => self.show_tab(Tab::Waveform),
                 Act::SetTop(i) => {
                     if let Some(m) = project::module_names(&self.s.proj.docs[i].text).first().cloned() {
@@ -4315,7 +4369,7 @@ fn fallback_icon() -> egui::IconData {
 
 impl eframe::App for App {
     /// Test hook: wheel events from the injection file enter here, before egui processes the frame input (a wheel event pushed later in the frame would be ignored).
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) { raw_input.events.append(&mut self.raw_pending); if let Some(m) = self.hold_mods { raw_input.events.push(egui::Event::ModifiersChanged(m)); } }
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) { raw_input.events.append(&mut self.raw_pending); export::fill_paste(&mut raw_input.events); if let Some(m) = self.hold_mods { raw_input.events.push(egui::Event::ModifiersChanged(m)); } }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         let _prof = logo::Prof::new();
@@ -4690,6 +4744,7 @@ fn main() -> eframe::Result {
         fonts::sync_log_scale(&cfg);
         let p = theme::palette_by_id(&cfg.theme);
         theme::apply(&cc.egui_ctx, &p);
+        export::link_clipboard(&cc.egui_ctx);
         cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
         lab1::install_image_decoder(&cc.egui_ctx);
         cc.egui_ctx.set_zoom_factor(cfg.ui_scale);
@@ -5180,6 +5235,92 @@ mod max_pane_tests {
     }
 
     fn frames(ctx: &egui::Context, app: &mut App, w: f32, t0: f64, n: usize) { for k in 0..n { frame(ctx, app, w, t0 + k as f64 * 0.1, vec![]); } }
+
+    /// Run Simulation's mark: a check only for a passing testbench (1.0.2 also gave one to a failing testbench and to one without checks).
+    #[test]
+    fn the_simulation_mark_follows_the_testbench() {
+        let (_g, mut app, _ctx, root, _w) = test_app("simmark", W);
+        for (ok, key, want) in [(true, "tb-summary-pass", Some(true)), (true, "tb-summary-fail", Some(false)), (true, "tb-summary-none", None), (false, "", Some(false)), (true, "", Some(true))] {
+            let (tx, rx) = std::sync::mpsc::channel();
+            tx.send(Event::Started(Step::Sim)).unwrap();
+            if !key.is_empty() { tx.send(Event::Msg(Msg { id: "ICV-004".into(), key: key.into(), sev: similera_core::messages::Sev::Info, tool: "vvp".into(), text: "summary".into(), t: String::new(), loc: None, col: None, log_ref: None })).unwrap(); }
+            tx.send(Event::Finished { step: Step::Sim, ok, secs: 0.1 }).unwrap();
+            app.s.job = Some(similera_core::flow::Job { rx, cancel: Default::default(), total: 1 });
+            app.s.poll();
+            assert_eq!(app.s.state[0], want, "{key} {ok}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The first start's example has a folder of its own and is no recent project until it was used; an older led4 in the projects folder is
+    /// opened as before.
+    #[test]
+    fn the_first_start_leaves_the_projects_folder_free() {
+        let g = crate::config::tests::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let root = std::env::temp_dir().join(format!("similera-start-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::env::set_var("SIMILERA_CONFIG_DIR", &root);
+        let s = Shell::new(config::Config::default(), theme::palette(false), String::new());
+        assert_eq!((s.proj.dir.clone(), s.proj.top.as_str()), (root.join("start").join("led4"), "led4"));
+        assert!(s.cfg.recent.is_empty() && !root.join("projects").join("led4").exists());
+        assert!(!start_used(&s.proj.dir));
+        let v = s.proj.dir.join("led4.v");
+        std::fs::write(&v, std::fs::read_to_string(&v).unwrap() + "// mine\n").unwrap();
+        assert!(start_used(&s.proj.dir));
+        let s = Shell::new(config::Config::default(), theme::palette(false), String::new());
+        assert!(s.proj.docs.iter().any(|d| d.text.contains("// mine")), "the second start opens the same project");
+        Project::create(&root.join("projects"), "led4").unwrap();
+        let s = Shell::new(config::Config::default(), theme::palette(false), String::new());
+        assert_eq!((s.proj.dir.clone(), s.cfg.recent.len()), (root.join("projects").join("led4"), 1));
+        std::env::remove_var("SIMILERA_CONFIG_DIR");
+        let _ = std::fs::remove_dir_all(&root);
+        drop(g);
+    }
+
+    /// The editor's right-click menu: the selection stays when it opens, and Copy and Paste work with it.
+    #[cfg(windows)]
+    #[test]
+    fn the_editor_menu_copies_and_pastes_the_selection() {
+        let _c = export::tests::CLIPBOARD_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let old = export::clipboard_text();
+        let (_g, mut app, ctx, root, w) = test_app("edmenu", W);
+        export::link_clipboard(&ctx);
+        let i = app.s.proj.top_doc().unwrap();
+        app.s.proj.docs[i].text = "alpha beta\n".into();
+        // one frame as eframe runs it: the menu's events of the last frame come first
+        let mut t = 0.0;
+        let mut step = |app: &mut App, ev: Vec<egui::Event>| {
+            t += 0.1;
+            let mut keys = vec![];
+            app.s.acts.retain(|a| if let Act::Keys(v) = a { keys.extend(v.clone()); false } else { true });
+            keys.extend(ev); export::fill_paste(&mut keys);
+            let ri = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(w, H))), time: Some(t), events: keys, focused: true, ..Default::default() };
+            let mut o = ctx.run_ui(ri, |ui| app.dock_ui(ui)); o.textures_delta.clear(); o
+        };
+        for _ in 0..4 { step(&mut app, vec![]); }
+        let id = egui::Id::new(("ed", i));
+        let r = ctx.read_response(id).expect("the editor is drawn").rect;
+        let at = pos2(r.left() + 30.0, r.top() + 12.0);
+        let sel = |a, b| egui::text::CCursorRange::two(egui::text::CCursor::new(a), egui::text::CCursor::new(b));
+        let set = |x| { let mut s = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default(); s.cursor.set_char_range(Some(x)); s.store(&ctx, id); };
+        ctx.memory_mut(|m| m.request_focus(id));
+        set(sel(0, 5));
+        let btn = |p, b, d| egui::Event::PointerButton { pos: p, button: b, pressed: d, modifiers: egui::Modifiers::NONE };
+        for (item, before) in [("Copy", "x"), ("Paste", "typed elsewhere")] {
+            export::copy_text_to_clipboard(before).unwrap();
+            for e in [vec![egui::Event::PointerMoved(at)], vec![btn(at, egui::PointerButton::Secondary, true)], vec![btn(at, egui::PointerButton::Secondary, false)], vec![], vec![]] { step(&mut app, e); }
+            let o = step(&mut app, vec![]);
+            let mut q = None;
+            fn walk(s: &egui::Shape, name: &str, q: &mut Option<egui::Pos2>) { match s { egui::Shape::Text(t) if t.galley.text() == name => *q = Some(t.pos + t.galley.size() * 0.5), egui::Shape::Vec(v) => for x in v { walk(x, name, q); }, _ => {} } }
+            for c in &o.shapes { walk(&c.shape, item, &mut q); }
+            let q = q.unwrap_or_else(|| panic!("{item} is in the menu"));
+            for e in [vec![egui::Event::PointerMoved(q)], vec![btn(q, egui::PointerButton::Primary, true)], vec![btn(q, egui::PointerButton::Primary, false)], vec![], vec![]] { step(&mut app, e); }
+            if item == "Copy" { assert_eq!(export::clipboard_text().as_deref(), Some("alpha"), "the selection is copied"); }
+        }
+        assert_eq!(app.s.proj.docs[i].text, "typed elsewhere beta\n", "the selection is replaced by the text of the Windows clipboard");
+        if let Some(o) = old { let _ = export::copy_text_to_clipboard(&o); }
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     /// B2-09: a crash record is read once at the next start (APP-001) and kept as crash-<time>.txt.
     #[test]

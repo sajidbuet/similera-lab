@@ -98,6 +98,8 @@ pub fn load(file: &Path, old: &Path, l: &Lab, dir: &Path, hash: &str) -> (Vec<St
         let (h, ids) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
         let ids_of = |s: &str| s.split(',').filter(|x| !x.is_empty()).map(String::from).collect::<Vec<_>>();
         if h == hash { return (ids_of(ids), None); }
+        // the built-in Lab 1 of an earlier SIMILERA: same steps and checks, only the wording changed
+        if l.id == "lab1" && hash == lab::lab_file_hash(lab::LAB1.as_bytes()) && lab::LAB1_EARLIER.contains(&h) { return (ids_of(ids), None); }
         // a line written before progress carried the hash (third field: the ids): kept once, then saved with the hash
         if !(h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit())) { return (ids_of(h), None); }
         let short = |s: &str| s.get(..12).unwrap_or(s).to_string();
@@ -305,7 +307,7 @@ pub fn panel(ui: &mut Ui, p: &Palette, st: &mut State, top: Option<&str>, instru
                 ui.label(RichText::new(format!("File: {}", st.source.name())).size(11.5).color(p.dim));
                 let short = format!("SHA-256 {}\u{2026}{}", &st.hash[..12.min(st.hash.len())], &st.hash[st.hash.len().saturating_sub(4)..]);
                 ui.add(egui::Label::new(RichText::new(short).monospace().size(11.5).color(p.text)).selectable(true)).on_hover_text(format!("SHA-256 of the file's bytes:\n{}\nCompare it with the one your TA published. similera-cli lab validate prints it too.", st.hash));
-                if ui.small_button("Copy").on_hover_text("Copy the full SHA-256").clicked() { ui.ctx().copy_text(st.hash.clone()); }
+                if ui.small_button("Copy").on_hover_text("Copy the full SHA-256").clicked() { crate::export::copy_text(ui.ctx(), st.hash.clone()); }
             });
             student_row(ui, p, st, top.is_some());
             if top.is_some() { key_row(ui, p, st); }
@@ -887,6 +889,24 @@ mod tests {
     use super::*;
 
     fn tmp(name: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("similera-lab1-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
+
+    /// 1.0.3 changed the wording of three steps of Lab 1: ticks earned with the file of 1.0.0 to 1.0.2 stay, those of any other file go.
+    #[test]
+    fn ticks_of_the_earlier_lab_1_stay() {
+        let base = tmp("earlier");
+        let f = base.join("p.txt");
+        let l = lab::parse(lab::LAB1).unwrap();
+        let h = lab::lab_file_hash(lab::LAB1.as_bytes());
+        assert!(!lab::LAB1_EARLIER.contains(&h.as_str()), "the current file is not in the list of earlier ones");
+        for old in lab::LAB1_EARLIER {
+            save(&f, "lab1", &base, old, &["a1".into(), "a7".into()]);
+            assert_eq!(load(&f, &base.join("none"), &l, &base, &h), (vec!["a1".to_string(), "a7".to_string()], None));
+        }
+        save(&f, "lab1", &base, &"e".repeat(64), &["a1".into()]);
+        let (ids, note) = load(&f, &base.join("none"), &l, &base, &h);
+        assert!(ids.is_empty() && note.is_some(), "another file still clears them");
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     /// P1: the progress file keeps one line per lab and folder, by step id; saving one keeps the others; nothing done removes the line;
     /// for Lab 1 the G-05 bits file is read once (bit i = the i-th step).

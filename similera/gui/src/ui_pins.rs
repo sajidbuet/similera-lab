@@ -18,6 +18,10 @@ pub struct State {
     /// the project the table was built for (folder, top, part): rebuilt when it changes
     key: (PathBuf, String, String),
     filter: String,
+    /// a fingerprint of the project's texts: the ports are read again when it changes; the pins of ports that went away while the table has
+    /// unwritten changes (they come back with the port, for example while its line is being typed)
+    texts: u64,
+    gone: std::collections::BTreeMap<String, String>,
     pub dirty: bool,
     status: String,
     /// the pin messages last handed to the Messages panel (id and text per line)
@@ -50,10 +54,43 @@ impl State {
         self.dirty = false;
         self.status.clear();
         self.posted = None;
+        self.gone.clear();
+        self.texts = texts_key(p);
+    }
+
+    /// The top module's ports changed since the table was read (a port added in the editor): the table follows. Without unwritten changes it is
+    /// read again; with some, the pins already chosen stay.
+    fn follow_ports(&mut self, p: &Project) {
+        let k = texts_key(p);
+        if k == self.texts { return; }
+        self.texts = k;
+        let bits = PinTable::ports_of(p);
+        let Some(t) = self.table.as_mut() else { return };
+        if t.bits == bits { return; }
+        if !self.dirty { self.rebuild(p); return; }
+        t.bits = bits;
+        let has = |n: &String| t.bits.iter().any(|b| b.name == *n);
+        let left: Vec<String> = t.assign.keys().filter(|n| !has(n)).cloned().collect();
+        let back: Vec<String> = self.gone.keys().filter(|n| has(n)).cloned().collect();
+        for n in left { if let Some(v) = t.assign.remove(&n) { self.gone.insert(n, v); } }
+        for n in back { if let Some(v) = self.gone.remove(&n) { t.assign.entry(n).or_insert(v); } }
     }
 }
 
+fn texts_key(p: &Project) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for d in &p.docs { d.text.hash(&mut h); }
+    h.finish()
+}
+
+/// Whether the filter text of the pin list keeps this resource: its name or group contains the text, or its pin is the text (`J15`).
+fn filter_keeps(r: &board::Resource, q: &str) -> bool { q.is_empty() || r.label.to_lowercase().contains(q) || r.group.to_lowercase().contains(q) || r.pin.to_lowercase() == q }
+
 fn sev_col(p: &Palette, s: Sev) -> Color32 { match s { Sev::Error => p.err, Sev::Important => p.warn, Sev::Warning => p.warn, Sev::Info => p.info } }
+
+/// The least height of a pin list's content.
+const LIST_H: f32 = 220.0;
 
 /// The Pin Assignment panel (a tab of the right-hand dock pane). It is laid out for a narrow pane: buttons wrap, and each port bit is one row
 /// (name, direction, board pin picker, pin). `probe` is the selection shared with the Board pane (GS-20b): a click on a port bit selects it there.
@@ -72,6 +109,7 @@ pub fn panel(ui: &mut Ui, p: &Palette, st: &mut State, proj: &mut Project, probe
 fn panel_inner(ui: &mut Ui, p: &Palette, st: &mut State, proj: &mut Project, probe: &mut Probe) -> Out {
     let mut out = Out::default();
     if st.table.is_none() && st.board.is_none() || st.key != (proj.dir.clone(), proj.top.clone(), proj.part.clone()) { st.rebuild(proj); }
+    st.follow_ports(proj);
     let mut reload = false;
     let mut tbl = st.table.take();
     let brd = st.board.clone();
@@ -150,12 +188,14 @@ fn panel_inner(ui: &mut Ui, p: &Palette, st: &mut State, proj: &mut Project, pro
                     let was_open = st.pick_open == Some(i);
                     egui::ComboBox::from_id_salt(("pin_pick", i)).width(cw).selected_text(label).height(320.0).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
                         now_open = Some(i);
+                        // the list keeps its height while the filter leaves few rows: it shrank around them and hid the only match (J15) below its edge
+                        ui.set_min_height(LIST_H);
                         if !was_open { st.filter.clear(); }
                         let f = ui.add(egui::TextEdit::singleline(&mut st.filter).id(egui::Id::new(("pin_filter", i))).hint_text("filter (name, group, pin)").desired_width(220.0));
                         if !was_open { f.request_focus(); }
                         if ui.selectable_label(cur.is_none(), "(none)").clicked() { pick = Some(None); }
                         let q = st.filter.trim().to_lowercase();
-                        for r in board.resources.iter().filter(|r| q.is_empty() || r.label.to_lowercase().contains(&q) || r.group.to_lowercase().contains(&q) || r.pin.to_lowercase() == q) {
+                        for r in board.resources.iter().filter(|r| filter_keeps(r, &q)) {
                             let same_dir = !((bit.input && r.dir == "out") || (!bit.input && r.dir == "in"));
                             let txt = format!("{:<14} {:<4} {}", r.label, r.pin, r.group);
                             if ui.selectable_label(cur.as_deref() == Some(r.id.as_str()), RichText::new(txt).monospace().color(if same_dir { p.text } else { p.dim })).clicked() { pick = Some(Some(r.id.clone())); }
@@ -190,6 +230,98 @@ fn panel_inner(ui: &mut Ui, p: &Palette, st: &mut State, proj: &mut Project, pro
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use eframe::egui::{accesskit::Role, pos2, Event, Modifiers, PointerButton, Pos2, Rect};
+
+    fn led4(tag: &str) -> Project {
+        let d = std::env::temp_dir().join(format!("similera-pins-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        Project::create(&d, "led4").unwrap()
+    }
+
+    /// A pane of the right dock's width in a window.
+    struct Win { ctx: egui::Context, st: State, probe: Probe, t: f64 }
+    impl Win {
+        fn new() -> Win { let ctx = egui::Context::default(); ctx.enable_accesskit(); crate::theme::apply(&ctx, &crate::theme::palette_by_id("light")); Win { ctx, st: State::default(), probe: Probe::default(), t: 0.0 } }
+        fn frame(&mut self, proj: &mut Project, events: Vec<Event>) -> egui::FullOutput {
+            self.t += 0.05;
+            let p = crate::theme::palette_by_id("light");
+            let ri = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(480.0, 760.0))), time: Some(self.t), events, focused: true, ..Default::default() };
+            let (st, probe) = (&mut self.st, &mut self.probe);
+            let mut o = self.ctx.run_ui(ri, |ui| { let _ = panel(ui, &p, st, proj, probe); });
+            o.textures_delta.clear();
+            o
+        }
+        fn click(&mut self, proj: &mut Project, q: Pos2) {
+            let b = |pressed| Event::PointerButton { pos: q, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+            for e in [vec![Event::PointerMoved(q)], vec![b(true)], vec![b(false)]] { self.frame(proj, e); }
+        }
+    }
+    fn nodes(o: &egui::FullOutput, role: Role) -> Vec<(String, Rect)> {
+        o.platform_output.accesskit_update.as_ref().map(|u| u.nodes.iter().filter(|n| n.1.role() == role).filter_map(|n| n.1.bounds().map(|b| (n.1.label().or(n.1.value()).unwrap_or("").to_string(), Rect::from_min_max(pos2(b.x0 as f32, b.y0 as f32), pos2(b.x1 as f32, b.y1 as f32))))).collect()).unwrap_or_default()
+    }
+    /// Every painted text whose middle lies inside the clip of its shape (what can be read on the screen).
+    fn visible_texts(o: &egui::FullOutput) -> Vec<(String, Pos2)> {
+        fn walk(s: &egui::Shape, clip: Rect, v: &mut Vec<(String, Pos2)>) {
+            match s { egui::Shape::Text(t) => { let c = Rect::from_min_size(t.pos, t.galley.size()).center(); if clip.contains(pos2(t.pos.x + 4.0, c.y)) { v.push((t.galley.text().to_string(), pos2(t.pos.x + 4.0, c.y))); } } egui::Shape::Vec(x) => for s in x { walk(s, clip, v); }, _ => {} }
+        }
+        let mut v = vec![]; for c in &o.shapes { walk(&c.shape, c.clip_rect, &mut v); } v
+    }
+
+    /// 1.0.2: with the filter J15 the list shrank and its only match lay below the edge. The match is on the screen and a click takes it.
+    #[test]
+    fn an_exact_pin_filter_shows_its_match() {
+        let mut proj = led4("filter");
+        let i = proj.top_doc().unwrap();
+        proj.docs[i].text = proj.docs[i].text.replace("input  wire       clk,", "input  wire       clk,\n    input  wire       sw0,");
+        let mut w = Win::new();
+        for _ in 0..3 { w.frame(&mut proj, vec![]); }
+        let o = w.frame(&mut proj, vec![]);
+        let mut lists = nodes(&o, Role::ComboBox);
+        lists.sort_by(|a, b| a.1.top().total_cmp(&b.1.top()));
+        let combo = lists[1].1; // clk, sw0, led[0] ...
+        assert!(w.st.table.as_ref().unwrap().bits[1].name == "sw0");
+        w.click(&mut proj, combo.center());
+        for _ in 0..4 { w.frame(&mut proj, vec![]); }
+        for c in ["J", "1", "5"] { w.frame(&mut proj, vec![Event::Text(c.into())]); }
+        for _ in 0..6 { w.frame(&mut proj, vec![]); }
+        assert_eq!(w.st.filter, "J15");
+        let o = w.frame(&mut proj, vec![]);
+        let hit = visible_texts(&o).into_iter().find(|t| t.0.starts_with("sw[0]") && t.0.contains("J15")).unwrap_or_else(|| panic!("the match is not visible: {:?}", visible_texts(&o)));
+        w.click(&mut proj, hit.1);
+        w.frame(&mut proj, vec![]);
+        let t = w.st.table.as_ref().unwrap();
+        assert_eq!(w.st.board.as_ref().unwrap().by_id(&t.assign["sw0"]).unwrap().pin, "J15");
+        let _ = std::fs::remove_dir_all(proj.dir.parent().unwrap());
+    }
+
+    /// 1.0.2: a port added in the editor did not come into an open pin table. With unwritten changes the chosen pins stay, and a port that is
+    /// away for a moment (its line is being typed) gets its pin back.
+    #[test]
+    fn the_open_table_follows_the_ports() {
+        let mut proj = led4("ports");
+        let i = proj.top_doc().unwrap();
+        let old = proj.docs[i].text.clone();
+        let new = old.replace("input  wire       clk,", "input  wire       clk,\n    input  wire       sw0,");
+        assert_ne!(old, new);
+        let mut st = State::default();
+        st.rebuild(&proj);
+        let names = |st: &State| st.table.as_ref().unwrap().bits.iter().map(|b| b.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&st), ["clk", "led[0]", "led[1]", "led[2]", "led[3]"]);
+        proj.docs[i].text = new.clone(); st.follow_ports(&proj);
+        assert_eq!(names(&st), ["clk", "sw0", "led[0]", "led[1]", "led[2]", "led[3]"]);
+        assert_eq!(st.table.as_ref().unwrap().assign.len(), 5, "the pins of the constraints file stay");
+        let j15 = st.board.as_ref().unwrap().resources.iter().find(|r| r.pin == "J15").unwrap().id.clone();
+        st.table.as_mut().unwrap().assign.insert("sw0".into(), j15.clone()); st.dirty = true;
+        proj.docs[i].text = old; st.follow_ports(&proj);
+        assert_eq!((names(&st).len(), st.table.as_ref().unwrap().assign.len()), (5, 5));
+        proj.docs[i].text = new; st.follow_ports(&proj);
+        assert_eq!(st.table.as_ref().unwrap().assign.get("sw0"), Some(&j15));
+        assert!(st.dirty);
+        let _ = std::fs::remove_dir_all(proj.dir.parent().unwrap());
+    }
+
     /// S10: Assign by name says what it matched and names the ports it could not match.
     #[test]
     fn assign_summary_names_the_ports_left() {

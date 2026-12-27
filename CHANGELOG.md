@@ -4,6 +4,20 @@ Copyright (c) 2026 Sajid Muhaimin Choudhury.
 
 Versions follow the crate version (`similera` and `similera-core`). Dates are the build dates. The only lab-PC trial so far is the one of 1.0.0-beta.2 on one PC, described under 1.0.0; no other entry is a claim about a lab PC.
 
+## 1.0.3 (branch feature/release-1.0.3, 2026-12-27): faults found while Lab 1 was recorded, no new features except the editor's right-click menu (author's decision 2026-12-27)
+
+- **Versioning:** every crate is `1.0.3`; the lab edition is `1.0.3+lab`. The bundled tools, device data and samples are the files of the 1.0.2 installer (the ready-made simulations of two samples are rebuilt). The window code of 1.0.1 and 1.0.2 (keep on top, start size, start order) is unchanged.
+- **Fixed: the Four LEDs card was blocked.** The first start put its own `led4` into the projects folder, so the card opened with "already holds a project" and Next was grey. The first start's example now has a folder of its own (`start`), and is listed under the recent projects only once it was used. When an example's folder is taken, another folder is proposed; the name stays, because Lab 1 uses it.
+- **Fixed: the parameter box (W) of Board Simulation lost the keyboard** after the first digit once a run existed (20 became 2). The value is now also kept with the project (`build/board-params.txt`).
+- **Fixed: copy and paste with other programs.** Ctrl+V in a text field gave the text last copied inside SIMILERA, or nothing; Ctrl+C did not reach other programs. The editor also has a right-click menu (Cut, Copy, Paste, Select All).
+- **Fixed: Pin Assignment.** A filter with one match (`J15`) hid it below the edge of the list. An open table now follows the ports of the design as they are edited.
+- **Fixed: Run Simulation showed a green tick for a failing testbench** and for one without checks. A failure now has a red cross, and a run without checks no mark.
+- **Four LEDs example:** its testbench stops between two checks, so the error count of Messages is the count of its result line (185 and 184 before).
+- **Lab 1 (version 1.1 of the lab file):** Show me of step A4 points to the Simulation tab, where the result is; step B2 no longer gives away the answer to its question. Ticks earned with the earlier file stay. The file's SHA-256 is a new one, so submission codes of 1.0.3 differ from those of earlier versions.
+- **Wording:** the board card says "Tested board" (it said "Tested on this PC" on every PC); the timing report of a design without a clock says so (it said "Run Implementation first.").
+- **Known:** in Windows Sandbox with the virtual graphics card the window can stay white (seen in 1.0.2); it works there with software graphics. Not seen on a real PC.
+- **Checked:** the full test suite (1219 passed, 0 failed, 4 ignored; new tests for the faults marked Fixed); with the real mouse, the 54 window checks and 40 checks of switching between programs made for 1.0.1; the start size and order of 1.0.2. 1.0.3 has not been loaded onto a board.
+
 ## 1.0.2 (branch feature/release-1.0.2, 2026-12-26): New Project and start window fixes, new icon, no new features (author's decision 2026-12-26)
 
 - **Versioning:** every crate is `1.0.2`; the lab edition is `1.0.2+lab`. The bundled tools, device data and samples are the files of the 1.0.1 installer (the ready-made simulations of two samples are rebuilt).
