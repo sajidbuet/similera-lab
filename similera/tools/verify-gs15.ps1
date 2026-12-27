@@ -42,7 +42,7 @@ function Start-It { $p = Start-App -Exe $Exe -Cfg $cfg -State $state -Inject $in
 
 $p = Start-It
 if (-not $script:A.Hwnd -or $script:A.Hwnd -eq [IntPtr]::Zero) { Write-Host 'the window did not start'; exit 1 }
-$proj = Join-Path $cfg 'projects\led4'
+$proj = Join-Path $cfg 'start\led4'   # the first start's example (1.0.3)
 try {
     $orig = [IO.File]::ReadAllText("$proj\led4.v")
     Row 'start' 'one central pane, split view on' ("panes=" + (Panes) + " split_view=" + (State-Field 'split_view') + " ppp=" + (Ppp)) ((Panes) -eq 1 -and (State-Field 'split_view') -eq 'true')

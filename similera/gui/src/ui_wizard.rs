@@ -49,12 +49,14 @@ pub struct State {
     samples: Option<PathBuf>, // U-6 (D2): the bundle's samples folder, where the sample examples are copied from
     cons_auto: bool,  // S25: an RTL project's constraints follow the top module (board clock with a clock port, else none) until the author picks one
     raise: bool,      // S22: bring the window to the top once when it opens
+    cons_err: bool,   // the plan's error comes from the constraints choice (without constraints the plan is fine)
     path_txt: String, // S28: a source file path typed on the Sources page (forward slashes accepted)
+    moved: Option<(String, String)>, // an example's folder was taken: (the usual location, the location proposed instead)
 }
 
 impl State {
     pub fn new(parent: &str) -> State {
-        State { open: false, page: 0, reached: 0, name: "my_design".into(), parent: parent.into(), kind: Kind::Rtl, example: 0, src: Src::Template, templ: "counter".into(), vals: BTreeMap::new(), vals_for: String::new(), files: vec![], top: String::new(), board: 0, cons: 0, import: String::new(), err: None, plan: None, dirty: true, tpls: vec![], focus_first: true, confirm: false, base: String::new(), keys: vec![], samples: None, cons_auto: true, raise: false, path_txt: String::new() }
+        State { open: false, page: 0, reached: 0, name: "my_design".into(), parent: parent.into(), kind: Kind::Rtl, example: 0, src: Src::Template, templ: "counter".into(), vals: BTreeMap::new(), vals_for: String::new(), files: vec![], top: String::new(), board: 0, cons: 0, import: String::new(), err: None, plan: None, dirty: true, tpls: vec![], focus_first: true, confirm: false, base: String::new(), keys: vec![], samples: None, cons_auto: true, raise: false, cons_err: false, path_txt: String::new(), moved: None }
     }
     pub fn open_dialog(&mut self, bundle: Option<&Path>) { self.open_with(bundle, &NewDefaults::default()); }
 
@@ -62,6 +64,8 @@ impl State {
     /// from them again.
     pub fn open_with(&mut self, bundle: Option<&Path>, d: &NewDefaults) {
         self.name = "my_design".into();
+        // the location proposed for one example only is not the start of the next project
+        if let Some((home, there)) = self.moved.take() { if self.parent == there { self.parent = home; } }
         if !d.location.trim().is_empty() { self.parent = d.location.trim().to_string(); }
         self.board = np::boards().iter().position(|b| b.id == d.board).unwrap_or(0);
         // S25: the built-in choice (no default set) is an RTL project from a template; "example" starts from an example
@@ -87,9 +91,20 @@ impl State {
         if let Some(i) = np::EXAMPLES.iter().position(|e| e.id == id) {
             self.kind = Kind::Example; self.example = i; self.cons = 0;
             self.name = id.replace('-', "_");
+            self.free_location();
             self.fix_board();
             self.base = self.fingerprint();
         }
+    }
+
+    /// An example keeps its own name (the lab guide, the module and the files use it), so when its folder is taken the next free location is
+    /// proposed: `projects\led4_2\led4`. In 1.0.2 the card opened with "already holds a project" and Next was grey.
+    fn free_location(&mut self) {
+        let taken = |d: &Path| destination_note(d).is_some_and(|n| n.0 == Dest::Bad);
+        let home = self.parent.trim().to_string();
+        if home.is_empty() || !taken(&self.dir()) { return; }
+        let there = (2..100).map(|k| Path::new(&home).join(format!("{}_{k}", self.name))).find(|p| !taken(&p.join(&self.name)) && !p.join("similera.proj").fs_exists() && !p.fs_is_file());
+        if let Some(t) = there { let t = t.display().to_string(); self.parent = t.clone(); self.moved = Some((home, t)); }
     }
 
     fn chosen_example(&self) -> Option<&'static np::Example> { if self.kind == Kind::Example { np::EXAMPLES.get(self.example) } else { None } }
@@ -97,6 +112,13 @@ impl State {
     /// An example written for one board (the samples) selects that board.
     fn fix_board(&mut self) {
         if let Some(b) = self.chosen_example().and_then(|e| e.board) { if let Some(i) = np::boards().iter().position(|x| x.id == b) { self.board = i; } }
+    }
+
+    /// The project type. A constraints choice made for the other type does not carry over: an example starts with its own constraint file, an RTL
+    /// project with the automatic choice.
+    fn set_kind(&mut self, k: Kind) {
+        if self.kind != k { self.cons = 0; self.cons_auto = true; }
+        self.kind = k;
     }
 
     fn fingerprint(&self) -> String {
@@ -139,6 +161,7 @@ impl State {
                 if self.cons != want { self.cons = want; self.plan = Some(np::plan(&self.spec())); }
             }
         }
+        self.cons_err = matches!(&self.plan, Some(Err(e)) if e.id == "PRJ-005") && { let mut s = self.spec(); s.constraints = Constraints::None; np::plan(&s).is_ok() };
     }
 
     /// What blocks leaving page `page` (the reason shown next to the button and as its tooltip), `None` when Next may be used.
@@ -148,8 +171,8 @@ impl State {
                 .or_else(|| if self.parent.trim().is_empty() { Some("choose a location".into()) } else { None })
                 .or_else(|| nearest_existing(Path::new(self.parent.trim())).filter(|a| !a.fs_is_dir()).map(|a| format!("{} is a file, a project cannot be created below it", a.display())))
                 .or_else(|| destination_note(&self.dir()).filter(|d| d.0 == Dest::Bad).map(|d| d.1)),
-            2 => match &self.plan { Some(Err(e)) if e.id == "TPL-001" || e.id == "PRJ-005" => Some(e.to_string()), _ => if self.kind == Kind::Rtl && self.src == Src::Files && self.files.is_empty() { Some("add at least one file".into()) } else { None } },
-            4 => if self.cons == 3 && self.import.trim().is_empty() { Some("choose an .xdc file".into()) } else { None },
+            2 => match &self.plan { Some(Err(e)) if e.id == "TPL-001" || (e.id == "PRJ-005" && !self.cons_err) => Some(e.to_string()), _ => if self.kind == Kind::Rtl && self.src == Src::Files && self.files.is_empty() { Some("add at least one file".into()) } else { None } },
+            4 => if self.cons == 3 && self.import.trim().is_empty() { Some("choose an .xdc file".into()) } else { match &self.plan { Some(Err(e)) if self.cons_err => Some(e.to_string()), _ => None } },
             5 => match &self.plan { Some(Ok(_)) => None, Some(Err(e)) => Some(e.to_string()), None => Some("planning".into()) },
             _ => None,
         }
@@ -420,6 +443,7 @@ fn page_name(ui: &mut Ui, st: &mut State, p: &Palette, pick_folder: &dyn Fn(&str
         Some((_, n)) => note(ui, p, None, &n),
         None => { if nearest_existing(Path::new(st.parent.trim())).map_or(true, |a| a.fs_is_dir()) && !st.parent.trim().is_empty() { note(ui, p, None, "a new folder"); } }
     }
+    if let Some((home, there)) = &st.moved { if st.parent == *there { note(ui, p, None, &format!("{} already holds a project named {}, so another folder is proposed.", home, st.name)); } }
     if !st.dir().to_string_lossy().is_ascii() { note(ui, p, Some(false), "The path has non-ASCII letters. The tools cannot open such paths, so the flow reaches the folder through an ASCII alias; the files stay where they are."); }
     ui.add_space(6.0);
     note(ui, p, None, "Not allowed in a name: \\ / : * ? \" < > | and & % ^ ! (Windows file names and cmd.exe).");
@@ -431,7 +455,7 @@ fn page_type(ui: &mut Ui, st: &mut State, p: &Palette) {
     ui.horizontal_wrapped(|ui| {
         for (k, title, text) in [(Kind::Example, "From an example", "Design, testbench and constraints, ready to build."), (Kind::Rtl, "RTL project", "A template, files you already have, or an empty project.")] {
             let resp = text_card(ui, p, w, st.kind == k, title, "", &[(title, FontId::proportional(14.5), p.text), (text, FontId::proportional(12.5), p.dim)], None);
-            if resp.clicked() { st.kind = k; }
+            if resp.clicked() { st.set_kind(k); }
         }
     });
     if st.kind == Kind::Example {
@@ -564,7 +588,7 @@ fn page_board(ui: &mut Ui, st: &mut State, p: &Palette) {
             let label = format!("{}, {}, {}", b.name, b.part, if b.build_only { "build only" } else { "tested" });
             let facts = format!("package {}, speed {}, clock pin {} at {:.0} MHz ({})", b.package, b.speed, b.clock_pin, b.clock_mhz, b.clock_std);
             let resp = text_card(ui, p, w, st.board == i, &label, "", &[(&b.name, FontId::proportional(15.0), p.text), (&b.part, FontId::monospace(12.5), p.text), (&facts, FontId::proportional(12.5), p.dim)],
-                Some((if b.build_only { "Build only" } else { "Tested on this PC" }, if b.build_only { p.warn } else { p.ok }, if b.build_only { "no 50T board to test on" } else { "SRAM load" })));
+                Some((if b.build_only { "Build only" } else { "Tested board" }, if b.build_only { p.warn } else { p.ok }, if b.build_only { "no 50T board to test on" } else { "SRAM load" })));
             if resp.clicked() { st.board = i; }
         }
     });
@@ -685,6 +709,65 @@ mod tests {
         let busy = base.join("busy"); similera_core::fsx::create_dir_all(&busy).unwrap(); similera_core::fsx::write(busy.join("x"), "x").unwrap();
         s.name = "busy".into(); assert!(s.blocker(0).unwrap().contains("not empty"));
         let _ = similera_core::fsx::remove_dir_all(&base);
+    }
+
+    /// Switching the project type from RTL to an example takes the example's own constraint file: the board clock chosen automatically for the
+    /// RTL template (or picked for it) must not stay, else Four LEDs is refused with PRJ-005 and MINI-CPU loses its pin assignments.
+    #[test]
+    fn switching_to_an_example_uses_its_own_constraints() {
+        for picked in [false, true] {
+            for (i, e) in np::EXAMPLES.iter().enumerate().filter(|(_, e)| !e.folder) {
+                let mut s = State::new("C:\\tmp\\similera-wiz-switch");
+                s.open_dialog(None); s.name = "my_design1".into(); s.refresh();
+                assert_eq!(s.cons, 1, "the counter template has a clock port");
+                if picked { s.cons_auto = false; }
+                s.set_kind(Kind::Example); s.example = i; s.dirty = true; s.refresh();
+                assert_eq!(s.blocker(2), None, "{}", e.id);
+                assert_eq!(s.spec().constraints, Constraints::Example, "{}", e.id);
+                let Some(Ok(pl)) = &s.plan else { panic!("{}: plan failed", e.id) };
+                assert_eq!(pl.files.iter().filter(|f| f.0.ends_with(".xdc")).count(), 1, "{}", e.id);
+                // and back: the template gets the board clock again
+                s.set_kind(Kind::Rtl); s.dirty = true; s.refresh();
+                assert_eq!(s.spec().constraints, Constraints::BoardClock);
+                assert!(matches!(s.plan, Some(Ok(_))));
+            }
+        }
+    }
+
+    /// A clash caused by the constraints choice is shown on the Constraints page, where it can be changed, not on the Sources page.
+    #[test]
+    fn a_constraints_clash_blocks_the_constraints_page() {
+        let mut s = State::new("C:\\tmp\\similera-wiz-clash");
+        s.open_dialog(None); s.set_kind(Kind::Example); s.cons = 1; s.cons_auto = false; s.dirty = true; s.refresh();
+        assert_eq!(s.blocker(2), None);
+        assert!(s.blocker(4).unwrap().contains("PRJ-005"));
+    }
+
+    /// 1.0.2: the card "Four LEDs" opened with a folder that "already holds a project" and Next was grey. The example keeps its name (Lab 1 and the
+    /// files use it) and gets another folder; the next project starts from the usual location again.
+    #[test]
+    fn a_card_proposes_a_free_folder() {
+        let base = std::env::temp_dir().join(format!("similera-wizfree-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let home = base.join("projects");
+        std::fs::create_dir_all(&home).unwrap();
+        let mut s = State::new(&home.display().to_string());
+        for k in 0..4 {
+            s.open_example(None, &NewDefaults::default(), "led4"); s.refresh();
+            let want = if k == 0 { home.join("led4") } else { home.join(format!("led4_{}", k + 1)).join("led4") };
+            assert_eq!(s.dir(), want);
+            assert_eq!((s.blocker(0), s.edited()), (None, false));
+            let c = np::create(&s.spec()).unwrap();
+            assert_eq!(c.project.top, "led4");
+            assert!(want.join("led4.v").is_file() && want.join("tb_led4.sv").is_file());
+        }
+        s.open_dialog(None);
+        assert_eq!(s.dir(), home.join("my_design"), "the usual location again");
+        // a location the student typed stays
+        s.open_example(None, &NewDefaults::default(), "led4"); s.parent = base.join("mine").display().to_string();
+        s.open_dialog(None);
+        assert_eq!(s.dir(), base.join("mine").join("my_design"));
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// U-6 (T6f): a Welcome card opens the wizard at its example with the New project defaults' location; Create copies the example from the

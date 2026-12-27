@@ -55,6 +55,8 @@ The bundle's `LICENSES/egui-fonts/` carries the same five files. The OFL and UFL
 
 The SIMILERA name, wordmark, emblem, animated logo and icon (`assets/logo/`, and the PNG and ICO copies embedded in the app) are the author's artwork, **ALL RIGHTS RESERVED**. They are **not** covered by the Apache-2.0 licence of the code. They may be displayed as part of an unmodified SIMILERA and of distributions of it; the name and the logo are not licensed for any other use (Apache-2.0 section 6 already excludes trademark use).
 
+**The lab's menu on the landing page** (`site/lab-menu/logos/`, and the copies written into the page): the SAJID Lab logo and the logos of its tools MAVILERA, SIMILERA, DE-FLA, OMRFlow and AbsenteeFlow are the author's marks. They are **not** covered by the Apache-2.0 licence of the code.
+
 **Exception, the sample bitmaps:** The two 320x128 logo pictures of the sample projects (`SIMILERA.BMP`, `SAJIDLAB.BMP` in the `sdcard` folders of `logo-breaker` and `lab-station`; also `logo-breaker`'s `logo_rom.mem` and `logo_pal.mem`, the SIMILERA picture as the design's built-in logo) are licensed under CC BY-NC-ND 4.0 (https://creativecommons.org/licenses/by-nc-nd/4.0/, legal code read 2026-12-11; author decision 2026-12-10): "© 2026 Sajid Muhaimin Choudhury (SajidLab). Licensed under CC BY-NC-ND 4.0." Each sample carries `LICENSE-ARTWORK.txt` beside its `sdcard` folder. That licence grants no trademark rights (its section 2(b)(2)); the full-resolution logos keep the terms above. Project page: https://sajidlab.org/similera/. Source repository: https://github.com/sajidbuet/similera-lab.
 
 ## 5. Known limitations

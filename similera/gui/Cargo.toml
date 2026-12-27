@@ -1,6 +1,6 @@
 [package]
 name = "similera"
-version = "1.0.0"   # DEC-118: SemVer; one version for every crate of the workspace
+version = "1.0.3"   # DEC-118: SemVer; one version for every crate of the workspace
 edition = "2021"
 publish = false
 license = "Apache-2.0"
@@ -42,4 +42,4 @@ web-time = "=1.1.0"   # SIMILERA Web (report 78): Instant/SystemTime that work i
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "=0.4.80"
 js-sys = "=0.3.107"
-web-sys = { version = "=0.3.107", features = ["Window", "Document", "Element", "HtmlElement", "HtmlAnchorElement", "Blob", "Url"] }
+web-sys = { version = "=0.3.107", features = ["Window", "Document", "Element", "HtmlElement", "HtmlAnchorElement", "Blob", "Url", "Navigator", "Clipboard"] }

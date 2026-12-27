@@ -92,7 +92,7 @@ foreach ($p in $crates) {
   [void]$body.AppendLine('=' * 100)
   [void]$body.AppendLine("Crate: $($p.name) $($p.version)")
   [void]$body.AppendLine("Licence field (Cargo.toml): $lic")
-  [void]$body.AppendLine("Source folder: $dir")
+  [void]$body.AppendLine("Source folder: $(($dir -replace [regex]::Escape($env:USERPROFILE), '~') -replace '^.*[\\/](?=registry[\\/]src[\\/])', '~\.cargo\')")
   if ($p.repository) { [void]$body.AppendLine("Repository (Cargo.toml): $($p.repository)") }
   if ($overrides.ContainsKey($key)) {
     $handAdded += $p

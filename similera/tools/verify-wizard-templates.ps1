@@ -29,7 +29,7 @@ function Go-Next([int]$n) { for ($k = 0; $k -lt 6; $k++) { [void](Click (Find-El
 
 $p = Start-App -Exe $Exe -Cfg $cfg -State $state -Inject $inj -Bundle $Bundle -Suffix '(wiz-test)'
 if (-not $script:A.Hwnd -or $script:A.Hwnd -eq [IntPtr]::Zero) { Write-Host 'the window did not start'; exit 1 }
-$proj = Join-Path $cfg 'projects\led4'
+$proj = Join-Path $cfg 'start\led4'   # the first start's example (1.0.3)
 Bring-Front
 
 # ---------------------------------------------------------------- templates

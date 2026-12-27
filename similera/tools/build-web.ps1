@@ -21,6 +21,13 @@ $want = $m.Groups[1].Value
 $have = (& wasm-bindgen --version 2>$null) -replace '^wasm-bindgen\s+', ''
 if ($have -ne $want) { throw "wasm-bindgen-cli $want is needed (found '$have'): cargo install wasm-bindgen-cli --version $want --locked" }
 
+# the build PC's folders get neutral names, as in build-release.ps1 (B2-10): Rust puts source paths into panic messages
+$repo = Split-Path -Parent $ws
+$maps = @("--remap-path-prefix=$env:USERPROFILE=~", "--remap-path-prefix=$repo=similera")
+if ($env:CARGO_HOME) { $maps += "--remap-path-prefix=$env:CARGO_HOME=~/.cargo" }
+if ($env:RUSTUP_HOME) { $maps += "--remap-path-prefix=$env:RUSTUP_HOME=~/.rustup" }
+$old = $env:RUSTFLAGS
+$env:RUSTFLAGS = (@($old) + $maps | Where-Object { $_ }) -join ' '
 Push-Location $ws
 try {
     $t0 = Get-Date
@@ -40,6 +47,11 @@ try {
         Move-Item -Force "$bg.opt" $bg
         Write-Host "wasm-opt: $($opt.Source)"
     } else { Write-Host "wasm-opt: not used (not on PATH or -NoOpt)" }
+    # no shipped file may name the builder's profile folder or repository
+    $s = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($bg))
+    $n = ([regex]::Matches($s, [regex]::Escape($env:USERPROFILE))).Count + ([regex]::Matches($s, [regex]::Escape($repo))).Count
+    if ($n) { throw "similera_web_bg.wasm still contains $n build-PC path(s)" }
+    Write-Host "similera_web_bg.wasm: no build-PC path"
     Copy-Item (Join-Path $ws "web\index.html") $Out
     Copy-Item (Join-Path $ws "web\boot.js") $Out   # the page's start-up script (no inline script: CSP)
     # the Web edition's icon (same-origin files, img-src 'self'; made by assets/logo/tools/build_app_icons.py)
@@ -74,4 +86,4 @@ try {
         "{0,-26} {1,12} {2,12} {3,12}" -f $f.Name, $b.Length, (Get-Packed $b "gzip"), (Get-Packed $b "brotli")
     }
     "built in {0:N0} s into {1}" -f ((Get-Date) - $t0).TotalSeconds, $Out
-} finally { Pop-Location }
+} finally { $env:RUSTFLAGS = $old; Pop-Location }

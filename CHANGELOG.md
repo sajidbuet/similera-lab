@@ -4,6 +4,24 @@ Copyright (c) 2026 Sajid Muhaimin Choudhury.
 
 Versions follow the crate version (`similera` and `similera-core`). Dates are the build dates. The only lab-PC trial so far is the one of 1.0.0-beta.2 on one PC, described under 1.0.0; no other entry is a claim about a lab PC.
 
+## 1.0.3 on the main line and SIMILERA Web 1.0.3 (branch feature/port-1.0.3, 2026-12-27)
+
+- **Versioning:** every crate is `1.0.3` (author 2026-12-27), so SIMILERA Lab and SIMILERA Web show one number. The published installer SIMILERA Lab 1.0.3 is built from the release line (tag `v1.0.3`), which has the same fixes; no installer is built from this line.
+- **Web build:** the build PC's folders are mapped to neutral names, as in the desktop release builds.
+- **Fixed: New Project refused Four LEDs with PRJ-005** ("`my_design1.xdc` already exists in the sources") when the project type was switched to an example in the wizard: the board clock chosen automatically for the first template stayed selected. An example now starts with its own constraint file. The same leftover choice gave MINI-CPU a clock-only constraint file in place of its pin assignments.
+- About window: how to cite SIMILERA, with its DOI (10.5281/zenodo.25610456).
+- **Fixed: windows opened from the taskbar stayed hidden behind SIMILERA.** "Keep window on top" (the pin in the title bar) was saved, so one click on it kept SIMILERA above every other program at every later start. It now lasts until SIMILERA closes, and is paused while the window is maximized or full screen. In 1.0.0: click the pin so that it reads "Keep window on top: off".
+- **Brought over from the release line (1.0.2 and 1.0.3; the desktop app and SIMILERA Web unless noted):**
+  - **Fixed: the window started larger than the screen** at 150 % scaling on a 1920 x 1080 screen; it is now made to fit the screen it opens on. When Windows opens SIMILERA behind the active window, SIMILERA raises itself once, without taking the keyboard (desktop only).
+  - **Fixed: the Four LEDs card was blocked** ("already holds a project") by the `led4` that the first start put into the projects folder. The first start's example now has a folder of its own (`start`; in SIMILERA Web in the browser's storage), and is listed under the recent projects only once it was used. When an example's folder is taken, another folder is proposed; the name stays, because Lab 1 uses it.
+  - **Fixed: the parameter box (W) of Board Simulation lost the keyboard** after the first digit once a run existed (20 became 2). The value is now also kept with the project (`build/board-params.txt`).
+  - **Fixed: copy and paste with other programs** (desktop: Ctrl+V gave the text last copied inside SIMILERA, or nothing; Ctrl+C did not reach other programs). The editor also has a right-click menu (Cut, Copy, Paste, Select All). In SIMILERA Web, Ctrl+C and Ctrl+V already used the browser's clipboard; the menu's Paste asks the browser for the text, which may need the user's permission, and says to use Ctrl+V when the browser refuses. A copy in the schematic editor no longer shows a false "Copied in the schematic only" warning there.
+  - **Fixed: Pin Assignment.** A filter with one match (`J15`) hid it below the edge of the list. An open table now follows the ports of the design as they are edited.
+  - **Fixed: Run Simulation showed a green tick for a failing testbench** and for one without checks. A failure now has a red cross, and a run without checks no mark.
+  - **Four LEDs example:** its testbench stops between two checks, so the error count of Messages is the count of its result line.
+  - **Lab 1 (version 1.1 of the lab file, the file of 1.0.3):** Show me of step A4 points to the Simulation tab; step B2 no longer gives away the answer to its question. Ticks earned with the earlier file stay. Submission codes differ from those of 1.0.0 to 1.0.2, because the file's SHA-256 is a new one.
+  - **Wording:** the board card says "Tested board"; the timing report of a design without a clock says so.
+
 ## SIMILERA Web 1.0.0 (branch feature/web, published 2026-12-24)
 
 - The browser edition, at https://sajidlab.org/similera/web/: the program's code compiled to WebAssembly, for editing, simulation and batch board simulation. Building a design and loading a board need SIMILERA Lab.

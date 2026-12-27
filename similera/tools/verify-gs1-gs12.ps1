@@ -16,7 +16,7 @@ New-Item -ItemType Directory -Force -Path "$Work\cfg" | Out-Null
 $script:A.Shots = $Work
 $cfgFile = "$Work\cfg\gui.cfg"
 function Cfg-Text { if (Test-Path -LiteralPath $cfgFile) { Get-Content -LiteralPath $cfgFile -Raw } else { '' } }
-$proj = "$Work\cfg\projects\led4"
+$proj = "$Work\cfg\start\led4"   # the first start's example (1.0.3)
 function Runs { @(Get-ChildItem -LiteralPath "$proj\runs" -Directory -ErrorAction SilentlyContinue | Sort-Object Name) }
 Remove-Item Env:SIMILERA_NO_FIRST_RUN -ErrorAction SilentlyContinue; $env:SIMILERA_ALLOW_FIRST_RUN = '1'   # this script tests the first-run window itself
 

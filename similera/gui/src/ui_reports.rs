@@ -250,9 +250,14 @@ fn bitstream(ui: &mut Ui, p: &Palette, r: &RunReport) {
     ui.label(RichText::new(r.bit_bytes.map_or("not generated yet: run Generate Bitstream".to_string(), |b| format!("{b} bytes"))).monospace().color(p.text));
 }
 
+/// The timing page without a clock: before an implementation, and after one of a design that has none (a gate).
+fn no_clock_text(implemented: bool) -> &'static str {
+    if implemented { "This design has no clock, so there is no clock frequency to report." } else { "Run Implementation first." }
+}
+
 fn timing(ui: &mut Ui, p: &Palette, r: &RunReport, out: &mut Out) {
     heading(ui, p, "PATH TIMING REPORT  (open tool estimate, not sign-off)");
-    if r.clocks.is_empty() { ui.label(RichText::new("Run Implementation first.").color(p.dim)); stamp(ui, p); return; }
+    if r.clocks.is_empty() { ui.label(RichText::new(no_clock_text(!r.util.is_empty())).color(p.dim)); stamp(ui, p); return; }
     for c in &r.clocks {
         let (row, _) = ui.allocate_exact_size(vec2(560.0, 48.0), Sense::hover());
         ui.painter().text(pos2(row.left(), row.top() + 9.0), Align2::LEFT_CENTER, &c.clock, crate::fonts::mono(12.0), p.dim);
@@ -360,6 +365,13 @@ mod tests {
             for cs in &o.shapes { collect(&cs.shape, &mut all); }
         }
         all
+    }
+
+    /// 1.0.2 said "Run Implementation first." after the implementation of a gate, which has no clock.
+    #[test]
+    fn a_design_without_a_clock_has_its_own_timing_text() {
+        assert_eq!(super::no_clock_text(false), "Run Implementation first.");
+        assert!(super::no_clock_text(true).contains("no clock"));
     }
 
     #[test]
