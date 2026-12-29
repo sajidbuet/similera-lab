@@ -26,6 +26,7 @@ pub mod cmdlog;
 pub mod datapack;
 pub mod doctor;
 pub mod drivers;
+pub mod livehelp;  // the help topic on live board runs (and, in SIMILERA Web, the fast engine)
 pub mod exec;
 pub mod explain;
 pub mod flow;

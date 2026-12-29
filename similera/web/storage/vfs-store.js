@@ -1,9 +1,15 @@
 // Copyright (c) 2026 Sajid Muhaimin Choudhury.
 // Licensed under the Apache License, Version 2.0.
 // SIMILERA Web: browser storage of the virtual file system (design: docs/research/measurements/web-plan/deploy-and-storage.md, section 3).
-// IndexedDB database "similera-vfs", version 1: store "files" (key = path, value = { bytes: Uint8Array, mtime }) and store "meta".
+// IndexedDB database "similera-vfs" (other pages: see dbName), version 1: store "files" (key = path, value = { bytes: Uint8Array, mtime }) and store "meta".
 // Imported by similera/web/src/store.rs (wasm-bindgen copies it next to the glue as a same-origin file: the CSP allows no inline script).
-const DB = "similera-vfs", FILES = "files", META = "meta";
+// Every page folder has its own database, so that a trial page (web-preview) never opens or changes the projects of the published page. The published
+// page /similera/web/ and a page at the root of a server (local tests) keep the plain name "similera-vfs". tools/web-test.mjs uses the same rule.
+export function dbName(pathname) {
+  const p = String(pathname).replace(/index\.html$/, "").replace(/\/*$/, "/");
+  return p === "/" || p === "/similera/web/" ? "similera-vfs" : `similera-vfs:${p}`;
+}
+const DB = dbName(location.pathname), FILES = "files", META = "meta";
 let dbp = null;
 
 function req(r) { return new Promise((ok, err) => { r.onsuccess = () => ok(r.result); r.onerror = () => err(r.error); }); }

@@ -53,7 +53,10 @@ try {
     if ($n) { throw "similera_web_bg.wasm still contains $n build-PC path(s)" }
     Write-Host "similera_web_bg.wasm: no build-PC path"
     Copy-Item (Join-Path $ws "web\index.html") $Out
-    Copy-Item (Join-Path $ws "web\boot.js") $Out   # the page's start-up script (no inline script: CSP)
+    # boot.js with the program's size, for the progress bar of the loading screen (after wasm-opt)
+    $boot = [IO.File]::ReadAllText((Join-Path $ws "web\boot.js")); $sized = $boot.Replace("const APP_BYTES = 0;", "const APP_BYTES = $((Get-Item $bg).Length);")
+    if ($sized -eq $boot) { throw "boot.js: APP_BYTES not found" }
+    [IO.File]::WriteAllText((Join-Path $Out "boot.js"), $sized, (New-Object System.Text.UTF8Encoding($false)))   # the page's start-up script (no inline script: CSP)
     # the Web edition's icon (same-origin files, img-src 'self'; made by assets/logo/tools/build_app_icons.py)
     foreach ($f in "favicon.svg", "favicon.ico", "apple-touch-icon.png") { Copy-Item (Join-Path $ws "web\$f") $Out }
     # loading screen: the animated full logo (dark variant), without its script (CSP: no script in SVG; an <img> would not run it anyway),

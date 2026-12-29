@@ -4,11 +4,15 @@
 # similera_webflow_bg.wasm (crate webflow, wasm-bindgen --target web), the JavaScript of web/js (flow-worker.js, flow-client.js, host.js,
 # icarus.js, minwasi.js, pack.js, live.js) and, through build-icarus-wasm.ps1, icarus/ivlpp.wasm, ivl.wasm, vvp.wasm. Run it after build-web.ps1
 # (which empties the dist folder). Prints the sizes (raw, gzip, brotli).
-#   pwsh -File similera\tools\build-webflow.ps1 [-Dist <folder>] [-Profile release|web] [-IcarusFrom <dir>]
+#   pwsh -File similera\tools\build-webflow.ps1 [-Dist <folder>] [-Profile release|web] [-IcarusFrom <dir>] [-CeloxFrom <folder>]
+# -CeloxFrom (trial, report 83): the folder made by gen-fast-licenses.mjs (celox.wasm, LICENSES.txt, SOURCE.txt, source\); it also puts the fast
+# live engine into flow\fast. Without it the choice SimileraWeb is greyed out and
+# every live run goes to Icarus. 
 param(
     [string]$Dist = "",
     [string]$Profile = "web",
-    [string]$IcarusFrom = "C:\Research\similera-icarus-wasm\out\stripped"
+    [string]$IcarusFrom = "C:\Research\similera-icarus-wasm\out\stripped",
+    [string]$CeloxFrom = ""
 )
 $ErrorActionPreference = "Stop"
 $ws = Split-Path -Parent $PSScriptRoot            # similera/
@@ -39,6 +43,20 @@ try {
     if ($n) { throw "similera_webflow_bg.wasm still contains $n build-PC path(s)" }
     Write-Host "similera_webflow_bg.wasm: no build-PC path"
     foreach ($f in "flow-worker.js", "flow-client.js", "host.js", "icarus.js", "minwasi.js", "pack.js", "live.js") { Copy-Item (Join-Path $ws "web\js\$f") $out -Force }
+    $fast = Join-Path $out "fast"
+    if (Test-Path $fast) { Remove-Item -Recurse -Force $fast }
+    if ($CeloxFrom) {
+        New-Item -ItemType Directory -Force $fast | Out-Null
+        Copy-Item (Join-Path $ws "web\js\fast\*.js") $fast
+        foreach ($f in "celox.wasm", "LICENSES.txt", "SOURCE.txt", "source") { Copy-Item (Join-Path $CeloxFrom $f) $fast -Recurse }
+        if ((Get-Item (Join-Path $fast "celox.wasm")).Length -gt 25MB) { throw "celox.wasm is over 25 MiB" }
+        $s = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $fast "celox.wasm")))
+        $n = ([regex]::Matches($s, [regex]::Escape($env:USERPROFILE))).Count + ([regex]::Matches($s, [regex]::Escape($repo))).Count
+        if ($n) { throw "celox.wasm contains $n build-PC path(s): build it with --remap-path-prefix" }
+    }
+    # what this build has: the page shows SimileraWeb's loading with this size (0: not in this build)
+    $n = if ($CeloxFrom) { (Get-Item (Join-Path $fast "celox.wasm")).Length } else { 0 }
+    [IO.File]::WriteAllText((Join-Path $out "parts.json"), "{`"fast`":$n}`n", (New-Object System.Text.UTF8Encoding($false)))
     & (Join-Path $PSScriptRoot "build-icarus-wasm.ps1") -From $IcarusFrom -Out (Join-Path $out "icarus")
     Add-Type -AssemblyName System.IO.Compression
     function Get-Packed([byte[]]$b, [string]$kind) {

@@ -10,13 +10,16 @@
 #   licenses/GPL-2.0.txt                    (repository licenses/GPL-2.0.txt)
 #   sources/icarus/                         the corresponding source of the Icarus Verilog wasm files: the tarball (-IcarusTarball, SHA-256
 #                                            checked), icarus-wasi.patch and the build scripts of docs/research/measurements/web-plan/s1-icarus/
+#   with -CeloxFrom <dist>/flow/fast also (the engine of the simulator SimileraWeb):
+#   licenses/celox-LICENSES.txt, sources/celox/   the files gen-fast-licenses.mjs put beside celox.wasm (its SHA-256 is checked against SOURCE.txt)
 # The crate list comes from `cargo metadata --offline` (features are resolved for the whole workspace, so the list may name a crate that the
 # wasm build does not link: it errs on the side of listing). Not a legal review.
-#   pwsh -File similera\tools\gen-web-licenses.ps1 -Out <folder> [-WithIcarus] [-IcarusTarball <iverilog-633cc63a1a8f.tar.gz>] [-Version 1.0.0]
+#   pwsh -File similera\tools\gen-web-licenses.ps1 -Out <folder> [-WithIcarus] [-IcarusTarball <iverilog-633cc63a1a8f.tar.gz>] [-CeloxFrom <folder>] [-Version 1.0.0]
 param(
     [Parameter(Mandatory = $true)][string]$Out,
     [switch]$WithIcarus,
     [string]$IcarusTarball = "$env:LOCALAPPDATA\Programs\similera-lab\SOURCES\iverilog-633cc63a1a8f.tar.gz",
+    [string]$CeloxFrom = "",
     [string]$Version = ""
 )
 $ErrorActionPreference = "Stop"
@@ -111,6 +114,36 @@ on to others, non-commercially (and, under GPL-3.0, only occasionally), the same
 "@
 }
 
+$celox = ""
+if ($CeloxFrom) {
+    $srcTxt = Join-Path $CeloxFrom "SOURCE.txt"
+    $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $CeloxFrom "celox.wasm")).Hash.ToLower()
+    if (-not (Select-String -LiteralPath $srcTxt -SimpleMatch "sha256 $sha" -Quiet)) { throw "SOURCE.txt in $CeloxFrom does not belong to its celox.wasm" }
+    $cs = Join-Path $Out "sources\celox"
+    New-Item -ItemType Directory -Force (Join-Path $cs "source") | Out-Null
+    Copy-Item -LiteralPath (Join-Path $CeloxFrom "LICENSES.txt") (Join-Path $lic "celox-LICENSES.txt") -Force
+    Copy-Item -LiteralPath $srcTxt $cs -Force
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $CeloxFrom "source") -File | Sort-Object Name)
+    if (@($files | Where-Object Extension -eq ".crate").Count -ne 4) { throw "expected the source of four MPL-2.0 packages in $CeloxFrom\source" }
+    $files | Copy-Item -Destination (Join-Path $cs "source") -Force
+    $links = ($files | ForEach-Object { "<a href=""sources/celox/source/$($_.Name)"">$($_.Name)</a>" }) -join ",`n"
+    $celox = @"
+<!-- celox:begin -->
+<h2 id="celox">Celox (the engine of the simulator SimileraWeb)</h2>
+<p>The file <code>flow/fast/celox.wasm</code> is <a href="https://github.com/celox-sim/celox">Celox</a> 0.19.0 (commit <code>93c36b5</code>),
+<strong>modified</strong>, with a small wrapper written for SIMILERA.</p>
+<ul>
+<li>Licence of Celox: MIT OR Apache-2.0. All packages in the file, with their licences and notices:
+<a href="licenses/celox-LICENSES.txt">licenses/celox-LICENSES.txt</a>.</li>
+<li>Four packages are under the <strong>Mozilla Public License 2.0</strong> and are used unchanged: <code>imbl</code>, <code>imbl-sized-chunks</code>,
+<code>indent</code> and <code>option-ext</code>. Their source is offered here as <code>.crate</code> files (each is a <code>.tar.gz</code> archive).</li>
+<li>What the file was made from: <a href="sources/celox/SOURCE.txt">sources/celox/SOURCE.txt</a>. Source files:
+$links.</li>
+</ul>
+<!-- celox:end -->
+"@
+}
+
 $html = @"
 <!DOCTYPE html>
 <!-- Copyright (c) 2026 Sajid Muhaimin Choudhury. Licensed under the Apache License, Version 2.0. -->
@@ -144,6 +177,7 @@ of this page) is licensed under the <strong>Apache License, Version 2.0</strong>
 and are not licensed under Apache-2.0. They may be displayed as part of an unmodified SIMILERA; the name and the logo are not licensed for any
 other use.</p>
 $icarus
+$celox
 <h2 id="crates">Rust crates compiled into the WebAssembly modules</h2>
 <p>The two modules <code>similera_web_bg.wasm</code> (the window) and <code>flow/similera_webflow_bg.wasm</code> (the simulation Worker) contain
 these $($crates.Count) open-source crates. Each keeps its own licence; the licence field is as the crate states it in its <code>Cargo.toml</code>.
@@ -172,4 +206,4 @@ SIMILERA is not affiliated with or endorsed by Digilent.</p>
 </html>
 "@
 [IO.File]::WriteAllText((Join-Path $Out "web-licenses.html"), $html.Replace("`r`n", "`n"), (New-Object Text.UTF8Encoding($false)))
-"web-licenses.html written to $Out ($($crates.Count) crates$(if ($WithIcarus) { ', Icarus section and sources/icarus/' }))"
+"web-licenses.html written to $Out ($($crates.Count) crates$(if ($WithIcarus) { ', Icarus section and sources/icarus/' })$(if ($CeloxFrom) { ', Celox section and sources/celox/' }))"

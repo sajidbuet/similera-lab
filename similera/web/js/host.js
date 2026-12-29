@@ -3,7 +3,31 @@
 // The tools read and write the Worker module's in-memory file system through its exports (vfs_read, vfs_write, vfs_is_file, vfs_is_dir),
 // called while Rust waits in exec::run; Icarus' own files (/ivl/...) stay in a JavaScript overlay.
 // Copyright (c) 2026 Sajid Muhaimin Choudhury. Licensed under the Apache License, Version 2.0.
-import { iverilog, vvp, libFiles } from './icarus.js';
+import { iverilog, vvp, libFiles, parseIverilog } from './icarus.js';
+
+// Runs vvp's part of a live board run in the fast engine (fast/board.js) when the run asks for it (`live.fast`, live.js) and the design is in
+// the checked set; null: vvp does the run. `made`: the iverilog call that compiled the file (its sources and messages).
+function fastRun(fs, req, live, made) {
+  const f = live.fast, text = (p) => { const d = fs.get(p); if (!d) throw new Error(`missing file ${p}`); return new TextDecoder().decode(d); };
+  const t0 = performance.now();
+  let r;
+  try {
+    if (f.error) throw new f.Refused(f.error);
+    if (!made || made.out !== req.args[0]) throw new f.Refused('the compiled file is not the one of this run');
+    const [tb, ...src] = made.files, dir = made.dir;
+    const read = (g) => text([g, `${dir}/${g}`, ...src.map((s) => `${s.slice(0, s.lastIndexOf('/'))}/${g}`)].find((x) => x.startsWith('/') && fs.has(x)) || g);
+    const c = f.compile(f.celox, { tb: text(tb), vvp: text(req.args[0]), files: src.map((s) => [s, text(s)]), log: made.log, defines: made.defines, read });
+    f.info(`on|${Math.round(performance.now() - t0)}`);
+    r = f.run(c, live, { speed: f.speed || 1, cap: req.watch ? req.watch[1] : undefined, deadline: req.timeout_ms != null ? t0 + req.timeout_ms : undefined });
+  } catch (e) {
+    const why = e instanceof f.Refused ? e.message : `internal error: ${e && (globalThis.SIMILERA_DEBUG ? e.stack : e.message) || e}`;
+    f.info(`off|${why}`);
+    return null;
+  }
+  if (r.vcd) { const n = r.vcd.reduce((a, c) => a + c.length, 0), all = new Uint8Array(n); let o = 0; for (const c of r.vcd) { all.set(c, o); o += c.length; } fs.set(live.vcd, all); }
+  const said = `SIMILERA fast engine: the design ran in the fast engine${r.error ? '; it stopped: ' + r.error : ''}\n`;
+  return { rc: r.error ? 1 : null, out: [[1, said]], timed_out: r.stopped === 'timeout', capped: r.stopped === 'cap', stopped: r.stopped === 'stop' };
+}
 
 export const NOT_IN_BROWSER = 'not available in the browser';
 
@@ -56,13 +80,22 @@ export function runTool(mods, fs, req, live) {
 // every tool while it is set: a live board run (its input files, its VCD stream and the stop flag).
 export function installHost(flow, mods, onCall) {
   const fs = new VfsFs(flow);
+  let made = null;   // the last iverilog call of a live run
   globalThis.simileraHost = {
     live: null,
     runTool(json) {
       const req = JSON.parse(json);
       const t0 = performance.now();
       let resp;
-      try { resp = runTool(mods, fs, req, globalThis.simileraHost.live || undefined); }
+      const live = globalThis.simileraHost.live || undefined;
+      try {
+        resp = live && live.fast && req.tool === 'vvp' ? fastRun(fs, req, live, made) : null;
+        if (!resp) resp = runTool(mods, fs, req, live);
+        if (live && live.fast && req.tool === 'iverilog') {
+          const o = parseIverilog(req.args);
+          made = resp.rc === 0 ? { out: o.out, files: o.files, dir: req.cwd || '/', defines: o.defines.filter((d) => d.startsWith('D:')).map((d) => d.slice(2)), log: resp.out.map((x) => x[1]).join('') } : null;
+        }
+      }
       catch (e) { resp = { rc: null, out: [], error: `${req.tool} stopped with an internal error in the browser: ${e && e.message || e}` }; }
       if (onCall) onCall(req, resp, performance.now() - t0);
       return JSON.stringify(resp);

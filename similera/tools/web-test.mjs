@@ -27,9 +27,10 @@
 //   {"expectNoError":true}   {"reload":true}  (Page.reload, then the same readiness wait as the first load)
 //   {"expectFlow":"regex", "timeout":60000}  (waits for a reply of the simulation Worker that matches; recorded by a probe that wraps Worker)
 //   {"expectLive":n, "timeout":60000}  (a live board run: waits until the Worker has sent n VCD pieces since the viewport started)
+//   {"expectInfo":"regex", "timeout":60000}  (what the Worker said last about the fast live engine: "on|<ms>" or "off|<reason>")
 //   {"expectStore":"key regex", "contains":"content regex"}  (IndexedDB similera-vfs/files, the browser copy of the virtual file system)
 //   {"seedFiles":"folder relative to similera/", "to":"/home/similera/projects/<name>"}  (writes its files into IndexedDB and sets last=<to> in
-//      gui.cfg: after a {"reload":true} the app opens that project)
+//      gui.cfg, and the lines of an optional "cfg": ["key=value"]: after a {"reload":true} the app opens that project)
 //   screenshot options: "region":[x,y,w,h] (CSS px; analysis and saved file of that region only), "unlike":"earlier name", "minColours":8
 //   {"eval":"js expression", "expect":"regex", "label"}  (awaited in the page; its JSON value must match "expect")
 //   {"fileChooser":"path relative to similera/" | "download:<regex>"}  (answers the next intercepted file picker: Page.setInterceptFileChooserDialog
@@ -52,6 +53,8 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+// the page's own database name, evaluated in the page: the rule of dbName() in web/storage/vfs-store.js
+const DB_NAME_JS = '((p) => p === "/" || p === "/similera/web/" ? "similera-vfs" : "similera-vfs:" + p)(location.pathname.replace(/index\\.html$/, "").replace(/\\/*$/, "/"))';
 const WS_ROOT = path.resolve(HERE, "..");                           // similera/
 // 8765: another local program; 18990: the author's preview server; 19020: the author's logo review page; 9334: another session's headless Edge (E-W3);
 // 18940, 19080: the author's preview servers (2026-12-24)
@@ -76,6 +79,7 @@ function parseArgs(argv) {
       case "--timeout": a.timeout = Number(v()); break;
       case "--headful": a.headful = true; break;
       case "--csp": a.csp = v(); break;
+      case "--rate": a.rate = Number(v()); break;   // a slow connection: KB a second for everything together
       case "--force-dsf": a.forceDsf = Number(v()); break;   // Edge --force-device-scale-factor (for viewports with "emulate": false)
       case "-h": case "--help": console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\nimport ")[0]); process.exit(0);
       default: throw new Error(`unknown argument ${k}`);
@@ -124,7 +128,7 @@ const WEB_SECURITY = {
 };
 const COMPRESSIBLE = /\.(wasm|js|json|tar)$/i;
 
-async function startServer(dist, encoding, brotliQuality, csp, log) {
+async function startServer(dist, encoding, brotliQuality, csp, log, rate = 0) {
   const base = { ...WEB_SECURITY };
   if (csp === "none") delete base["content-security-policy"];
   const cache = new Map();                       // path -> { enc, body }
@@ -143,13 +147,15 @@ async function startServer(dist, encoding, brotliQuality, csp, log) {
     pre.push({ file: f, raw: raw.length, sent: body.length, how, ms: Math.round(t() - t0) });
   }
   const requests = [];
+  let free = 0;   // --rate: when the line is free again
+  const slowly = async (res, body) => { for (let o = 0; o < body.length; o += 16384) { const c = body.subarray(o, o + 16384); free = Math.max(free, t()) + c.length / 1.024 / rate; await sleep(Math.max(0, free - t())); if (res.destroyed) return; res.write(c); } res.end(); };
   const server = http.createServer(async (req, res) => {
     let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
     if (p.endsWith("/")) p += "index.html";
     const full = path.normalize(path.join(dist, p));
     const send = (status, body, headers = {}) => {
       res.writeHead(status, { ...base, "cache-control": "no-store", ...headers });
-      res.end(body);
+      if (rate && Buffer.isBuffer(body)) slowly(res, body); else res.end(body);
       requests.push({ method: req.method, path: p, status, bytes: body ? body.length : 0, enc: headers["content-encoding"] || "" });
     };
     if (!full.startsWith(path.normalize(dist + path.sep)) || !fs.existsSync(full) || !fs.statSync(full).isFile()) return send(404, "not found", { "content-type": "text/plain" });
@@ -507,6 +513,7 @@ function stepText(s) {
   if (s.expectNoError) return "expect no error";
   if (s.reload) return "reload";
   if (s.expectFlow !== undefined) return `expect Worker reply /${s.expectFlow}/`;
+  if (s.expectInfo !== undefined) return `expect fast engine info /${s.expectInfo}/`;
   if (s.expectLive !== undefined) return `expect ${s.expectLive} live VCD pieces`;
   if (s.expectStore !== undefined) return `expect IndexedDB record /${s.expectStore}/${s.contains ? " containing /" + s.contains + "/" : ""}`;
   if (s.seedFiles !== undefined) return `seed IndexedDB with ${s.seedFiles} as ${s.to}`;
@@ -528,10 +535,11 @@ const READY_PROBE = `(() => {
   // test instrumentation: records the simulation Worker's replies ("done"/"error" messages of flow-worker.js) for expectFlow steps;
   // the app's own onmessage handler is untouched (this adds a second listener)
   window.__wtFlow = []; window.__wtRuns = 0; window.__wtEnded = 0;
-  window.__wtLive = { pieces: 0, bytes: 0, last: 0 };
+  window.__wtLive = { pieces: 0, bytes: 0, last: 0, info: [] };
   const W = window.Worker;
   if (W) window.Worker = class extends W { constructor(u, o) { super(u, o); this.addEventListener('message', (ev) => { const m = ev.data;
     if (m && m.type === 'live') { window.__wtLive.pieces++; window.__wtLive.bytes += m.chunk ? m.chunk.byteLength : 0; window.__wtLive.last = performance.now(); }
+    if (m && m.type === 'info') window.__wtLive.info.push(String(m.text));
     if (m && (m.type === 'done' || m.type === 'error')) { window.__wtEnded++; let s = typeof m.resp === 'string' ? m.resp : JSON.stringify(m.resp !== undefined ? m.resp : m.error);
       window.__wtFlow.push({ type: m.type, at: performance.now(), ms: m.ms, resp: String(s).slice(0, 200000) }); } }); }
     postMessage(m, t) { if (m && m.type === 'run') window.__wtRuns++; return super.postMessage(m, t); }
@@ -763,6 +771,9 @@ async function runViewport(ctx, vp) {
         const e = await page.send("Runtime.evaluate", { expression: `({ ready: (window.__wt && window.__wt.ready) || 0, status: (document.getElementById('similera_status') || {}).textContent || '', canvas: !!document.getElementById('similera_canvas') })`, returnByValue: true }).catch(() => null);
         const v = e && e.result && e.result.value;
         if (v && /could not/i.test(v.status)) throw new Error(`the page says: ${v.status}`);
+        // "loadShot": "regex": a picture of the loading screen when its status line matches; its texts are kept in the metrics
+        if (v && v.status && !v.ready) { const l = (r.metrics.loadTexts ||= []); if (l.at(-1) !== v.status) l.push(v.status); }
+        if (v && !v.ready && vp.loadShot && !m.loadShot && new RegExp(vp.loadShot).test(v.status)) { const q = await page.send("Page.captureScreenshot", { format: "png" }); m.loadShot = `${vp.name}-loading.png`; await fsp.writeFile(path.join(opt.out, m.loadShot), Buffer.from(q.data, "base64")); }
         if (v && v.ready) { m.statusHiddenPageMs = Math.round(v.ready); m.statusHiddenWallMs = Math.round(t() - t0); m.canvas = v.canvas; break; }
         if (r.errors.some((x) => PANIC_RE.test(x.text))) throw new Error("panic during start-up");
         if (r.errors.length && t() - r.t0 - r.errors[r.errors.length - 1].at > 15000 && t() - t0 > 15000) throw new Error(`not ready 15 s after an error: ${r.errors[r.errors.length - 1].text.slice(0, 200)}`);
@@ -789,7 +800,7 @@ async function runViewport(ctx, vp) {
         dpr: devicePixelRatio, inner: [innerWidth, innerHeight], touch: navigator.maxTouchPoints }; })()` });
     r.metrics.timing = timing.result.value;
     await sleep(vp.settleMs ?? 1500);
-    r.metrics.memoryAtReady = await memory(page);
+    if (vp.memory !== false) r.metrics.memoryAtReady = await memory(page);   // takes many seconds: "memory": false skips it
     r.metrics.reloads = [];
 
     // steps
@@ -833,10 +844,19 @@ async function runViewport(ctx, vp) {
           }
           if ((lv.pieces || 0) >= s.expectLive) row.detail = `${lv.pieces} live VCD pieces, ${lv.bytes} bytes so far`;
           else fail(`fewer than ${s.expectLive} live VCD pieces in ${s.timeout ?? 60000} ms (${lv.pieces || 0})`);
+        } else if (s.expectInfo !== undefined) {
+          // the last word of the Worker about the fast live engine: "on|<ms>" or "off|<reason>"
+          const deadline = t() + (s.timeout ?? 60000), re = new RegExp(s.expectInfo); let last = "";
+          for (;;) {
+            const e = await page.send("Runtime.evaluate", { expression: "String((window.__wtLive.info || []).at(-1) || '')", returnByValue: true });
+            last = e.result.value || ""; if (re.test(last) || t() > deadline) break;
+            await sleep(250);
+          }
+          if (re.test(last)) row.detail = last; else fail(`the Worker's last info "${last}" does not match /${s.expectInfo}/`);
         } else if (s.expectStore !== undefined) {
           // IndexedDB similera-vfs/files (vfs-store.js): a key matching expectStore, optionally with content matching "contains"
           const e = await page.send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `new Promise((ok) => {
-            const rq = indexedDB.open("similera-vfs", 1);
+            const rq = indexedDB.open(${DB_NAME_JS}, 1);
             rq.onsuccess = () => { const st = rq.result.transaction("files").objectStore("files"); const k = st.getAllKeys(), v = st.getAll();
               v.onsuccess = () => { const kr = new RegExp(${JSON.stringify(s.expectStore)}), cr = ${s.contains ? `new RegExp(${JSON.stringify(s.contains)})` : "null"}, td = new TextDecoder();
                 const keys = k.result.filter((x) => kr.test(x)); const hits = [];
@@ -900,13 +920,13 @@ async function runViewport(ctx, vp) {
           walk(src, "");
           const e = await page.send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `new Promise((ok) => {
             const files = ${JSON.stringify(files)}, to = ${JSON.stringify(s.to)}, cfgKey = "/home/similera/gui.cfg";
-            const rq = indexedDB.open("similera-vfs", 1);
+            const rq = indexedDB.open(${DB_NAME_JS}, 1);
             rq.onupgradeneeded = () => { const db = rq.result; for (const n of ["files", "meta"]) if (!db.objectStoreNames.contains(n)) db.createObjectStore(n); };
             rq.onsuccess = () => { const tx = rq.result.transaction("files", "readwrite"), st = tx.objectStore("files"), now = Date.now();
               for (const [p, b] of files) st.put({ bytes: new Uint8Array(b), mtime: now }, p);
               const g = st.get(cfgKey);
               g.onsuccess = () => { const old = g.result && g.result.bytes ? new TextDecoder().decode(g.result.bytes) : "";
-                const lines = old.split("\\n").filter((l) => l && !l.startsWith("last=")); lines.push("last=" + to);
+                const lines = old.split("\\n").filter((l) => l && !l.startsWith("last=")); lines.push("last=" + to, ...${JSON.stringify(s.cfg || [])});
                 st.put({ bytes: new TextEncoder().encode(lines.join("\\n") + "\\n"), mtime: now }, cfgKey); };
               tx.oncomplete = () => ok({ n: files.length }); tx.onerror = () => ok({ error: String(tx.error) }); };
             rq.onerror = () => ok({ error: String(rq.error) }); })` });
@@ -1049,7 +1069,7 @@ async function main() {
   const scenario = JSON.parse(await fsp.readFile(opt.scenario, "utf8"));
   const allow = (scenario.allow || []).map((s) => new RegExp(s, "i"));
   const distFiles = (await fsp.readdir(opt.dist, { recursive: true })).map((n) => n.replace(/\\/g, "/")).filter((n) => fs.statSync(path.join(opt.dist, n)).isFile()).map((n) => ({ name: n, bytes: fs.statSync(path.join(opt.dist, n)).size }));
-  const srv = await startServer(opt.dist, opt.encoding, opt.brotliQuality, opt.csp, log);
+  const srv = await startServer(opt.dist, opt.encoding, opt.brotliQuality, opt.csp, log, opt.rate);
   for (const p of srv.pre) log(`compressed ${p.file}: ${p.raw} -> ${p.sent} B (${p.how}, ${p.ms} ms)`);
   const url = `http://127.0.0.1:${srv.port}/`;
   // a scenario may ask for a real device scale factor of the browser ("forceDsf"; --force-dsf on the command line wins)

@@ -24,7 +24,7 @@
        "sub": {"Waveform cursors": {"names": ["Show or hide both", "Show cursor A", "Show cursor B"]}}},
       {"sweep": "Help", "kind": "rows", "region": [210, 176, 700, 704],
        "open": [{"click": [26, 21]}, {"move": [70, 200]}],
-       "names": ["Welcome", "Lab 1 walkthrough (guided)", "Lab 1 walkthrough (page)", "USB driver for the board", "About SIMILERA Web"]},
+       "names": ["Welcome", "Lab 1 walkthrough (guided)", "Lab 1 walkthrough (page)", "Live board runs and their speed", "USB driver for the board", "About SIMILERA Web"]},
       {"sweep": "Ribbon Home", "kind": "buttons", "region": [0, 78, 1400, 66], "open": [{"click": [39, 61]}, {"move": [1300, 888]}]},
       {"sweep": "Ribbon Simulation", "kind": "buttons", "region": [0, 78, 1400, 66], "open": [{"click": [116, 61]}, {"move": [1300, 888]}]},
       {"sweep": "Ribbon Board Sim", "kind": "buttons", "runTimeout": 30000, "region": [0, 78, 1400, 66], "open": [{"click": [207, 61]}, {"move": [1300, 888]}]},

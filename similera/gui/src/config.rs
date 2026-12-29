@@ -70,6 +70,7 @@ pub struct Config {
     pub live_refresh: u32,      // Board Simulation live mode: ms between two refreshes of the picture, 0 = Auto (default)
     pub live_low_prio: bool,    // Board Simulation live mode: the simulator runs below normal priority (default on)
     pub board_wave_coarse: bool, // Board Simulation, Verilator: "waveform detail: coarse", outputs recorded every 4 clocks (report 74; default off)
+    pub board_fast: bool,       // Board Simulation, SIMILERA Web only: live runs use the fast engine when the design is in its checked set (report 82; default off)
     pub board_keys: bool,       // Board Simulation: the arrow keys press BTNU/BTND/BTNL/BTNR, Enter and Space BTNC (default off)
     pub board_engine: String,   // Board Simulation: "icarus" (default) or "verilator"
     pub board_all_parts: bool,  // Board Simulation: the sensor panel also lists the parts the design does not use, greyed out (default off)
@@ -85,7 +86,7 @@ pub const EDITOR_PT_MIN: f32 = 8.0;
 pub const EDITOR_PT_MAX: f32 = 40.0;
 
 impl Default for Config {
-    fn default() -> Self { Config { np: NewDefaults::default(), dark: true, ui_scale: 1.0, editor_pt: 14.0, bundle: String::new(), tools: vec![String::new(); TOOLS.len()], recent: vec![], last: String::new(), full_menu: false, bar: 2, ribbon_collapsed: false, animate_logo: true, wave_grid: String::new(), wave_cursors: String::new(), theme: "dark".into(), pin_top: false, animations: true, lint_auto: false, first_run_done: false, verbosity: "normal".into(), editor_font: String::new(), editor_font_path: String::new(), log_follow: false, msgs_keep: false, lab_instructor: false, lab_pc_mode: false, split_view: true, sync_scroll: false, schem_detail: "auto".into(), schem_wheel_scroll: false, schem_all_wires: false, schem_cluster_cap: 60, live_refresh: 0, live_low_prio: true, board_keys: false, board_engine: "icarus".into(), board_all_parts: false, board_strip: true, board_arrows_ps2: false, board_wave_coarse: false, sim_timeout_s: similera_core::simcheck::DEFAULT_SIM_TIMEOUT_S, live_check: true, loader_backend: "auto".into() } }
+    fn default() -> Self { Config { np: NewDefaults::default(), dark: true, ui_scale: 1.0, editor_pt: 14.0, bundle: String::new(), tools: vec![String::new(); TOOLS.len()], recent: vec![], last: String::new(), full_menu: false, bar: 2, ribbon_collapsed: false, animate_logo: true, wave_grid: String::new(), wave_cursors: String::new(), theme: "dark".into(), pin_top: false, animations: true, lint_auto: false, first_run_done: false, verbosity: "normal".into(), editor_font: String::new(), editor_font_path: String::new(), log_follow: false, msgs_keep: false, lab_instructor: false, lab_pc_mode: false, split_view: true, sync_scroll: false, schem_detail: "auto".into(), schem_wheel_scroll: false, schem_all_wires: false, schem_cluster_cap: 60, live_refresh: 0, live_low_prio: true, board_fast: false, board_keys: false, board_engine: "icarus".into(), board_all_parts: false, board_strip: true, board_arrows_ps2: false, board_wave_coarse: false, sim_timeout_s: similera_core::simcheck::DEFAULT_SIM_TIMEOUT_S, live_check: true, loader_backend: "auto".into() } }
 }
 
 /// A value written to the one-line-per-key settings file (a line break in a typed path would split the key).
@@ -132,6 +133,7 @@ impl Config {
                 "board_all_parts" => c.board_all_parts = v == "1",
                 "board_strip" => c.board_strip = v != "0",
                 "board_arrows_ps2" => c.board_arrows_ps2 = v == "1",
+                "board_fast" => c.board_fast = v == "1",
                 "board_wave_coarse" => c.board_wave_coarse = v == "1",
                 "sim_timeout_s" => if let Ok(x) = v.parse::<u64>() { c.sim_timeout_s = x.min(86_400) },
                 "board_engine" => c.board_engine = if v == "verilator" { v.into() } else { "icarus".into() },
@@ -168,6 +170,7 @@ impl Config {
         for r in self.recent.iter().take(8) { s.push_str(&format!("recent={r}\n")); }
         s.push_str(&format!("msgs_keep={}\n", if self.msgs_keep { 1 } else { 0 }));
         s.push_str(&format!("lab_instructor={}\n", if self.lab_instructor { 1 } else { 0 }));
+        if self.board_fast { s.push_str("board_fast=1\n"); }
         s.push_str(&format!("lab_pc_mode={}\n", if self.lab_pc_mode { 1 } else { 0 }));
         for (k, v) in [("np_location", &self.np.location), ("np_board", &self.np.board), ("np_starter", &self.np.starter), ("np_example", &self.np.example), ("np_template", &self.np.template), ("np_constraints", &self.np.constraints)] {
             if !v.trim().is_empty() { s.push_str(&format!("{k}={}\n", one_line(v))); }

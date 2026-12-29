@@ -19,12 +19,16 @@
     padding: 2em; box-sizing: border-box; background: #1e1f22; pointer-events: none; }
   #similera_logo { width: min(86vw, 34rem); height: auto; }
   #similera_loading.failed #similera_logo { opacity: .35; }
+  /* how much of the program has arrived (boot.js) */
+  #similera_bar { width: min(70vw, 22rem); height: 6px; border-radius: 3px; background: #3a3d42; overflow: hidden; }
+  #similera_fill { width: 0; height: 100%; border-radius: 3px; background: #3ea6e6; transition: width .15s linear; }
+  #similera_loading.failed #similera_bar { display: none; }
   #similera_status { display: flex; justify-content: center; color: #c9ccd1; font: 16px/1.5 system-ui, sans-serif; text-align: center; max-width: 40rem; }
 </style>
 </head>
 <body>
 <canvas id="similera_canvas"></canvas>
-<div id="similera_loading"><picture><source media="(prefers-reduced-motion: reduce)" srcset="loading-logo-still.svg"><img id="similera_logo" src="loading-logo.svg" width="1650" height="724" alt="SIMILERA"></picture><div id="similera_status" role="status">Loading SIMILERA...</div></div>
+<div id="similera_loading"><picture><source media="(prefers-reduced-motion: reduce)" srcset="loading-logo-still.svg"><img id="similera_logo" src="loading-logo.svg" width="1650" height="724" alt="SIMILERA"></picture><div id="similera_bar" role="progressbar" aria-label="Loading SIMILERA" aria-valuemin="0" aria-valuemax="100"><div id="similera_fill"></div></div><div id="similera_status" role="status">Loading SIMILERA...</div></div>
 <noscript><p style="color:#c9ccd1;font-family:sans-serif;padding:2em">SIMILERA Web needs JavaScript and WebAssembly.</p></noscript>
 <script type="module" src="./boot.js"></script>
 </body>

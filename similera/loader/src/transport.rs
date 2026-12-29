@@ -14,7 +14,7 @@ pub enum LdrError {
     OpenFailed { what: String, code: u32 },
     /// LDR-004: the chip did not answer the MPSSE sync check (wrong channel, or the chip is not in MPSSE mode)
     MpsseSync { got: Vec<u8> },
-    /// LDR-005: the cable works but nothing answers on the JTAG chain (TDO stuck): power switch, JTAG jumper, cable
+    /// LDR-005: the cable works but nothing answers on the JTAG chain (TDO stuck): power switch, power-source jumper, cable
     NoFpgaOnChain { raw_idcode: u32 },
     /// LDR-006: the whole bitstream was sent but the DONE bit stayed low (or INIT never rose)
     ConfigNotDone { stage: String, ir_capture: u8 },
@@ -50,7 +50,7 @@ impl LdrError {
             LdrError::NoDevice { .. } => "No board was found by the FTDI driver. Check the USB cable (a data cable in the PROG port), the power switch and the port, then try again.".into(),
             LdrError::OpenFailed { .. } => "The board's USB chip is there but could not be opened. Close any other program that uses the board (another programmer, a terminal on its JTAG channel) and try again.".into(),
             LdrError::MpsseSync { .. } => "The board's USB chip did not answer the programmer's self-test. Unplug and plug the USB cable and try again.".into(),
-            LdrError::NoFpgaOnChain { .. } => "The board's USB chip answers, but no FPGA answers on the JTAG chain. Check that the board's power switch is on and that its programming-mode jumper is set to JTAG, check the USB cable, then try again.".into(),
+            LdrError::NoFpgaOnChain { .. } => "The board's USB chip answers, but no FPGA answers on the JTAG chain. Check that the board's power switch is on and its power light is lit, and that its power-source jumper, if it has one, fits the way it is powered (USB). Check the USB cable, then try again. (On the Nexys A7 the programming-mode jumper does not matter for this.)".into(),
             LdrError::ConfigNotDone { .. } => "The bitstream was sent but the FPGA did not report DONE. Build the design again and load it again; if it repeats, copy the log into a bug report.".into(),
             LdrError::BitfileInvalid(w) => format!("The bitstream file cannot be used: {w}"),
             LdrError::Cancelled => "The load was stopped. The FPGA may hold a partly loaded design until it is loaded again or powered off.".into(),

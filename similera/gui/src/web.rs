@@ -51,6 +51,44 @@ impl Need {
     }
 }
 
+/// The second simulator of SIMILERA Web's Board Simulation (reports 82 and 83), beside Icarus; not on the desktop.
+pub const SWEB: &str = "SimileraWeb";
+const SWEB_TIP: &str = "SimileraWeb: a much faster simulator for Live, for the kinds of design it was compared with Icarus Verilog for; many lab designs then run at or near the board's speed. Every other design runs in Icarus, and the reason is shown beside Stop. Simulate always uses Icarus. More: Help > Live board runs and their speed.";
+pub const VERILATOR_TIP: &str = "Verilator is not available in SIMILERA Web: it compiles the design into a Windows program, which the browser cannot do. It is in SIMILERA Lab.";
+
+/// SimileraWeb's button: can it be chosen, the part that has been loaded (0 to 1, while it is loading) and its tip. It loads in the background
+/// after the window has started. Its name stays the same meanwhile, so that the buttons after it do not move.
+pub struct Sweb { pub ready: bool, pub loading: Option<f32>, pub tip: String }
+pub fn sweb() -> Sweb {
+    #[cfg(target_arch = "wasm32")]
+    { use similera_core::webclient::{fast_load, FastLoad}; return match fast_load() { FastLoad::Ready => sweb_of(None, None), FastLoad::Loading(n) => sweb_of(Some(n), None), FastLoad::Absent => sweb_of(None, Some("this copy of SIMILERA Web was built without it")), FastLoad::Failed(e) => sweb_of(None, Some(&format!("it could not be loaded ({e}); reload the page to try again"))) }; }
+    #[cfg(not(target_arch = "wasm32"))]
+    sweb_of(None, Some("it is a part of SIMILERA Web"))
+}
+fn sweb_of(loading: Option<u8>, missing: Option<&str>) -> Sweb {
+    match (loading, missing) {
+        (Some(n), _) => Sweb { ready: false, loading: Some(n as f32 / 100.0), tip: format!("{SWEB} is being loaded in the background ({n} %); you can work meanwhile. Icarus is ready.") },
+        (_, Some(why)) => Sweb { ready: false, loading: None, tip: format!("{SWEB} is not available: {why}.") },
+        _ => Sweb { ready: true, loading: None, tip: SWEB_TIP.into() },
+    }
+}
+
+/// What is shown beside Stop while a live run goes: whether the fast engine runs the design (`None`: the switch is off, or on the desktop).
+pub fn fast_note(on: bool) -> Option<(String, String)> {
+    #[cfg(target_arch = "wasm32")]
+    if on { return fast_text(match similera_core::webclient::fast_state() { similera_core::webclient::FastState::None => None, similera_core::webclient::FastState::On => Some(None), similera_core::webclient::FastState::Off(why) => Some(Some(why)) }); }
+    let _ = on;
+    None
+}
+/// The text of `fast_note`: `Some(None)` in the fast engine, `Some(Some(reason))` in Icarus, `None` not known yet.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn fast_text(state: Option<Option<String>>) -> Option<(String, String)> {
+    Some(match state? {
+        None => (SWEB.into(), "SimileraWeb runs this live run.".into()),
+        Some(why) => (format!("Icarus ({SWEB} not used)"), format!("{SWEB} does not run this design, so Icarus Verilog does, at its usual speed. Reason: {why}.")),
+    })
+}
+
 /// The explanation: the tooltip line of a disabled action and the text of its WEB-001 message.
 pub fn text(n: Need) -> String { format!("{} is not available in SIMILERA Web: it needs {}, part of the desktop SIMILERA. {TAKE_IT}", n.what(), n.tool()) }
 
@@ -137,6 +175,16 @@ mod tests {
         }
         assert!(tip("Run Synthesis (F6)", Synth).starts_with("Run Synthesis (F6)\n\n"));
         assert!(!WEB, "the tests run on the desktop");
+        // the fast engine's note: nothing on the desktop; in the browser the engine, or Icarus with the reason
+        assert_eq!(fast_note(true), None);
+        assert_eq!(fast_text(None), None);
+        assert_eq!(fast_text(Some(None)).unwrap().0, "SimileraWeb");
+        // its button: chosen only once it has arrived; the desktop has none
+        assert!(!sweb().ready && sweb().loading.is_none());
+        let (l, r, f) = (sweb_of(Some(42), None), sweb_of(None, None), sweb_of(None, Some("x")));
+        assert!(!l.ready && l.loading == Some(0.42) && l.tip.contains("in the background (42 %)"));
+        assert!(r.ready && r.loading.is_none() && !f.ready && f.loading.is_none() && f.tip.contains("not available: x."));
+        assert!(fast_text(Some(Some("a latch".into()))).unwrap().1.contains("Reason: a latch."));
     }
 
     /// A Live click in a page that is not cross-origin isolated gives WEB-003 with the browser's reason; on the desktop Live is never blocked.

@@ -41,7 +41,7 @@ pub enum BoardState {
     /// wrong-driver text has not been captured). Same message family as OFL-002, with a hint that names both causes.
     CannotOpen,
     /// the cable opened (the loader printed its `Jtag frequency` line) but no device answered on the JTAG chain: no IDCODE, no error. Measured
-    /// 2026-12-04 (`detect_nofpga_2026-12-04.txt`, exit code 0): the board's power switch or its programming-mode jumper (JTAG) is the usual
+    /// 2026-12-04 (`detect_nofpga_2026-12-04.txt`, exit code 0): the board's power (switch, power-source jumper) is the usual
     /// cause, then the USB cable. The USB chip is listed by `--scan-usb`, so this is not NoBoard (HW-006).
     NoFpgaOnChain,
     /// anything else, with the line that says what went wrong (OFL-003)
@@ -61,7 +61,7 @@ impl BoardState {
             BoardState::NoBoard => "No board found. Check the USB cable, the power switch and the port, then try again.".into(),
             BoardState::WrongDriver => "A board is plugged in but the programmer cannot open it: the USB driver of the JTAG interface is not the one the loader needs. Run the driver step of the first-run guide.".into(),
             BoardState::CannotOpen => "The board could not be opened. Close any other program that uses it (a second load, a terminal on the same port) and try again; if nothing else is running, the USB driver of the JTAG interface is wrong: run the driver step of the first-run guide.".into(),
-            BoardState::NoFpgaOnChain => "The board's USB chip answers, but no FPGA answers on the JTAG chain. Check that the board's power switch is on and that its programming-mode jumper is set to JTAG, check the USB cable, then try again.".into(),
+            BoardState::NoFpgaOnChain => "The board's USB chip answers, but no FPGA answers on the JTAG chain. Check that the board's power switch is on and its power light is lit, and that its power-source jumper, if it has one, fits the way it is powered (USB). Check the USB cable, then try again. (On the Nexys A7 the programming-mode jumper does not matter for this.)".into(),
             BoardState::Ready { idcode, family, cable } => format!("Ready: {} (IDCODE 0x{idcode:07x}, cable {cable})", if family.is_empty() { "device" } else { family }),
             BoardState::Unknown(l) => match l.split_once(" -- ") { Some((_, hint)) if l.contains("LDR-") => hint.to_string(), _ => format!("The loader said something this program does not know: {l}") },
         }

@@ -4,6 +4,25 @@ Copyright (c) 2026 Sajid Muhaimin Choudhury.
 
 Versions follow the crate version (`similera` and `similera-core`). Dates are the build dates. The only lab-PC trial so far is the one of 1.0.0-beta.2 on one PC, described under 1.0.0; no other entry is a claim about a lab PC.
 
+## 1.0.4 (branch feature/release-1.0.4, 2026-12-29): bug fixes only, no new or moved controls
+
+- **Versioning:** every crate is `1.0.4`. This is the first installer built from the main line (author 2026-12-29); 1.0.1 to 1.0.3 came from a release line with the same fixes.
+- **Fixed: a maximized Board Simulation fell back to all panes** when a command of the ribbon's Board Sim tab was used (choice of the simulator, Live, Simulate, Stop, ...). It was fixed in SIMILERA Web on 2026-12-29 and now reaches the desktop.
+- **Fixed: undo could put the text of another project into the open file.** After opening a second project, Ctrl+Z in the editor brought back the text of the project before it. Undo now stays with its file.
+- **Fixed: wrong advice when no FPGA answers** (HW-006, LDR-005). It sent people to the programming-mode jumper, which does not matter for loading over USB on the Nexys A7. It now names the power switch, the power light and the power-source jumper
+  (JP3 on the Nexys A7).
+- **SIMILERA Web:** a trial page keeps its projects apart from the published page, so that trying a new version cannot change them. The published page keeps its projects.
+- **New help topic:** Help > Live board runs and their speed (added on 2026-12-29 with the web update).
+- **Checked on 2026-12-29:** full test suite 1262 passed, 0 failed, 4 ignored; update over 1.0.3, clean install and uninstall in Windows Sandbox; on a Nexys A7-100T with FTDI's normal driver, Detect Board and Program Device from the window (four-LED design, 5.6 s).
+
+## SIMILERA Web, update of 2026-12-29: a fast live engine (the version number stays 1.0.3; not yet in a desktop release)
+
+- **New, SIMILERA Web only: the simulator SimileraWeb** beside Icarus in Board Simulation and in the ribbon's Board Sim tab (Verilator is shown there greyed out). With it, a live board run uses a much faster simulator (Celox, modified) when the design is of a kind that was compared with Icarus Verilog; every other design runs in Icarus as before, and the reason is shown beside Stop. Results and limits: `docs/research/83-web-fast-engine-trial.md`.
+- **New help topic, both editions:** Help > Live board runs and their speed. User guide: `docs/user/live-board-fast-engine.md`.
+- **SIMILERA Web starts better:** the loading screen has a progress bar and the megabytes loaded; the program's file is smaller (16.9 to 10.7 MB before compression); the simulators are loaded in the background as soon as the window has appeared, not at the first run.
+- **Fixed:** with Board Simulation maximized, a command of the ribbon's Board Sim tab (the choice of the simulator, Live, Simulate, Stop, ...) restored all panes. The board now stays maximized (desktop and web).
+- The engine file is not in the repository. Its licences and the source of its four MPL-2.0 packages are delivered beside it (`similera/tools/gen-fast-licenses.mjs`).
+
 ## 1.0.3 on the main line and SIMILERA Web 1.0.3 (branch feature/port-1.0.3, 2026-12-27)
 
 - **Versioning:** every crate is `1.0.3` (author 2026-12-27), so SIMILERA Lab and SIMILERA Web show one number. The published installer SIMILERA Lab 1.0.3 is built from the release line (tag `v1.0.3`), which has the same fixes; no installer is built from this line.

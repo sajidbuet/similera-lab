@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 //! SIMILERA Web (report 78): the page's side of a flow run in the simulation Worker. The page's main thread must not wait for a tool, so a
 //! run goes to the Worker (web/js/flow-worker.js) through the JavaScript client web/js/flow-client.js, which installs
-//! `globalThis.simileraFlow = { start(id, reqJson, filesPack, liveJson), cancel(), liveSupport() }`. [`start`] returns a `flow::Job` like
+//! `globalThis.simileraFlow = { start(id, reqJson, filesPack, liveJson), cancel(), liveSupport(), fastStatus() }`. [`start`] returns a `flow::Job` like
 //! `flow::start`; its events arrive in `job.rx` when the Worker answers: the client calls the export [`similera_flow_reply`], which first
 //! writes the files the run created or changed into the page's file system (VCD, sim.vvp, the run folder), removes the ones it removed,
 //! prunes the run folders, and then sends every event in order and calls `notify` (the GUI's repaint).
@@ -40,6 +40,8 @@ extern "C" {
     fn js_cancel() -> Result<JsValue, JsValue>;
     #[wasm_bindgen(catch, js_namespace = simileraFlow, js_name = liveSupport)]
     fn js_live_support() -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch, js_namespace = simileraFlow, js_name = fastStatus)]
+    fn js_fast_status() -> Result<JsValue, JsValue>;
 }
 
 /// What a board run's answer goes to (called once, on the page's thread).
@@ -48,7 +50,29 @@ pub type BoardDone = Box<dyn FnOnce(Result<BoardResult, String>)>;
 /// The files of a live board run in the page's file system: the input files the testbench reads (in order: the control file, then the Force
 /// file), and the VCD the Worker's pieces are appended to.
 #[derive(Clone, Debug, Default, serde::Serialize)]
-pub struct LiveIo { pub inputs: Vec<String>, pub vcd: String }
+pub struct LiveIo {
+    pub inputs: Vec<String>, pub vcd: String,
+    /// run it in the fast engine (web/js/fast) when the design is in its checked set; otherwise Icarus runs it as always
+    pub fast: bool,
+}
+
+/// What the Worker said about the fast engine for the live run going on (or the last one).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum FastState {
+    /// not asked for, or no answer yet
+    #[default] None,
+    /// the design runs in the fast engine
+    On,
+    /// Icarus runs the design, for this reason
+    Off(String),
+}
+
+impl FastState {
+    /// The Worker's line: `on|<ms>` or `off|<reason>`.
+    pub fn of_line(s: &str) -> FastState {
+        match s.split_once('|') { Some(("on", _)) => FastState::On, Some(("off", why)) => FastState::Off(why.trim().to_string()), _ => FastState::None }
+    }
+}
 
 enum To { Flow(Sender<Event>), Board(BoardDone) }
 struct Pending { to: To, notify: Notify, dir: PathBuf, keep: usize }
@@ -56,6 +80,7 @@ struct Pending { to: To, notify: Notify, dir: PathBuf, keep: usize }
 thread_local! {
     static PENDING: RefCell<HashMap<u32, Pending>> = RefCell::new(HashMap::new());
     static LIVE: RefCell<HashMap<u32, LiveIo>> = RefCell::new(HashMap::new());
+    static FAST: RefCell<FastState> = const { RefCell::new(FastState::None) };
     static NEXT: Cell<u32> = const { Cell::new(1) };
 }
 
@@ -85,7 +110,7 @@ fn send(req: &FlowReq, dir: &Path, p: Pending, live: Option<LiveIo>) {
     let files = project_pack(dir);
     let live_json = live.as_ref().map_or(String::new(), |l| serde_json::to_string(l).unwrap_or_default());
     PENDING.with(|x| x.borrow_mut().insert(id, p));
-    if let Some(l) = live { LIVE.with(|x| x.borrow_mut().insert(id, l)); }
+    if let Some(l) = live { FAST.with(|x| *x.borrow_mut() = FastState::None); LIVE.with(|x| x.borrow_mut().insert(id, l)); }
     if let Err(e) = js_start(id, &json, &files, &live_json) {
         LIVE.with(|x| x.borrow_mut().remove(&id));
         if let Some(p) = PENDING.with(|x| x.borrow_mut().remove(&id)) {
@@ -183,6 +208,28 @@ pub fn similera_flow_stopped(id: u32) {
 pub fn similera_live_inputs(id: u32) -> Vec<u8> {
     let files: Vec<(String, Vec<u8>)> = LIVE.with(|x| x.borrow().get(&id).map_or(vec![], |l| l.inputs.iter().map(|p| (p.clone(), crate::fsx::read(p).unwrap_or_default())).collect()));
     webproto::pack(&files)
+}
+
+/// Whether the engine of SimileraWeb has arrived in this page; it is loaded in the background after the window has started.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FastLoad { /** this build has none */ Absent, /** percent */ Loading(u8), Ready, Failed(String) }
+
+pub fn fast_load() -> FastLoad {
+    let s = js_fast_status().ok().and_then(|v| v.as_string()).unwrap_or_default();
+    match s.split_once('|') {
+        Some(("failed", why)) => FastLoad::Failed(why.to_string()),
+        Some((_, n)) => FastLoad::Loading(n.parse().unwrap_or(0)),
+        None => match s.as_str() { "ready" => FastLoad::Ready, "absent" => FastLoad::Absent, _ => FastLoad::Loading(0) },
+    }
+}
+
+/// The fast engine's state for the shown live run.
+pub fn fast_state() -> FastState { FAST.with(|x| x.borrow().clone()) }
+
+/// Called by web/js/flow-client.js when the Worker says whether live run `id` goes in the fast engine.
+#[wasm_bindgen]
+pub fn similera_live_info(id: u32, text: &str) {
+    if LIVE.with(|x| x.borrow().contains_key(&id)) { FAST.with(|x| *x.borrow_mut() = FastState::of_line(text)); }
 }
 
 /// Called by web/js/flow-client.js with a piece of live run `id`'s VCD: appended to the page's copy of the VCD (the board pane reads it at its

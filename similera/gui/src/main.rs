@@ -85,7 +85,7 @@ enum Act {
     Split(Tab, bool), MoveToOther(Tab), CloseTab(Tab), ToggleSplit, /** U-8a: maximize this tab's pane (None: the focused pane); when a pane is maximized, restore the panes */ MaxPane(Option<Tab>),
     Run(Step), RunNoLint(Step), Lint, Device, Fsm, Mem, Timing, Cov, /** N-01: a step back for (VCD variable, time in ns); true: asked from the Cause panel */ Why(usize, f64, bool), Open(usize), Hardware, /** U-4a: a page of Settings; None: Application (its last page) */ Settings(Option<Section>), /** U-5: the Edit Project wizard */ EditProject, AddSource, Templates, Pins, Board, BoardDemo, SerialMonitor, ShowReports, ResetLayout, Save, SaveAll, Archive(bool, Option<PathBuf>), ExportVivado(Option<PathBuf>), NewTestbench(String), About, ToggleTheme, Stop, Find(bool),
     NewProject, /** U-6: the New Project wizard at this example (a Welcome card) */ NewFromExample(String), NewBoardPack, OpenProjectDlg, OpenProject(PathBuf), Welcome, /** G-05: Lab 1, the guided panel; the page */ Lab, LabPage, /** Make Submission after Save All (true: replace the zip) */ LabSubmit(bool), /** Finish and clear, Save for later and clear: delete the project and these files for good */ LabClear(Vec<PathBuf>), /** Lab PC mode: open a saved project (.simlock or .zip) */ OpenSaved, SetTop(usize), Jump(String, usize), JumpKeep(String, usize), ShowSim, ShowWave,
-    WaveOpenVcd(bool), WaveSaveVcd(bool), WaveCompareVcd(bool), WavePorts, WaveCursors(u8), ToggleFull, ToggleRibbon, FontReset, FontStep(f32), SetTheme(String), TogglePin, ToggleDock(docks::Side), UsbHelp,
+    WaveOpenVcd(bool), WaveSaveVcd(bool), WaveCompareVcd(bool), WavePorts, WaveCursors(u8), ToggleFull, ToggleRibbon, FontReset, FontStep(f32), SetTheme(String), TogglePin, ToggleDock(docks::Side), UsbHelp, LiveHelp,
     CheckEnv, Schematic, SchemProbe(Vec<String>), SchemSelect(String), SimNet(Option<String>),
     NewSchematic, SimSchematic(usize),
     /// U-2 + U-3a: a Board Simulation command (the ribbon's Board Sim tab); show the Cause panel; show a sub-tab of Output
@@ -171,6 +171,7 @@ struct Shell {
     win_settings: bool,
     win_about: bool,
     win_usb_help: bool,            // Help > USB driver for the board (core::drivers; DEC-105)
+    win_live_help: bool,           // Help > Live board runs and their speed (core::livehelp)
     win_open: bool,
     tpl: ui_templates::State,      // Language Templates dialog (GB-T1)
     wiz: ui_wizard::State,         // New Project wizard (GB-W1)
@@ -189,6 +190,7 @@ struct Shell {
     insert: Option<String>,        // text a template wants inserted at the caret of the active editor (applied by editor_panel)
     cur_chars: (usize, usize, usize), // (document, anchor, caret): selection of the last focused editor as character indices, kept by editor_panel
     undo: docviews::UndoShare,     // GS-15: one undo history per document, held by the view the user works in
+    ed_path: std::collections::HashMap<egui::Id, PathBuf>, // the file each editor view showed last: its undo history is dropped when the view shows another file
     active_view: (usize, u8),      // GS-15: the editor view the user works in (document, view number; 0 = the first view): the target of Find, templates, Save
     drawn_views: Vec<(usize, u8)>, // GS-15: the editor views drawn in the current frame (collected by editor_panel, cleared by the frame loop)
     jump_view: Option<(usize, u8)>, // GS-15: the view a pending jump (click on a message) is meant for; None = the first view that is drawn
@@ -288,8 +290,8 @@ impl Shell {
             sch: Default::default(), sch_refs: Default::default(), sch_seq: 0, sch_posted: Default::default(), sch_conflict: None, vwf_dut: None,
             wave: wave::Wave::new("Waveform", true), simwave: wave::Wave::new("Simulation", false), sec_open: [true; 6], src_open: [true; 3], job: None, lint_job: None, lint_pending: None, dev: Default::default(), fsm: ui_fsm::State::new(), mem: Default::default(), timing: Default::default(), cov: Default::default(), cause: Default::default(), live: Default::default(), running: None,
             run_started: Instant::now(), steps_done: 0, cancelled: false, state: [None; 5], acts: vec![], stepst: vec![], stepst_at: None, find: Find { open: false, replace: false, text: String::new(), repl: String::new(), idx: 0, focus: false },
-            cur: (1, 1), active_doc: 0, start: Instant::now(), win_settings: false, win_about: false, win_usb_help: false, win_open: false,
-            tpl: Default::default(), wiz: ui_wizard::State::new(&root.display().to_string()), readme: None, lab: lab1::State::default(), labpc: labpc::Session::default(), ta: ui_ta::State::default(), ep: Default::default(), maxed: None, tab_rects: vec![], packs: Default::default(), nbw: Default::default(), doc: Default::default(), renderer: None, step_help: None, insert: None, cur_chars: (usize::MAX, 0, 0), undo: Default::default(), active_view: (0, 0), drawn_views: vec![], jump_view: None, last_central: None, central_w: f32::NAN, central_n: 1, sync_y: None, sync_hover: None, hover_cur: None, open_path: String::new(), fonts_note, toasts: vec![], markers: vec![], jump: None, settings_dirty: false, ppp: 1.0, dbg_dbl: 0, dbg_in: [0; 5], dbg_pos: String::new(), hwnd: 0, logo: None, logo_full: None, logo_wm: None, logo_anim: logo::LogoAnim::new(),ribbon_tab: 0, ribbon_overlay: false, ribbon_strip: Rect::ZERO, ribbon_h: 0.0, dock_h: 0.0,
+            cur: (1, 1), active_doc: 0, start: Instant::now(), win_settings: false, win_about: false, win_usb_help: false, win_live_help: false, win_open: false,
+            tpl: Default::default(), wiz: ui_wizard::State::new(&root.display().to_string()), readme: None, lab: lab1::State::default(), labpc: labpc::Session::default(), ta: ui_ta::State::default(), ep: Default::default(), maxed: None, tab_rects: vec![], packs: Default::default(), nbw: Default::default(), doc: Default::default(), renderer: None, step_help: None, insert: None, cur_chars: (usize::MAX, 0, 0), undo: Default::default(), ed_path: Default::default(), active_view: (0, 0), drawn_views: vec![], jump_view: None, last_central: None, central_w: f32::NAN, central_n: 1, sync_y: None, sync_hover: None, hover_cur: None, open_path: String::new(), fonts_note, toasts: vec![], markers: vec![], jump: None, settings_dirty: false, ppp: 1.0, dbg_dbl: 0, dbg_in: [0; 5], dbg_pos: String::new(), hwnd: 0, logo: None, logo_full: None, logo_wm: None, logo_anim: logo::LogoAnim::new(),ribbon_tab: 0, ribbon_overlay: false, ribbon_strip: Rect::ZERO, ribbon_h: 0.0, dock_h: 0.0,
             addsrc: Default::default(), disk: Default::default(),
         };
         s.apply_schem_cfg();
@@ -623,7 +625,7 @@ impl Shell {
     fn invalidate(&mut self) { self.state[1] = None; self.state[2] = None; self.state[3] = None; }
     /// Hands the schematic its Settings entries (start level, wheel, wires, cluster cap).
     /// The live options of Board Simulation from the settings.
-    fn apply_board_cfg(&mut self) { self.board.sim.live_refresh = self.cfg.live_refresh; self.board.sim.live_low_prio = self.cfg.live_low_prio; self.board.sim.wave_coarse = self.cfg.board_wave_coarse; self.board.sim.keys = self.cfg.board_keys; self.board.sim.all_parts = self.cfg.board_all_parts; self.board.sim.strip = self.cfg.board_strip; self.board.sim.arrows_ps2 = self.cfg.board_arrows_ps2; self.board.sim.engine = similera_core::boardsim::Engine::from_key(&self.cfg.board_engine); }
+    fn apply_board_cfg(&mut self) { self.board.sim.live_refresh = self.cfg.live_refresh; self.board.sim.live_low_prio = self.cfg.live_low_prio; self.board.sim.wave_coarse = self.cfg.board_wave_coarse; self.board.sim.fast = self.cfg.board_fast; self.board.sim.keys = self.cfg.board_keys; self.board.sim.all_parts = self.cfg.board_all_parts; self.board.sim.strip = self.cfg.board_strip; self.board.sim.arrows_ps2 = self.cfg.board_arrows_ps2; self.board.sim.engine = similera_core::boardsim::Engine::from_key(&self.cfg.board_engine); }
     fn apply_schem_cfg(&mut self) { let c = &self.cfg; self.schem.apply_settings(&c.schem_detail, c.schem_wheel_scroll, c.schem_all_wires, c.schem_cluster_cap); }
 
     /// Tool paths: the bundle layout of the core, with the per-tool overrides of Settings applied on top.
@@ -1574,6 +1576,11 @@ fn editor_panel(ui: &mut Ui, s: &mut Shell, i: usize, view: u8) {
     let name = s.proj.docs[i].name.clone();
     let id = if view == 0 { egui::Id::new(("ed", i)) } else { egui::Id::new(("ed", i, view)) };
     let ctx = ui.ctx().clone();
+    // The views are numbered by document, and the numbers mean other files after another project was opened or the list of files changed. egui keeps
+    // the undo history with the view: without this, Ctrl+Z put the text of the earlier file into this one.
+    if s.ed_path.get(&id) != Some(&s.proj.docs[i].path) {
+        if s.ed_path.insert(id, s.proj.docs[i].path.clone()).is_some() { egui::text_edit::TextEditState::default().store(&ctx, id); }
+    }
     // the view the user works in: the one with the keyboard focus, or the one just clicked; Find, templates and Save act on its document. It takes over the undo history.
     s.drawn_views.push((i, view));
     let pressed_here = ctx.input(|x| x.pointer.any_pressed() && x.pointer.interact_pos().map_or(false, |q| ui.max_rect().contains(q)));
@@ -2105,6 +2112,7 @@ impl App {
                 if ui.button("Welcome").clicked() { self.s.acts.push(Act::Welcome); ui.close(); }
                 if ui.button("Lab 1 walkthrough (guided)").on_hover_text("Steps with buttons and ticks, from the led4 example to the board").clicked() { self.s.acts.push(Act::Lab); ui.close(); }
                 if ui.button("Lab 1 walkthrough (page)").on_hover_text("The same steps as text to read").clicked() { self.s.acts.push(Act::LabPage); ui.close(); }
+                if ui.button(similera_core::livehelp::LIVE_HELP_TITLE).clicked() { self.s.acts.push(Act::LiveHelp); ui.close(); }
                 if ui.button(similera_core::drivers::USB_HELP_TITLE).clicked() { self.s.acts.push(Act::UsbHelp); ui.close(); }
                 if ui.button(format!("About {}", similera_core::PRODUCT)).clicked() { self.s.acts.push(Act::About); ui.close(); }
             });
@@ -2198,6 +2206,7 @@ impl App {
 
     /// Shows a tab that belongs in the central area (the schematic): when it is closed it opens in the last-active central pane, not in the pane that has the focus now (a click on a Flow Navigator row has put the focus on the left pane, which is far too narrow for a diagram).
     fn show_central_tab(&mut self, t: Tab) {
+        if self.s.maxed == Some(t) && self.dock.find_tab(&t).is_some() { return; }   // shown already, alone: it stays maximized
         self.restore_panes();
         if self.dock.find_tab(&t).is_none() {
             let anchor = self.s.last_central.and_then(|a| self.dock.find_tab(&a)).or_else(|| [Tab::Waveform, Tab::Welcome, Tab::SimView].into_iter().find_map(|a| self.dock.find_tab(&a)));
@@ -2873,6 +2882,7 @@ impl App {
                 Act::Pins => self.show_tab_in_right(Tab::Pins),
                 Act::About => self.s.win_about = true,
                 Act::UsbHelp => self.s.win_usb_help = true,
+                Act::LiveHelp => self.s.win_live_help = true,
                 Act::FontReset => self.s.set_editor_pt(14.0),
                 Act::FontStep(d) => { let v = self.s.cfg.editor_pt + d; self.s.set_editor_pt(v); }
                 Act::ToggleRibbon => { self.s.cfg.ribbon_collapsed = !self.s.cfg.ribbon_collapsed; self.s.ribbon_overlay = false; self.s.cfg.save(); }
@@ -3209,6 +3219,18 @@ impl App {
                 for u in [similera_core::drivers::FTDI_DRIVER_URL, similera_core::drivers::DIGILENT_URL, similera_core::drivers::ZADIG_URL] { ui.hyperlink_to(u, u); }
             });
             self.s.win_usb_help = open;
+        }
+        if self.s.win_live_help {
+            let title = similera_core::livehelp::LIVE_HELP_TITLE;
+            let mut open = !crate::esc_top(ctx, title);
+            egui::Window::new(title).id(egui::Id::new(title)).open(&mut open).collapsible(false).vscroll(true).max_width(560.0).max_height((ctx.content_rect().height() - 24.0).max(120.0)).constrain_to(ctx.content_rect().shrink(8.0)).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
+                for sec in similera_core::livehelp::live_help(web::WEB) {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(sec.heading).strong());
+                    for para in sec.body.split('\n') { ui.add(egui::Label::new(para).wrap()); }
+                }
+            });
+            self.s.win_live_help = open;
         }
         { let o = self.s.doctor_opts(); ui_doctor::show(ctx, &mut self.s.doc, &p, &|| o.clone()); }
         if let ui_ta::Out::Open(zip) = ui_ta::show(ctx, &p, &mut self.s.ta) { self.ta_open(&zip); }
@@ -3862,7 +3884,7 @@ fn ribbon_groups(tab: usize) -> Vec<RGroup> {
                 small(Rc::Board(B::Icarus), Icon::Play, Accent, "Icarus", ""),
                 small(Rc::Board(B::Verilator), Icon::Gear, Accent, "Verilator", ""),
                 small(Rc::Board(B::RunSettings), Icon::Clock, Accent, "Run length", ""),
-            ]),
+            ].into_iter().flat_map(|b| { let web = web::WEB && matches!(b.cmd, Rc::Board(B::Icarus)); std::iter::once(b).chain(web.then(|| small(Rc::Board(B::SimileraWeb), Icon::Live, Accent, web::SWEB, ""))) }).collect()),
             group("Board", vec![
                 big(Rc::Board(B::ShowBoard), Icon::Chip, Ok, "Show Board", ""),
                 small(Rc::Board(B::Demo), Icon::Sun, Accent, "Demo", ""),
@@ -4074,7 +4096,7 @@ fn ribbon_big(ui: &mut Ui, p: &Palette, ic: Icon, icol: Color32, label: &str, en
 enum Mark { None, Check, Radio }
 fn mark_of(c: Rc) -> Mark {
     use ui_board::BoardCmd as B;
-    match c { Rc::Board(B::NetlistCmp | B::Keyboard | B::Force | B::Demo | B::RunSettings) => Mark::Check, Rc::Board(B::Icarus | B::Verilator) => Mark::Radio, _ => Mark::None }
+    match c { Rc::Board(B::NetlistCmp | B::Keyboard | B::Force | B::Demo | B::RunSettings) => Mark::Check, Rc::Board(B::Icarus | B::SimileraWeb | B::Verilator) => Mark::Radio, _ => Mark::None }
 }
 
 /// A small ribbon button (icon beside the label), three to a column; `on`: its option is on (`mark` a checkbox or a radio dot), or for a
@@ -4550,8 +4572,9 @@ impl eframe::App for App {
             if let Err(e) = self.s.proj.save_proj_file() { self.s.say(Sev::Error, "flow", format!("cannot save the project file: {e}")); }
         }
         self.s.board.sim.pgo = similera_core::boardsim::pgo_of(&self.s.proj);
+        if web::WEB && web::sweb().loading.is_some() { ctx.request_repaint_after(std::time::Duration::from_millis(500)); }   // how much of SimileraWeb has been loaded
         self.s.refresh_steps(false);   // U-3b: the build steps' state for the navigator and the ribbon (read again every 2 s)
-        if std::mem::take(&mut self.s.board.sim.live_cfg_changed) { self.s.cfg.live_refresh = self.s.board.sim.live_refresh; self.s.cfg.live_low_prio = self.s.board.sim.live_low_prio; self.s.cfg.board_wave_coarse = self.s.board.sim.wave_coarse; self.s.cfg.board_keys = self.s.board.sim.keys; self.s.cfg.board_all_parts = self.s.board.sim.all_parts; self.s.cfg.board_strip = self.s.board.sim.strip; self.s.cfg.board_arrows_ps2 = self.s.board.sim.arrows_ps2; self.s.cfg.board_engine = self.s.board.sim.engine.key().into(); self.s.settings_dirty = true; }
+        if std::mem::take(&mut self.s.board.sim.live_cfg_changed) { self.s.cfg.live_refresh = self.s.board.sim.live_refresh; self.s.cfg.live_low_prio = self.s.board.sim.live_low_prio; self.s.cfg.board_wave_coarse = self.s.board.sim.wave_coarse; self.s.cfg.board_fast = self.s.board.sim.fast; self.s.cfg.board_keys = self.s.board.sim.keys; self.s.cfg.board_all_parts = self.s.board.sim.all_parts; self.s.cfg.board_strip = self.s.board.sim.strip; self.s.cfg.board_arrows_ps2 = self.s.board.sim.arrows_ps2; self.s.cfg.board_engine = self.s.board.sim.engine.key().into(); self.s.settings_dirty = true; }
         // 'keep on top' (default off, for this run only): applied when the wanted state changes, so a window that is not pinned is explicitly put
         // back among the others, and a maximized or full-screen window never hides the windows the user opens from the taskbar
         if self.hwnd != 0 {
@@ -4640,6 +4663,7 @@ impl eframe::App for App {
                     x if x.starts_with("newboard=") => { let a: Vec<&str> = x["newboard=".len()..].split('|').collect(); let tl = self.s.tools(); self.s.packs.ensure(&tl); self.s.nbw.demo_fill(&a); }
                     "about" => self.s.win_about = true,
                     "usbhelp" => self.s.win_usb_help = true,
+                    "livehelp" => self.s.win_live_help = true,
                     "doctor" => self.s.acts.push(Act::CheckEnv),
                     x if x.starts_with("stephelp=") => { ctx.data_mut(|d| d.insert_temp(egui::Id::new(STEP_HELP_ID), x["stephelp=".len()..].to_string())); }
                     x if x.starts_with("simnet_mut=") => self.s.acts.push(Act::SimNet(Some(x["simnet_mut=".len()..].to_string()))),
@@ -5426,6 +5450,34 @@ mod max_pane_tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Ctrl+Z in a project opened after another one never brings back text of the other project (the editors are numbered, and the numbers start again).
+    #[test]
+    fn undo_does_not_cross_projects() {
+        let (_g, mut app, ctx, root, w) = test_app("undoproj", W);
+        let q = root.join("q"); similera_core::fsx::create_dir_all(&q).unwrap();
+        similera_core::fsx::write(q.join("led4.v"), "module other (input wire a, output wire y);\n  assign y = a;\nendmodule\n").unwrap();
+        similera_core::fsx::write(q.join("similera.proj"), "format=1\nname=q\ntop=other\npart=xc7a100tcsg324-1\n").unwrap();
+        let i = app.s.proj.top_doc().unwrap();
+        frames(&ctx, &mut app, w, 0.0, 6);
+        let id = egui::Id::new(("ed", i));
+        ctx.memory_mut(|m| m.request_focus(id));
+        frames(&ctx, &mut app, w, 1.0, 20);
+        app.open_project(&q);
+        let j = app.s.proj.top_doc().unwrap();
+        let text = app.s.proj.docs[j].text.clone();
+        frames(&ctx, &mut app, w, 4.0, 20);
+        let id = egui::Id::new(("ed", j));
+        ctx.memory_mut(|m| m.request_focus(id));
+        frames(&ctx, &mut app, w, 7.0, 20);
+        for t in 0..3 {
+            frame(&ctx, &mut app, w, 10.0 + t as f64, vec![egui::Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
+            frames(&ctx, &mut app, w, 10.1 + t as f64, 3);
+        }
+        assert_eq!(app.s.proj.docs[j].text, text, "undo brought back text of the project that was open before");
+        std::env::remove_var("SIMILERA_CONFIG_DIR");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// The first start's example has a folder of its own and is no recent project until it was used; an older led4 in the projects folder is
     /// opened as before.
     #[test]
@@ -5556,6 +5608,38 @@ mod max_pane_tests {
         docks::remove_tabs(&mut app.dock, &|t| *t == Tab::Waveform);
         frames(&ctx, &mut app, w, 4.0, 1);
         assert_eq!(app.s.maxed, None);
+        done(&root);
+    }
+
+    /// Author 2026-12-29: with the board maximized, a command of the ribbon that is shown in the board's pane (the choice of the simulator, Live,
+    /// Stop, ...) keeps it maximized; with another tab maximized the panes come back and the board is shown, and so they do for the Serial Monitor.
+    #[test]
+    fn u8_board_stays_maximized_for_the_ribbons_board_commands() {
+        use ui_board::BoardCmd as B;
+        let (_g, mut app, ctx, root, w) = test_app("boardmax", W);
+        // the command carried out, then what the frame does after its commands (App::ui)
+        let run = |app: &mut App, c: B, t: f64| {
+            app.s.acts.push(Act::BoardCmd(c));
+            let before = app.active_tabs();
+            app.handle(&ctx);
+            assert!(!app.s.acts.iter().any(|a| matches!(a, Act::BoardCmd(_))), "{c:?} was carried out");
+            if app.s.maxed.is_some() && app.active_tabs() != before { app.restore_panes(); }
+            frames(&ctx, app, w, t, 3);
+        };
+        app.show_central_tab(Tab::Board);
+        frames(&ctx, &mut app, w, 1.0, 3);
+        app.toggle_max(Some(Tab::Board));
+        for (i, c) in [B::Verilator, B::Icarus, B::SimileraWeb, B::Icarus, B::RunSettings, B::Demo, B::Keyboard, B::ShowBoard, B::Live, B::Stop].into_iter().enumerate() {
+            run(&mut app, c, 2.0 + i as f64);
+            assert_eq!(app.s.maxed, Some(Tab::Board), "after {c:?}");
+        }
+        assert!(app.s.board.sim.fast == false && app.s.board.sim.show_settings, "the commands had their effect");
+        run(&mut app, B::Serial, 20.0);
+        app.handle(&ctx);   // the Serial Monitor is a command of its own
+        assert_eq!(app.s.maxed, None, "the Serial Monitor is another pane");
+        app.toggle_max(Some(Tab::Waveform));
+        run(&mut app, B::Icarus, 30.0);
+        assert!(app.s.maxed.is_none() && app.active_tabs().contains(&Tab::Board), "the board is shown");
         done(&root);
     }
 

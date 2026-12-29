@@ -78,7 +78,8 @@ export const LIVE_POST_MS = 40;
 // The Worker's side of one run: `fn()` runs the request; when `live` ({ sab, inputs, vcd }) is given, the tool host
 // (globalThis.simileraHost, host.js) gets the live hooks while it runs and the VCD pieces go to `post(chunk)`, at most every `postMs`
 // and the rest before the function returns. Used by flow-worker.js and the Node test.
-export function runLive(live, post, fn, postMs = LIVE_POST_MS) {
+// `fast` (optional): the fast engine for this run ({ celox, compile, run, Refused, info(text) } or { error }, host.js fastRun).
+export function runLive(live, post, fn, postMs = LIVE_POST_MS, fast = null) {
   const host = globalThis.simileraHost;
   if (!live || !host) return fn();
   let parts = [], n = 0, last = performance.now();
@@ -93,5 +94,6 @@ export function runLive(live, post, fn, postMs = LIVE_POST_MS) {
     parts.push(b); n += b.length;
     if (performance.now() - last >= postMs) flush();
   });
+  host.live.fast = fast;
   try { return fn(); } finally { flush(); host.live = null; }
 }

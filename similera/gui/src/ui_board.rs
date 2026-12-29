@@ -477,6 +477,8 @@ pub struct Sim {
     pub live_low_prio: bool,
     /// report 74: Verilator's fast path records the outputs every 4 clocks (RunOpts::coarse_wave); the design is still simulated exactly
     pub wave_coarse: bool,
+    /// SIMILERA Web: live runs use the fast engine when the design is in its checked set (saved in the settings; off by default)
+    pub fast: bool,
     /// report 74: the project asks for a profile-guided Verilator build (project key board_pgo, shown here; `pgo_changed`: the user changed it)
     pub pgo: bool,
     pub pgo_changed: bool,
@@ -605,7 +607,7 @@ pub const LIVE_AUTO_SHARE: f32 = 0.15;
 impl Default for Sim {
     fn default() -> Self {
         Sim { timeline: Timeline::default(), run_txt: "10ms".into(), press_txt: "1ms".into(), params: vec![], params_for: String::new(), set_inputs: false, cursor_ns: 0, playing: false, speed: 3,
-              job: None, netlist_cmp: false, forces: vec![], show_force: false, force_new: String::new(), force_cands: None, replay: None, changes: vec![], ran_with: None, ran_src: None, flash: None, blocked: false, sends: vec![], baud_txt: boardsim::DEFAULT_BAUD.to_string(), send_txt: String::new(), serial: None, log: vec![], status: String::new(), last: None, window_ns: boardsim::PERSIST_WINDOW_NS, threshold: boardsim::PERSIST_THRESHOLD, eol: 1, serial_all: false, cursor_to_end: false, runs: 0, want_live: false, follow: true, shown_live: false, live_read_us: 0, live_refresh: 0, live_low_prio: true, wave_coarse: false, pgo: false, pgo_changed: false, live_cfg_changed: false, frame_cpu_ms: 0.0, show_settings: crate::web::WEB, all_parts: false, strip: true, keys: false, arrows_ps2: false, ps2_held: vec![], ps2_shift: false, ps2_type_txt: String::new(), ps2_log: None, mouse_bound: false, mouse_grabbed: false, mouse_pad: None, mouse_frac: (0.0, 0.0, 0.0), mouse_btn: 0, mouse_move_txt: "10,0".into(), keys_down: 0, engine: boardsim::Engine::Icarus, vlt: VltState::Unknown, vlt_checked: None, want_build: false, want_wave: false,
+              job: None, netlist_cmp: false, forces: vec![], show_force: false, force_new: String::new(), force_cands: None, replay: None, changes: vec![], ran_with: None, ran_src: None, flash: None, blocked: false, sends: vec![], baud_txt: boardsim::DEFAULT_BAUD.to_string(), send_txt: String::new(), serial: None, log: vec![], status: String::new(), last: None, window_ns: boardsim::PERSIST_WINDOW_NS, threshold: boardsim::PERSIST_THRESHOLD, eol: 1, serial_all: false, cursor_to_end: false, runs: 0, want_live: false, follow: true, shown_live: false, live_read_us: 0, live_refresh: 0, live_low_prio: true, wave_coarse: false, fast: false, pgo: false, pgo_changed: false, live_cfg_changed: false, frame_cpu_ms: 0.0, show_settings: crate::web::WEB, all_parts: false, strip: true, keys: false, arrows_ps2: false, ps2_held: vec![], ps2_shift: false, ps2_type_txt: String::new(), ps2_log: None, mouse_bound: false, mouse_grabbed: false, mouse_pad: None, mouse_frac: (0.0, 0.0, 0.0), mouse_btn: 0, mouse_move_txt: "10,0".into(), keys_down: 0, engine: boardsim::Engine::Icarus, vlt: VltState::Unknown, vlt_checked: None, want_build: false, want_wave: false,
               proj_dir: Default::default(), sd_build: None, sd_log: None, sd_path_txt: String::new(), sd_blank_mib: 64, xadc_build: None, xadc_log: Default::default(),
               qspi_build: None, qspi_log: None, qspi_jnl: None, qspi_file_txt: String::new(), qspi_addr_txt: "400000".into(), qspi_addr: 0x400000, qspi_view: None,
               eth_build: None, eth_log: None, eth_jnl: None, eth_sel: None, eth_kind: 0, eth_args: String::new(), eth_badfcs: false, eth_rxer_txt: String::new(),
@@ -622,6 +624,8 @@ impl Sim {
         if self.engine != e { self.engine = e; self.live_cfg_changed = true; }
         self.vlt_checked = None;
     }
+    /// SIMILERA Web: live runs in SimileraWeb (true) or in Icarus.
+    pub fn set_fast(&mut self, on: bool) { if self.fast != on { self.fast = on; self.live_cfg_changed = true; } }
     /// A check of the Verilator build state is due (Verilator chosen, nothing running, the last check a second ago or more).
     pub fn vlt_check_due(&self) -> bool { self.engine == boardsim::Engine::Verilator && self.job.is_none() && self.vlt_checked.map_or(true, |t| t.elapsed().as_millis() >= 1000) }
     /// Simulate and Live can start: always with Icarus; with Verilator once the program is built.
@@ -1207,6 +1211,7 @@ impl Sim {
         if let Some(v) = c.strip_prefix("unforce=") { if !self.live() { self.forces.retain(|r| r.path != v); } return false; }
         if let Some(v) = c.strip_prefix("lowprio=") { self.live_low_prio = v == "on"; self.live_cfg_changed = true; return false; }
         if let Some(v) = c.strip_prefix("pgo=") { self.pgo = v == "on"; self.pgo_changed = true; return false; }
+        if let Some(v) = c.strip_prefix("fast=") { self.fast = v == "on"; self.live_cfg_changed = true; return false; }
         if let Some(v) = c.strip_prefix("wave=") { self.wave_coarse = v == "coarse"; self.live_cfg_changed = true; return false; }
         if let Some(v) = c.strip_prefix("follow=") { self.follow = v == "on"; return false; }
         if let Some(v) = c.strip_prefix("keys=") { self.keys = v == "on"; self.live_cfg_changed = true; return false; }
@@ -1460,7 +1465,7 @@ pub fn start_run(st: &mut State, ctx: &egui::Context, proj: &mut Project, tools:
         let notify: similera_core::flow::Notify = { let c = ctx.clone(); Arc::new(move || c.request_repaint()) };
         let (txd, wmap) = (tx.clone(), map.clone());
         let fwd = similera_core::exec::fwd;
-        let io = live_job.as_ref().map(|l| similera_core::webclient::LiveIo { inputs: vec![fwd(&l.ctl), fwd(&l.force_file)], vcd: fwd(&l.vcd) });
+        let io = live_job.as_ref().map(|l| similera_core::webclient::LiveIo { inputs: vec![fwd(&l.ctl), fwd(&l.force_file)], vcd: fwd(&l.vcd), fast: st.sim.fast });
         similera_core::webclient::start_board(notify, &proj.dir, keep, req, io, Box::new(move |r| {
             let r = r.and_then(|b| {
                 for l in &b.log { let _ = txd.send(SimEv::Log(l.clone())); }
@@ -2199,7 +2204,7 @@ pub fn serial_monitor(ui: &mut Ui, p: &Palette, st: &mut State, proj: &Project) 
 /// A command of Board Simulation. The pane's run buttons and the ribbon's Board Sim tab take their enable state and tip from the same list
 /// (`sim_cmds`, `board_commands`); `board_cmd` carries one out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BoardCmd { Simulate, Live, Build, Stop, Replay, NetlistCmp, Icarus, Verilator, RunSettings, ShowBoard, Demo, OpenWave, Checks, Keyboard, ClearInputs, Force, Serial }
+pub enum BoardCmd { Simulate, Live, Build, Stop, Replay, NetlistCmp, Icarus, /** SIMILERA Web only */ SimileraWeb, Verilator, RunSettings, ShowBoard, Demo, OpenWave, Checks, Keyboard, ClearInputs, Force, Serial }
 
 /// A command with its state: enabled, on (a toggle), its label and its tip (with the reason when it is disabled).
 #[derive(Clone, Debug, PartialEq)]
@@ -2253,11 +2258,14 @@ pub fn sim_cmds(sim: &Sim, has_board: bool, has_map: bool, blocked: bool) -> Vec
             match x.cmd {
                 Build => x.tip = crate::web::tip(&x.tip, crate::web::Need::BoardSim),
                 Live => if let Some(w) = &live_why { x.tip = format!("{}\n\n[{}] {}", x.tip, crate::web::LIVE_CODE, crate::web::live_text(w)); },
-                Verilator => { x.enabled = false; x.tip = "Verilator is not available in SIMILERA Web: the browser simulates the board with Icarus Verilog.".into(); }
+                Verilator => { x.enabled = false; x.tip = crate::web::VERILATOR_TIP.into(); }
+                Icarus => x.on = !sim.fast,
                 NetlistCmp => { x.enabled = false; x.tip = crate::web::tip(&x.tip, crate::web::Need::SimNet); }
                 _ => {}
             }
         }
+        let s = crate::web::sweb();
+        v.push(CmdState { cmd: SimileraWeb, enabled: s.ready && !running, on: sim.fast, label: crate::web::SWEB.into(), tip: if s.ready && running { "The simulator cannot change during a run or a build.".into() } else { s.tip } });
     }
     v
 }
@@ -2304,10 +2312,11 @@ pub fn board_cmd(st: &mut State, cmd: BoardCmd) -> Out {
             sim.playing = !sim.playing;
             if sim.playing { sim.follow = false; }
         }
-        // SIMILERA Web: Icarus only, no netlist compare (sim_cmds greys them out)
+        // SIMILERA Web: no Verilator and no netlist compare (sim_cmds greys them out)
         NetlistCmp | Verilator if crate::web::WEB => {}
         NetlistCmp => sim.netlist_cmp = !sim.netlist_cmp,
-        Icarus => sim.set_engine(boardsim::Engine::Icarus),
+        Icarus => { sim.set_engine(boardsim::Engine::Icarus); sim.set_fast(false); }
+        SimileraWeb => sim.set_fast(true),
         Verilator => { sim.set_engine(boardsim::Engine::Verilator); sim.netlist_cmp = false; }
         RunSettings => sim.show_settings = !sim.show_settings,
         ShowBoard | Checks => {}
@@ -2339,6 +2348,7 @@ fn run_settings(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: Option<&BoardMap>,
         }
         if sim.live() {
             ui.label(RichText::new(format!("LIVE {}", sim.replay.as_ref().map_or("0 ns".to_string(), |r| fmt_ns_fixed(r.end_ns)))).monospace().color(p.ok).strong()).on_hover_text("Simulated time so far");
+            if let Some((text, tip)) = crate::web::fast_note(sim.fast) { ui.label(RichText::new(text).color(p.dim)).on_hover_text(tip); }
             if let Some(r) = sim.live_rate() {
                 ui.label(RichText::new(live_speed_text(r)).color(p.dim)).on_hover_text("Simulated time per second of wall time, measured since the first picture of this run. An input takes effect at the next poll of the testbench (every 200 us of simulated time).");
             }
@@ -2492,9 +2502,19 @@ fn engine_switch(ui: &mut Ui, p: &Palette, sim: &mut Sim) {
     egui::Frame::new().stroke(Stroke::new(1.0, p.border)).corner_radius(4.0).inner_margin(egui::Margin::symmetric(2, 0)).show(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.add_enabled_ui(idle, |ui| {
-            ui.selectable_value(&mut e, Engine::Icarus, "Icarus").on_hover_text("Icarus Verilog: interprets the design; Simulate and Live start at once.").on_disabled_hover_text("The simulator cannot change during a run or a build");
-            // SIMILERA Web: Icarus only (there is no Verilator in the browser)
-            if !crate::web::WEB {
+            let on = e == Engine::Icarus && !(crate::web::WEB && sim.fast);
+            if ui.add(egui::Button::selectable(on, "Icarus")).on_hover_text("Icarus Verilog: interprets the design; Simulate and Live start at once.").on_disabled_hover_text("The simulator cannot change during a run or a build").clicked() { e = Engine::Icarus; sim.set_fast(false); }
+            // SIMILERA Web: Icarus or SimileraWeb (for live runs, once it has been loaded); Verilator is shown, but needs the desktop
+            if crate::web::WEB {
+                let s = crate::web::sweb();
+                let r = ui.add_enabled(s.ready, egui::Button::selectable(sim.fast, crate::web::SWEB)).on_hover_text(&s.tip).on_disabled_hover_text(&s.tip);
+                if let Some(f) = s.loading {   // a thin line under the name: how much of it has been loaded
+                    let (a, b) = (r.rect.left() + 6.0, r.rect.right() - 6.0);
+                    for (to, c) in [(b, ui.visuals().widgets.noninteractive.bg_stroke.color), (a + (b - a) * f, ui.visuals().hyperlink_color)] { ui.painter().hline(a..=to, r.rect.bottom() - 2.0, egui::Stroke::new(2.0, c)); }
+                }
+                if r.clicked() { sim.set_fast(true); }
+                ui.add_enabled(false, egui::Button::selectable(false, "Verilator")).on_disabled_hover_text(crate::web::VERILATOR_TIP);
+            } else {
                 let warn = matches!(sim.vlt, VltState::NoTools(_)) && e == Engine::Verilator;
                 ui.selectable_value(&mut e, Engine::Verilator, if warn { RichText::new("Verilator").color(p.warn) } else { RichText::new("Verilator") }).on_hover_text(vtip).on_disabled_hover_text("The simulator cannot change during a run or a build");
             }
@@ -3734,6 +3754,8 @@ mod tests {
         assert!(!s.test_cmd("refresh=500", None) && s.live_cfg_changed);
         assert_eq!(s.live_interval_ms(), 500);
         assert!(!s.test_cmd("lowprio=off", None) && !s.live_low_prio);
+        // the fast engine of SIMILERA Web is off until it is switched on
+        assert!(!s.fast && !s.test_cmd("fast=on", None) && s.fast && s.live_cfg_changed);
         assert!(!s.test_cmd("refresh=auto", None));
         assert_eq!(s.live_interval_ms(), 1000);
     }

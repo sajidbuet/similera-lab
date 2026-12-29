@@ -424,11 +424,11 @@ fix: Load without the flash option. The design is then active until the board is
 ## HW-006 no-fpga-on-chain
 title: The board's USB chip answers, but no FPGA does
 what: The programmer can open the board's USB programming chip, but nothing answers when it asks the JTAG chain for the FPGA, so there is nothing to load a design into.
-why: Usually the board's power switch is off or the board is powered from a source that is not on, or the programming-mode jumper is not set to JTAG (for example it is set to boot from flash or from a card). A poor USB cable or a loose connection can do the same.
-fix: Check that the board's power switch is on and its power LED lights. Check that the programming-mode jumper is set to JTAG. Unplug and plug the USB cable (use a data cable in the PROG port), then press Detect or Re-check again. Building and simulating work without a board.
+why: Usually the board's power switch is off or the board is powered from a source that is not on, or its power-source jumper does not fit the way it is powered (on the Nexys A7: JP3 on USB). A poor USB cable or a loose connection can do the same.
+fix: Check that the board's power switch is on and its power LED lights. If the board has a power-source jumper, check that it is set to USB (JP3 on the Nexys A7). The programming-mode jumper of the Nexys A7 does not matter for this: JTAG works at every setting. Unplug and plug the USB cable (use a data cable in the PROG port), then press Detect or Re-check again. Building and simulating work without a board.
 example: Jtag frequency : requested 6.00MHz    -> real 6.00MHz   (and no idcode line)
 see: OFL-001, OFL-002
-hint: The USB chip answers but no FPGA is on the JTAG chain: check the power switch and the JTAG programming-mode jumper.
+hint: The USB chip answers but no FPGA is on the JTAG chain: check the power switch, the power light and the power-source jumper.
 
 ## LDR-002 no-ftdi-channel
 title: No programming channel found
@@ -460,11 +460,11 @@ hint: The USB chip did not answer its self-test: unplug and plug the cable, then
 ## LDR-005 no-fpga-on-chain
 title: The USB chip answers, but no FPGA does
 what: The programmer can use the board's USB programming chip, but reading the JTAG chain returns nothing, so there is no FPGA to load.
-why: Usually the board's power switch is off, or the programming-mode jumper is not set to JTAG. A poor USB cable or a loose connection can do the same.
-fix: Check that the power switch is on and the power LED lights. Check that the programming-mode jumper is set to JTAG. Replug the USB cable, then press Detect again.
+why: Usually the board's power switch is off, or its power-source jumper does not fit the way it is powered (on the Nexys A7: JP3 on USB). A poor USB cable or a loose connection can do the same.
+fix: Check that the power switch is on and the power LED lights. If the board has a power-source jumper, check that it is set to USB (JP3 on the Nexys A7). The programming-mode jumper of the Nexys A7 does not matter for this: JTAG works at every setting. Replug the USB cable, then press Detect again.
 example: LDR-005: no device on the JTAG chain (IDCODE read 0x00000000)
 see: HW-006, OFL-001
-hint: The USB chip answers but no FPGA is on the JTAG chain: check the power switch and the JTAG jumper.
+hint: The USB chip answers but no FPGA is on the JTAG chain: check the power switch, the power light and the power-source jumper.
 
 ## LDR-006 config-not-done
 title: The FPGA did not report DONE

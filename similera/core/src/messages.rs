@@ -326,14 +326,14 @@ pub const CODE_ROWS: &[(&str, &str, Sev, &str)] = &[
     ("HW-003", "bitstream-missing", Sev::Error, "the bitstream file does not exist or is not a file"),
     ("HW-004", "load-failed", Sev::Error, "the loader reported a failure"),
     ("HW-005", "flash-refused", Sev::Error, "a flash option was refused: flash programming is version 2"),
-    ("HW-006", "no-fpga-on-chain", Sev::Important, "the board's USB chip answers, but no FPGA answers on the JTAG chain: check the power switch and the JTAG jumper"),
+    ("HW-006", "no-fpga-on-chain", Sev::Important, "the board's USB chip answers, but no FPGA answers on the JTAG chain: check the board's power (switch, power light, power-source jumper)"),
     // LDR-002..LDR-010: the D2XX loader (docs/research/54-d2xx-loader.md, DEC-103). No row asks for a driver change. LDR-001 (library missing) was
     // replaced by LDR-010 on 2026-12-06 (DEC-105: three steps and the help topic); the id LDR-001 is not reused.
     ("LDR-010", "ftd2xx-missing", Sev::Error, "FTDI's driver library (ftd2xx.dll) was not found"),
     ("LDR-002", "no-ftdi-channel", Sev::Error, "the FTDI driver lists no Digilent programming channel: check cable, power and port"),
     ("LDR-003", "ftdi-open-failed", Sev::Error, "the board's programming channel could not be opened: another program may hold it"),
     ("LDR-004", "mpsse-sync", Sev::Error, "the board's USB chip did not answer the programmer's self-test"),
-    ("LDR-005", "no-fpga-on-chain", Sev::Important, "the USB chip answers, but no FPGA answers on the JTAG chain: check the power switch and the JTAG jumper"),
+    ("LDR-005", "no-fpga-on-chain", Sev::Important, "the USB chip answers, but no FPGA answers on the JTAG chain: check the board's power (switch, power light, power-source jumper)"),
     ("LDR-006", "config-not-done", Sev::Error, "the bitstream was sent but the FPGA did not report DONE"),
     ("LDR-007", "bitfile-invalid", Sev::Error, "the bitstream file is not a usable .bit file"),
     ("LDR-008", "load-cancelled", Sev::Important, "the load was stopped before it finished"),
