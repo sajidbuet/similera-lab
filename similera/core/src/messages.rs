@@ -255,6 +255,8 @@ const PATS: &[Pat] = &[
     Pat { tool: &["vvp"], id: "ICV-006", key: "readmem-missing", sev: Sev::Error, m: |l| l.trim_start().starts_with("ERROR:") && l.contains("$readmem") && l.contains("Unable to open") },
     Pat { tool: &["vvp"], id: "ICV-005", key: "tb-error", sev: Sev::Error, m: |l| l.trim_start().starts_with("ERROR:") },
     Pat { tool: &["vvp"], id: "ICV-005", key: "tb-fatal", sev: Sev::Error, m: |l| l.trim_start().starts_with("FATAL:") },
+    Pat { tool: &["nextpnr"], id: "NPR-010", key: "latch-not-possible", sev: Sev::Error, m: |l| l.contains("Unable to place cell") && (l.contains("'LDCE'") || l.contains("'LDPE'") || l.contains("'LDCPE'")) },
+    Pat { tool: &["nextpnr"], id: "NPR-011", key: "logic-loop", sev: Sev::Error, m: |l| l.contains("failed due to combinational loops") },
     Pat { tool: &["nextpnr"], id: "NPR-002", key: "clock-conflict", sev: Sev::Error, m: |l| l.contains("found multiple clock constraints on net") },
     Pat { tool: &["ofl"], id: "OFL-001", key: "no-board", sev: Sev::Error, m: |l| l.contains("unable to open ftdi device: -3") },
     Pat { tool: &["ofl"], id: "OFL-002", key: "wrong-driver", sev: Sev::Error, m: |l| l.contains("Entity not found") || l.contains("usb_open() failed -4") || l.contains("unable to open ftdi device: -4") },

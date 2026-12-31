@@ -2476,7 +2476,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
 name = "similera"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "eframe",
  "egui_commonmark",
@@ -2499,7 +2499,7 @@ dependencies = [
 
 [[package]]
 name = "similera-core"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "flate2",
  "pulldown-cmark",
@@ -2512,14 +2512,14 @@ dependencies = [
 
 [[package]]
 name = "similera-loader"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "libloading",
 ]
 
 [[package]]
 name = "similera-web"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "eframe",
  "js-sys",
@@ -2533,7 +2533,7 @@ dependencies = [
 
 [[package]]
 name = "similera-webflow"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "serde_json",
  "similera-core",

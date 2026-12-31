@@ -80,8 +80,8 @@ fn qp(p: &Path) -> String { let s = crate::exec::fwd(p); if s.contains(' ') { fo
 
 /// The Yosys script of the debug netlist: the flow's read lines with `module` as top; `flatten` makes a plain-Verilog design (read_verilog keeps
 /// the hierarchy) as flat as `read_slang` makes it.
-pub fn script(designs: &[PathBuf], module: &str, json: &Path) -> String {
-    format!("{}\nhierarchy -top {module}\nproc\nflatten\nopt_clean\nwrite_json {}\n", crate::pack::read_sources(designs, module), qp(json))
+pub fn script(dir: &Path, designs: &[PathBuf], module: &str, json: &Path) -> String {
+    format!("{}\nhierarchy -top {module}\nproc\nflatten\nopt_clean\nwrite_json {}\n", crate::pack::read_sources(dir, designs, module), qp(json))
 }
 
 fn cache_key(designs: &[PathBuf], module: &str) -> String {
@@ -108,7 +108,7 @@ pub fn load(dir: &Path, tools: &crate::bundle::Tools, module: &str, cancel: Opti
         let ys = cfg.build.join(format!("debug-{safe}.ys"));
         let _ = crate::fsx::remove_file(&json);
         let _ = crate::fsx::remove_file(&keyf);
-        crate::fsx::write(&ys, script(&cfg.designs, module, &json)).map_err(|e| format!("cannot write {}: {e}", ys.display()))?;
+        crate::fsx::write(&ys, script(&cfg.dir, &cfg.designs, module, &json)).map_err(|e| format!("cannot write {}: {e}", ys.display()))?;
         log(&format!("Debug netlist: Yosys reads {} design file(s) with {module} as top ...", cfg.designs.len()));
         let buf: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(vec![]));
         let make = { let b = buf.clone(); move |_e: bool| -> crate::exec::LineSink { let b = b.clone(); Box::new(move |t: &str, _| b.lock().unwrap().push(t.trim_end().to_string())) } };

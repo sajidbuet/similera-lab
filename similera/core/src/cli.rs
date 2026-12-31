@@ -186,6 +186,11 @@ pub(crate) fn cmd_flow(a: &[String], build: bool) -> i32 {
             Event::Line { tool, sev: flow::Sev::Error, text, promote: true, .. } if tool == "flow" => {
                 if last_msg.is_empty() || !text.contains(last_msg.as_str()) { println!("error: {text}"); }
             }
+            // an error line of a tool that no pattern claimed ("ERROR: Unable to place cell ..."): the window shows it as GEN-001; without it a
+            // failed step would give no reason here
+            Event::Line { sev: flow::Sev::Error, text, promote: true, .. } => {
+                if last_msg.is_empty() || !(text.contains(last_msg.as_str()) || last_msg.contains(text.trim())) { println!("error: {}", text.trim()); }
+            }
             // the flow's own warnings (the pull lines rewritten for nextpnr, report 67 section 7.1)
             Event::Line { tool, sev: flow::Sev::Warning, text, .. } if tool == "flow" => println!("warning: {text}"),
             Event::Line { tool, sev: flow::Sev::Warning, text, .. } if wall && tool == "iverilog" => println!("{}", text.trim()),

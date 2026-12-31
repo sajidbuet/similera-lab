@@ -147,7 +147,7 @@ pub fn run(sub: &Sub, o: &RunOpts) -> Result<Report, String> {
     let tb_name = r.testbench.to_ascii_lowercase();
     let mut design: Vec<(String, Vec<u8>)> = vec![];
     for (rel, d) in &sub.entries {
-        let Some((crate::lang::Lang::Verilog, kind)) = project::classify(rel) else { continue };
+        let Some((crate::lang::Lang::Verilog, kind)) = project::classify_text(rel, &String::from_utf8_lossy(d)) else { continue };
         if rel.contains('/') || kind != Kind::Design || rel.to_ascii_lowercase() == tb_name { r.left_out.push(rel.clone()); continue; }
         design.push((rel.clone(), d.clone()));
     }

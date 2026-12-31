@@ -135,3 +135,80 @@ fn mini_cpu_rtl_versus_netlist() {
     let _ = std::fs::remove_dir_all(&d);
     let _ = std::fs::remove_dir_all(&aux);
 }
+
+/// 1.0.5: a design with a block memory. Yosys has the block as an empty box, so the netlist gave x and a correct design was reported as faulty. The netlist
+/// is made again with the memory in logic; a real difference must still be found.
+#[test]
+fn a_block_memory_is_simulated_as_logic() {
+    let Some(b) = bundle() else { eprintln!("skipped: SIMILERA_BUNDLE not set"); return };
+    let tools = Tools::from_bundle(Path::new(&b));
+    let d = std::env::temp_dir().join(format!("similera-simnet-bram-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+    let w = |f: &str, t: &str| std::fs::write(d.join(f), t).unwrap();
+    w("x.v", "module x (input clk, input we, output reg [7:0] q);\n  reg [7:0] m [0:2047]; reg [10:0] a = 0; integer i;\n  initial for (i = 0; i < 2048; i = i + 1) m[i] = i * 7;\n  always @(posedge clk) begin a <= a + 1; if (we) m[a] <= a[7:0] ^ 8'h3c; q <= m[a]; end\nendmodule\n");
+    w("tb_x.v", "`timescale 1ns/1ps\nmodule tb_x;\n  reg clk = 0, we = 0; wire [7:0] q; integer sum = 0;\n  x dut (.clk(clk), .we(we), .q(q));\n  always #5 clk = ~clk;\n  always @(negedge clk) if (^q !== 1'bx) sum = sum + q;\n  \
+        initial begin repeat (2048) @(negedge clk); we = 1; repeat (2048) @(negedge clk); we = 0; repeat (1000) @(negedge clk); $display(\"sum=%0d\", sum); if (sum > 100000) $display(\"TB RESULT: PASS (1 checks)\"); else $display(\"TB RESULT: FAIL\"); $finish; end\nendmodule\n");
+    w("x.xdc", "set_property -dict {PACKAGE_PIN E3 IOSTANDARD LVCMOS33} [get_ports clk]\ncreate_clock -period 10.000 [get_ports clk]\n");
+    w("similera.proj", "format=1\nname=x\npart=xc7a100tcsg324-1\ntop=x\nsources=x.v\nsim_sources=tb_x.v\nsim_top=tb_x\nconstraints=x.xdc\n");
+    let mut text = String::new();
+    let r = simnet::run(&d, &tools, &Opts::default(), None, &mut |l: &str| { text.push_str(l); text.push('\n'); }).unwrap();
+    assert!(text.contains("RAMB") && text.contains("made again with logic"), "{text}");
+    let c = r.compare.as_ref().unwrap();
+    assert!(r.exit == 0 && c.ok() && c.samples > 5000, "{:?} {c:?}", r.msgs);
+    let net = std::fs::read_to_string(&r.mapped).unwrap();
+    assert!(!net.contains("RAMB18E1") && net.contains("RAM"), "distributed memory in place of the block");
+    // Yosys itself still chooses the block when it builds the design: only the simulation differs
+    assert_eq!(simnet::blocks_without_model(&d.join("none.v")), Vec::<String>::new());
+    w("inst.v", "  wire RAMB18E1;\n  assign RAMB18E1 = 1;\n  RAMB36E1 #(\n  SDPB \\q_SDPB_1  (\n");
+    assert_eq!(simnet::blocks_without_model(&d.join("inst.v")), ["RAMB36E1", "SDPB"]);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// 1.0.5: gates, adders and decoders have no clock: their outputs are compared just before each change of the inputs. Before, nothing was compared and the
+/// step failed with SIM-003.
+#[test]
+fn a_design_without_a_clock_is_compared() {
+    let Some(b) = bundle() else { eprintln!("skipped: SIMILERA_BUNDLE not set"); return };
+    let tools = Tools::from_bundle(Path::new(&b));
+    let d = std::env::temp_dir().join(format!("similera-simnet-comb-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+    let w = |f: &str, t: &str| std::fs::write(d.join(f), t).unwrap();
+    w("dec.v", "module dec (input [2:0] sw, output [7:0] led, output any);\n  assign led = 8'd1 << sw;\n  assign any = |sw;\nendmodule\n");
+    w("tb.v", "`timescale 1ns/1ps\nmodule tb;\n  reg [2:0] sw; wire [7:0] led; wire any; integer i;\n  dec dut (sw, led, any);\n  initial begin for (i = 0; i < 8; i = i + 1) begin sw = i; #10; end $display(\"TB RESULT: PASS (8 checks)\"); $finish; end\nendmodule\n");
+    w("dec.xdc", "set_property -dict {PACKAGE_PIN J15 IOSTANDARD LVCMOS33} [get_ports {sw[0]}]\n");
+    w("similera.proj", "format=1\nname=dec\npart=xc7a100tcsg324-1\ntop=dec\nconstraints=dec.xdc\n");
+    let r = simnet::run(&d, &tools, &Opts::default(), None, &mut |_: &str| {}).unwrap();
+    let c = r.compare.as_ref().unwrap();
+    assert!(r.exit == 0 && c.ok() && c.samples == 8 && c.signals == ["led", "any"], "{:?} {c:?}", r.msgs);
+    // a netlist that differs is found, with the time and the values
+    let t = std::fs::read_to_string(&r.mapped).unwrap();
+    let cell = simnet::lut_cells(&t).into_iter().next().expect("a LUT in the netlist");
+    std::fs::write(d.join("build").join("bad.v"), simnet::invert_lut_init(&t, &cell).unwrap()).unwrap();
+    let r = simnet::run(&d, &tools, &Opts { mapped_override: Some(d.join("build").join("bad.v")), ..Default::default() }, None, &mut |_: &str| {}).unwrap();
+    assert!(r.exit == 1 && r.msgs.iter().any(|m| m.id == "SIM-002" && m.text.contains("(check ") && m.text.contains(" of 8)")), "{:?}", r.msgs);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// 1.0.5, from the lab solutions: a testbench that prints its own words (no `TB RESULT` line) and one that puts two design modules side by side.
+#[test]
+fn a_testbench_with_its_own_words_and_two_modules() {
+    let Some(b) = bundle() else { eprintln!("skipped: SIMILERA_BUNDLE not set"); return };
+    let tools = Tools::from_bundle(Path::new(&b));
+    let d = std::env::temp_dir().join(format!("similera-simnet-two-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+    let w = |f: &str, t: &str| std::fs::write(d.join(f), t).unwrap();
+    w("gates.v", "// module fa is in fa.v\nmodule ha (input a, b, output s, c);\n  xor (s, a, b); and (c, a, b);\nendmodule\nmodule fa_gate (input a, b, ci, output s, co);\n  wire x, c1, c2; ha h1 (a, b, x, c1); ha h2 (x, ci, s, c2); or (co, c1, c2);\nendmodule\n");
+    w("fa.v", "module fa (input a, b, ci, output s, co);\n  assign {co, s} = a + b + ci;\nendmodule\n");
+    w("tb_fa.sv", "`timescale 1ns/1ps\nmodule tb_fa;\n  reg a, b, ci; wire s1, c1, s2, c2; integer i, errors = 0;\n  fa_gate u1 (a, b, ci, s1, c1);\n  fa u2 (a, b, ci, s2, c2);\n  initial begin\n    for (i = 0; i < 8; i = i + 1) begin {a, b, ci} = i; #10; if ({c1, s1} !== {c2, s2}) begin errors = errors + 1; $display(\"ERROR %0d\", i); end end\n    if (errors == 0) $display(\"PASS\"); else $display(\"FAIL %0d\", errors);\n    $finish;\n  end\nendmodule\n");
+    w("fa.xdc", "set_property -dict {PACKAGE_PIN J15 IOSTANDARD LVCMOS33} [get_ports a]\n");
+    w("similera.proj", "format=1\nname=fa\npart=xc7a100tcsg324-1\ntop=fa\nsim_top=tb_fa\nconstraints=fa.xdc\n");
+    let r = simnet::run(&d, &tools, &Opts::default(), None, &mut |_: &str| {}).unwrap();
+    assert!(r.exit == 0 && r.dut == "fa" && r.compare.as_ref().unwrap().ok(), "{} {:?} {:?}", r.dut, r.msgs, r.compare);
+    // a faulty netlist: the testbench's own ERROR lines are a failure
+    let t = std::fs::read_to_string(&r.mapped).unwrap();
+    let cell = simnet::lut_cells(&t).into_iter().next().expect("a LUT in the netlist");
+    std::fs::write(d.join("build").join("bad.v"), simnet::invert_lut_init(&t, &cell).unwrap()).unwrap();
+    let r = simnet::run(&d, &tools, &Opts { mapped_override: Some(d.join("build").join("bad.v")), ..Default::default() }, None, &mut |_: &str| {}).unwrap();
+    assert!(r.exit == 1 && r.msgs.iter().any(|m| m.text.contains("with FAIL or ERROR, in the RTL run 0")), "{:?}", r.msgs);
+    let _ = std::fs::remove_dir_all(&d);
+}

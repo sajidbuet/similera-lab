@@ -109,7 +109,7 @@ impl Draft {
 /// The files of the draft's project: the classified files of the folder (with `exclude=` applied) and the ones to be added, sorted by name.
 pub fn files(p: &Project, d: &Draft) -> Vec<Entry> {
     let mut v: Vec<Entry> = project::candidates(&p.dir, &d.exclude).into_iter().map(|(name, kind, x)| Entry { name, kind, inp: !x, new: None }).collect();
-    for a in &d.add { if let Some(n) = file_name(a) { if let Some((_, k)) = project::classify(&n) { v.push(Entry { name: n, kind: k, inp: true, new: Some(a.clone()) }); } } }
+    for a in &d.add { if let Some(n) = file_name(a) { if let Some((_, k)) = project::classify_file(a) { v.push(Entry { name: n, kind: k, inp: true, new: Some(a.clone()) }); } } }
     v.sort_by(|a, b| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()));
     v
 }
@@ -204,7 +204,7 @@ pub fn plan(p: &Project, base: &Draft, d: &Draft) -> Result<Plan, String> {
         q.set("exclude", &d.exclude.join(","));
         proj_changed = true;
     }
-    for (_, n) in &pl.copies { pl.changes.push(format!("Added: {n}")); match project::classify(n).map(|x| x.1) { Some(Kind::Sim) => sim_set = true, Some(Kind::Design) | Some(Kind::Schematic) => design_set = true, _ => {} } }
+    for (from, n) in &pl.copies { pl.changes.push(format!("Added: {n}")); match project::classify_file(from).map(|x| x.1) { Some(Kind::Sim) => sim_set = true, Some(Kind::Design) | Some(Kind::Schematic) => design_set = true, _ => {} } }
     // the constraints file
     let import = d.import.trim();
     let mut target = xdc_target(p, d);

@@ -274,7 +274,7 @@ fn nearest_existing(dir: &Path) -> Option<PathBuf> { let mut d = Some(dir); whil
 fn has_clock_port(pl: &Planned) -> bool {
     use similera_core::project::{self, Kind as DocKind};
     if pl.top.is_empty() { return false; }
-    pl.files.iter().filter(|(n, _)| !n.contains('/') && matches!(project::classify(n), Some((_, DocKind::Design))))
+    pl.files.iter().filter(|(n, b)| !n.contains('/') && matches!(project::classify_text(n, &String::from_utf8_lossy(b)), Some((_, DocKind::Design))))
         .map(|(_, b)| String::from_utf8_lossy(b).to_string())
         .filter(|t| project::module_names(t).iter().any(|m| *m == pl.top))
         .any(|t| project::parse_ports(&t, &pl.top).iter().any(|p| p.input && p.width == 1 && np::is_clock_name(&p.name)))

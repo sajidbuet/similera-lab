@@ -623,8 +623,17 @@ fn fwd(p: &Path) -> String { p.display().to_string().replace('\\', "/") }
 /// Path in a Yosys script line: forward slashes, quoted only if it contains a space (what was measured to work; same rule as flow.rs).
 fn qp(p: &Path) -> String { let f = fwd(p); if f.contains(' ') { format!("\"{f}\"") } else { f } }
 
-/// The Yosys lines that read the project sources, without a final line break (`{read_sources}`).
-pub fn read_sources(designs: &[PathBuf], top: &str) -> String {
+/// A source file for `read_slang`. Yosys gives that command its words with their quotation marks, so a quoted name is not found (folder "My Lab",
+/// 2026-12-29). A path with a space is therefore written relative to the project folder `dir`, where Yosys is started; a space that is left stands as
+/// `?`, which the reader takes as "any one character".
+fn slang_path(dir: &Path, p: &Path) -> String {
+    let f = fwd(p);
+    if !f.contains(' ') { return f; }
+    p.strip_prefix(dir).map(fwd).unwrap_or(f).replace(' ', "?")
+}
+
+/// The Yosys lines that read the project sources, without a final line break (`{read_sources}`). `dir`: the project folder, in which Yosys runs.
+pub fn read_sources(dir: &Path, designs: &[PathBuf], top: &str) -> String {
     if designs.iter().any(|p| is_sv(p)) {
         // N-07: a Verilog file that instantiates Xilinx primitives (a clocking wrapper with an MMCM) is read first by the Verilog reader, which
         // keeps the primitives' real-valued parameters; the SystemVerilog reader then finds its module as a known one [M: n07-probe.md part C]
@@ -632,7 +641,7 @@ pub fn read_sources(designs: &[PathBuf], top: &str) -> String {
         let mut s = String::new();
         for p in designs.iter().filter(|p| prim(p)) { s.push_str(&format!("read_verilog {}\n", qp(p))); }
         s.push_str(&format!("read_slang --top {top}"));
-        for p in designs.iter().filter(|p| !prim(p)) { s.push_str(&format!(" {}", qp(p))); }
+        for p in designs.iter().filter(|p| !prim(p)) { s.push_str(&format!(" {}", slang_path(dir, p))); }
         s
     } else {
         designs.iter().map(|p| format!("read_verilog {}", qp(p))).collect::<Vec<_>>().join("\n")
@@ -646,7 +655,7 @@ impl Ctx {
     /// frequency come from `Cfg::from_project`, the one place that knows them today.
     pub fn new(proj: &Project, tools: &Tools, pack_dir: Option<&Path>, run: Option<&Path>) -> Ctx {
         let cfg = Cfg::base(proj, tools);
-        let (rs, top) = (read_sources(&cfg.designs, &cfg.top), cfg.top.clone());
+        let (rs, top) = (read_sources(&cfg.dir, &cfg.designs, &cfg.top), cfg.top.clone());
         Ctx {
             part: cfg.part.clone(), top, build: cfg.build.clone(), project: cfg.dir.clone(), bundle: tools.root.clone(),
             pack_dir: pack_dir.map(|p| p.to_path_buf()), run: run.map(|p| p.to_path_buf()), xdc: cfg.xdc.clone(), freq: cfg.freq,
@@ -1109,14 +1118,22 @@ mod tests {
     #[test]
     fn verilog_files_with_primitives_are_read_before_read_slang() {
         let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("twoclk-sv");
-        let s = read_sources(&[d.join("clkgen.v"), d.join("twoclk_sv_top.sv")], "twoclk_sv_top");
+        let s = read_sources(&d, &[d.join("clkgen.v"), d.join("twoclk_sv_top.sv")], "twoclk_sv_top");
         let lines: Vec<&str> = s.lines().collect();
         assert_eq!(lines.len(), 2, "{s}");
         assert!(lines[0].starts_with("read_verilog ") && lines[0].ends_with("clkgen.v"), "{s}");
         assert!(lines[1].starts_with("read_slang --top twoclk_sv_top ") && lines[1].ends_with("twoclk_sv_top.sv") && !lines[1].contains("clkgen"), "{s}");
         // MINI-CPU (no primitive): one read_slang line as before
         let m = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("mini-cpu");
-        assert!(read_sources(&[m.join("mini_alu.sv"), m.join("mini_cpu.sv")], "x").starts_with("read_slang --top x"));
+        assert!(read_sources(&m, &[m.join("mini_alu.sv"), m.join("mini_cpu.sv")], "x").starts_with("read_slang --top x"));
+    }
+
+    /// 1.0.5: a project folder with a space in its name. No quotation mark may reach `read_slang`; `read_verilog` takes them.
+    #[test]
+    fn names_with_a_space() {
+        let d = Path::new("C:/My Lab/p 1");
+        assert_eq!(read_sources(d, &[d.join("a.sv"), d.join("sub").join("b c.v"), PathBuf::from("D:/x y/z.sv"), PathBuf::from("D:/w/v.sv")], "t"), "read_slang --top t a.sv sub/b?c.v D:/x?y/z.sv D:/w/v.sv");
+        assert_eq!(read_sources(d, &[d.join("a.v")], "t"), "read_verilog \"C:/My Lab/p 1/a.v\"");
     }
 
     use super::*;

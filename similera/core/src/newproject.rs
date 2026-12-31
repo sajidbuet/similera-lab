@@ -278,7 +278,7 @@ pub fn plan(spec: &NewSpec) -> Result<Planned, PrjError> {
     }
     // top module
     // only the files of the project folder itself are sources (a sample's subfolders hold SD-card files and helper scripts)
-    let docs: Vec<Doc> = files.iter().filter(|(n, _)| !n.contains('/')).filter_map(|(n, b)| classify(n).map(|(lang, kind)| { let t = text_of(b); Doc { name: n.clone(), path: PathBuf::from(n), lang, kind, saved: t.clone(), text: t } })).collect();
+    let docs: Vec<Doc> = files.iter().filter(|(n, _)| !n.contains('/')).filter_map(|(n, b)| project::classify_text(n, &text_of(b)).map(|(lang, kind)| { let t = text_of(b); Doc { name: n.clone(), path: PathBuf::from(n), lang, kind, saved: t.clone(), text: t } })).collect();
     if let Some(t) = &spec.top { top = t.clone(); }
     if top.is_empty() { top = project::guess_top(&docs); }
     // constraints

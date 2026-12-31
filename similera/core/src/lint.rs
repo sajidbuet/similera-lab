@@ -273,7 +273,7 @@ pub fn not_checked_row(n_findings: usize) -> Msg {
 /// `read_verilog`), with `-Weverything` for the slang reader, then `proc` and `check`. Not `opt`: after `opt` the multi-driver warning names
 /// the inputs instead of the signal (probe, gs4-lint/).
 pub fn lint_script(c: &Cfg) -> String {
-    let src = pack::read_sources(&c.designs, &c.top);
+    let src = pack::read_sources(&c.dir, &c.designs, &c.top);
     let head = format!("read_slang --top {}", c.top);
     // the read_slang line may follow read_verilog lines (N-07: Verilog files with primitives are read first)
     let src = if src.contains(&head) { src.replacen(&head, &format!("{head} -Weverything"), 1) } else { src };

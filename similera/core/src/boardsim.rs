@@ -2089,11 +2089,21 @@ pub fn run_netlist_compare(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &c
     log("2/3 Yosys: the mapped netlist ...");
     let cfg = crate::flow::Cfg::from_project(p, tools);
     let mut srun = if o.record { crate::runlog::Run::create(&p.dir, "Mapped netlist for the board simulation", &p.top).ok() } else { None };
-    let (_ys, args) = crate::simnet::netlist_script(p, tools, &cfg, &p.top, srun.as_ref().map(|r| r.dir.as_path()))?;
+    let (ys, args) = crate::simnet::netlist_script(p, tools, &cfg, &p.top, &[], srun.as_ref().map(|r| r.dir.as_path()))?;
     out.mapped = cfg.build.join(format!("{}_mapped.v", p.top));
     let _ = crate::fsx::remove_file(&out.mapped);
-    let (r, lines, _) = watched(&mut srun, "yosys", &tools.yosys, &args, &cfg.dir, Some(std::time::Duration::from_secs(600)), cancel, None, false);
+    let (mut r, mut lines, _) = watched(&mut srun, "yosys", &tools.yosys, &args, &cfg.dir, Some(std::time::Duration::from_secs(600)), cancel, None, false);
     out.synth_s = r.info.secs;
+    let blocks = if r.info.ok { crate::simnet::blocks_without_model(&out.mapped) } else { vec![] };
+    if !blocks.is_empty() {
+        log(&crate::simnet::blocks_note(&blocks));
+        crate::simnet::without_blocks(&ys)?;
+        let _ = crate::fsx::remove_file(&out.mapped);
+        (r, lines, _) = watched(&mut srun, "yosys", &tools.yosys, &args, &cfg.dir, Some(std::time::Duration::from_secs(600)), cancel, None, false);
+        out.synth_s += r.info.secs;
+        let left = crate::simnet::blocks_without_model(&out.mapped);
+        if !left.is_empty() { if let Some(rr) = srun.as_ref() { rr.finish("failed", None); } return Err(crate::simnet::blocks_refusal(&left)); }
+    }
     if let Some(rr) = srun.as_ref() { rr.finish(if r.info.ok { "ok" } else { "failed" }, None); }
     if !r.info.ok || !out.mapped.fs_is_file() {
         let mut pz = crate::messages::Parser::new("yosys");

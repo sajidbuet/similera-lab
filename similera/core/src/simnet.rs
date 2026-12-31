@@ -98,6 +98,67 @@ pub fn instances_of(tb: &str, modules: &[String]) -> Vec<(String, String)> {
     out
 }
 
+/// The parameter values the testbench gives to its first instance of `module` (`#(.W(8))` or `#(8)`), as numbers or plain literals; `params` are the
+/// module's parameters in order. The mapped netlist has no parameters, so it must be built with these values. An error names a value that is not known
+/// before the run, or instances with different values (one netlist cannot stand for all of them).
+pub fn testbench_params(tb: &str, module: &str, params: &[(String, String)]) -> Result<Vec<(String, String)>, String> {
+    let s = strip_comments(tb);
+    let mut at = 0;
+    let mut lists: Vec<String> = vec![];
+    loop {
+        let Some(i) = s[at..].find(module).map(|i| at + i) else { break };
+        at = i + module.len();
+        if s[..i].chars().next_back().map_or(false, |c| is_id(c) || c == '.' || c == '`') || s[at..].starts_with(is_id) { continue; }
+        let Some(r) = s[at..].trim_start().strip_prefix('#') else { if s[at..].trim_start().starts_with(is_id) { lists.push(String::new()); } continue };
+        let Some(r) = r.trim_start().strip_prefix('(') else { continue };
+        let mut d = 1;
+        let Some(end) = r.char_indices().find(|(_, c)| { if *c == '(' { d += 1; } if *c == ')' { d -= 1; } d == 0 }).map(|x| x.0) else { break };
+        lists.push(r[..end].split_whitespace().collect::<Vec<_>>().join(" "));
+    }
+    let Some(list) = lists.first().cloned() else { return Ok(vec![]) };
+    if let Some(other) = lists.iter().find(|l| **l != list) {
+        let show = |l: &str| if l.is_empty() { "no values".to_string() } else { format!("#({l})") };
+        return Err(format!("the testbench uses {module} several times with different parameter values ({} and {}), and one netlist cannot stand for all of them. Use a testbench with one instance of {module}, or name another module with netlist_top=<module> in similera.proj", show(&list), show(other)));
+    }
+    // constants of the testbench: `localparam W = 8;`
+    let mut known: Vec<(String, i64)> = vec![];
+    for part in s.split("param").skip(1) {
+        let part = part.strip_prefix("eter").unwrap_or(part);
+        for item in part.split([';', ')']).next().unwrap_or("").split(',') {
+            let Some((l, r)) = item.split_once('=') else { continue };
+            if let (Some(n), Some(v)) = (l.split_whitespace().last(), project::eval_expr(r.trim(), &known)) { known.push((n.to_string(), v)); }
+        }
+    }
+    let (mut items, mut cur, mut depth) = (vec![], String::new(), 0);
+    for c in list.chars() { match c { '(' | '[' | '{' => { depth += 1; cur.push(c); } ')' | ']' | '}' => { depth -= 1; cur.push(c); } ',' if depth == 0 => items.push(std::mem::take(&mut cur)), _ => cur.push(c) } }
+    items.push(cur);
+    let mut out = vec![];
+    for (i, it) in items.iter().map(|x| x.trim()).enumerate().filter(|x| !x.1.is_empty()) {
+        let (name, val) = match it.strip_prefix('.') {
+            Some(r) => match r.split_once('(') { Some((n, v)) => (n.trim().to_string(), v.trim_end().trim_end_matches(')').trim().to_string()), None => continue },
+            None => match params.get(i) { Some(p) => (p.0.clone(), it.to_string()), None => continue },
+        };
+        // `.W(f(x))`: the last bracket closed the value, not the list
+        let val = if val.matches('(').count() > val.matches(')').count() { format!("{val})") } else { val };
+        if val.is_empty() { continue; }
+        let literal = val.starts_with(|c: char| c.is_ascii_digit() || c == '\'') && val.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '\'');
+        match project::eval_expr(&val, &known) {
+            Some(v) => out.push((name, v.to_string())),
+            None if literal => out.push((name, val)),
+            None => return Err(format!("the testbench sets the parameter {name} of {module} to `{val}`, whose value is not known before the run, so the netlist cannot be built for it. Write a number there")),
+        }
+    }
+    Ok(out)
+}
+
+/// The mapped netlist has its parameters built in; the testbench still names them (`#(.W(8))`), so they are declared again, without effect.
+pub fn declare_params(mapped: &str, top: &str, params: &[(String, String)]) -> String {
+    let head = format!("module {top}(");
+    let Some(end) = mapped.find(&head).and_then(|i| mapped[i..].find(";").map(|e| i + e + 1)) else { return mapped.to_string() };
+    let decl: String = params.iter().map(|(n, v)| format!("\n  parameter {n} = {v};  // built in; declared for the testbench")).collect();
+    format!("{}{decl}{}", &mapped[..end], &mapped[end..])
+}
+
 /// Lines of a testbench that reach into a DUT instance by a hierarchical name that is not one of the DUT's ports (`dut.u_ram.mem[0]`). The
 /// netlist is flattened, so such names do not exist in it. A heuristic: the authority is the elaboration error of Icarus (SIM-001).
 pub fn hierarchical_refs(tb: &str, inst: &str, ports: &[String]) -> Vec<usize> {
@@ -129,7 +190,9 @@ pub fn pick_testbench(p: &Project, explicit: Option<&Path>) -> Result<(PathBuf, 
         let t = crate::fsx::read(f).map_err(|e| format!("cannot read the testbench {}: {e}", f.display()))?;
         (f.to_path_buf(), String::from_utf8_lossy(&t).to_string())
     } else {
-        let sim_top = p.get("sim_top").unwrap_or("").to_string();
+        // without `sim_top` (files added to an empty project): the testbench Run Simulation takes
+        let sim_top = p.get("sim_top").filter(|t| !t.is_empty()).map(String::from)
+            .or_else(|| p.docs.iter().find(|d| d.kind == Kind::Sim).and_then(|d| { let m = project::module_names(&d.text); m.iter().find(|x| x.starts_with("tb")).or(m.first()).cloned() })).unwrap_or_default();
         let doc = if let Some(n) = p.get("netlist_tb") {
             p.docs.iter().find(|d| d.name == n).ok_or_else(|| format!("netlist_tb={n} is not a file of the project"))?
         } else {
@@ -150,7 +213,8 @@ pub fn pick_dut(p: &Project, tb_text: &str) -> Result<(String, Option<String>), 
     if let Some(t) = p.get("netlist_top").filter(|t| !t.is_empty()) { return Ok((t.to_string(), None)); }
     let mods: Vec<String> = p.docs.iter().filter(|d| d.kind == Kind::Design).flat_map(|d| project::module_names(&d.text)).collect();
     let inst = instances_of(tb_text, &mods);
-    inst.into_iter().next().map(|(m, i)| (m, Some(i))).ok_or_else(|| "cannot tell which design module the testbench instantiates: set netlist_top=<module> in similera.proj".to_string())
+    // a testbench with several design modules: the project's top module, else the first
+    inst.iter().find(|x| x.0 == p.top).or(inst.first()).cloned().map(|(m, i)| (m, Some(i))).ok_or_else(|| "cannot tell which design module the testbench instantiates: set netlist_top=<module> in similera.proj".to_string())
 }
 
 // ------------------------------------------------------------------------------------------------------------------ compare tool
@@ -265,6 +329,17 @@ pub fn compare_at(rtl: &Vcd, net: &Vcd, signals: &[String], times: &[u64], skip:
     if !c.absent.is_empty() { return c; }
     compare_into(rtl, net, signals, times, skip, &mut c);
     c
+}
+
+/// The comparison times of a design without a clock (gates, an adder, a decoder): 1 ps before each change of a testbench signal that is not compared, when
+/// the outputs have settled on the values before it, and 1 ps before the end of the shorter run (at the end itself an input may just have changed).
+fn settled_times(rtl: &Vcd, net: &Vcd, outputs: &[String]) -> Vec<u64> {
+    let root = root_scope(rtl);
+    let mut t: Vec<u64> = rtl.vars.iter().enumerate().filter(|(_, v)| v.scope == root && !outputs.contains(&v.name))
+        .flat_map(|(i, _)| rtl.ch[i].iter().map(|c| ps(c.0, rtl.ps_per_unit))).filter(|t| *t > 1).map(|t| t - 1).collect();
+    t.push(ps(rtl.end_units, rtl.ps_per_unit).min(ps(net.end_units, net.ps_per_unit)).saturating_sub(1));
+    t.sort_unstable(); t.dedup();
+    t
 }
 
 fn compare_into(rtl: &Vcd, net: &Vcd, signals: &[String], times: &[u64], skip: usize, c: &mut Compare) {
@@ -385,6 +460,36 @@ struct StepOut { r: exec::ExecResult, lines: Vec<(String, Option<(u32, u32)>)>, 
 
 fn tb_result(lines: &[(String, Option<(u32, u32)>)]) -> Option<String> { lines.iter().rev().map(|l| l.0.trim()).find(|l| l.contains("TB RESULT")).map(|l| l.to_string()) }
 fn tb_passed(r: &Option<String>) -> bool { r.as_deref().map_or(false, |l| l.contains("PASS")) }
+/// Lines in which a testbench without a `TB RESULT` line reports a fault (`FAIL 3`, `ERROR t=20 ...`).
+fn fault_lines(lines: &[(String, Option<(u32, u32)>)]) -> usize { lines.iter().filter(|l| { let u = l.0.trim().to_ascii_uppercase(); u.starts_with("FAIL") || u.starts_with("ERROR") }).count() }
+
+/// The design modules beside the one under test, for a testbench that uses several (two versions of one circuit side by side): the text of the design files
+/// without the modules of the netlist. None when the testbench uses no other design module.
+fn other_modules(p: &Project, tb_text: &str, mapped: &str) -> Option<(Vec<String>, String)> {
+    let have = project::module_names(mapped);
+    let docs: Vec<&project::Doc> = p.docs.iter().filter(|d| d.kind == Kind::Design && (d.name.to_ascii_lowercase().ends_with(".v") || d.name.to_ascii_lowercase().ends_with(".sv"))).collect();
+    let mods: Vec<String> = docs.iter().flat_map(|d| project::module_names(&d.text)).filter(|m| !have.contains(m)).collect();
+    let mut used: Vec<String> = instances_of(tb_text, &mods).into_iter().map(|x| x.0).collect();
+    used.dedup();
+    if used.is_empty() { return None; }
+    let text = docs.iter().map(|d| have.iter().fold(strip_comments(&d.text), |t, m| without_module(&t, m))).collect::<Vec<_>>().join("\n");
+    Some((used, text))
+}
+
+/// `text` (without comments) without the module `name`.
+fn without_module(text: &str, name: &str) -> String {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$';
+    let mut at = 0;
+    while let Some(i) = text[at..].find("module").map(|i| i + at) {
+        at = i + 6;
+        if text[..i].chars().next_back().is_some_and(word) || !text[at..].starts_with(|c: char| c.is_whitespace()) { continue; }
+        let rest = text[at..].trim_start();
+        if &rest[..rest.find(|c| !word(c)).unwrap_or(rest.len())] != name { continue; }
+        let Some(e) = text[at..].find("endmodule").map(|e| e + at + 9) else { return text[..i].to_string() };
+        return format!("{}{}", &text[..i], &text[e..]);
+    }
+    text.to_string()
+}
 
 /// RTL simulation, Yosys netlist, netlist simulation and compare (spec 5.2 (b)). `log` receives one progress line per step.
 pub fn run(dir: &Path, tools: &Tools, o: &Opts, cancel: Option<&AtomicBool>, log: &mut dyn FnMut(&str)) -> Result<SimnetResult, String> {
@@ -413,6 +518,23 @@ pub fn run(dir: &Path, tools: &Tools, o: &Opts, cancel: Option<&AtomicBool>, log
             }
         }
     }
+
+    let params = testbench_params(&tb_text, &dut, &crate::boardsim::top_params(&dut_doc.text, &dut))?;
+    if !params.is_empty() { log(&format!("the testbench sets {}: the netlist is built with these values", params.iter().map(|(n, v)| format!("{n} = {v}")).collect::<Vec<_>>().join(", "))); }
+
+    // where the waveform of a run comes from: `+vcd=<file>` when the testbench reads it; the testbench's own $dumpfile, copied after the run; or a dump
+    // module of ours beside a testbench that writes none
+    let plain = strip_comments(&tb_text);
+    let own_dump = if plain.contains("vcd=") { None } else if plain.contains("$dumpvars") { Some(cfg.dir.join(crate::flow::dumpfile_name(&tb_text).unwrap_or_else(|| "dump.vcd".into()))) } else { None };
+    let add_dump = !plain.contains("vcd=") && own_dump.is_none();
+    let dump_args = |a: &mut Vec<String>, vcd: &Path, name: &str| {
+        if !add_dump { return; }
+        let f = cfg.build.join(name);
+        let _ = crate::fsx::write(&f, format!("module similera_net_dump;\n  initial begin $dumpfile(\"{}\"); $dumpvars(0, {tb_mod}); end\nendmodule\n", vcd.display().to_string().replace('\\', "/")));
+        a.splice(1..1, ["-s".to_string(), "similera_net_dump".to_string()]);  // options stand before the file names
+        a.push(f.display().to_string());
+    };
+    let take_dump = |vcd: &Path| if let Some(f) = &own_dump { let _ = crate::fsx::copy(f, vcd); };
 
     let build = cfg.build.clone();
     let _ = crate::fsx::create_dir_all(&build);
@@ -466,15 +588,19 @@ pub fn run(dir: &Path, tools: &Tools, o: &Opts, cancel: Option<&AtomicBool>, log
     log("RTL simulation ...");
     let mut a: Vec<String> = vec!["-g2012".into(), "-s".into(), tb_mod.clone(), "-o".into(), s(&rtl_vvp), s(&tb_path)];
     a.extend(designs.iter().cloned());
+    dump_args(&mut a, &res.rtl_vcd, "netlist_rtl_dump.v");
     let _ = crate::fsx::remove_file(&res.rtl_vcd);
+    if let Some(f) = &own_dump { let _ = crate::fsx::remove_file(f); }
     let so = step(&mut run, "iverilog", &tools.iverilog, &a, None, to(120), None);
     push_msgs(&mut res, "iverilog", &so.lines);
     res.times.push(("iverilog (RTL)".into(), so.r.info.secs));
     if !so.r.info.ok { fail_step(&mut res, "iverilog (RTL)", &so, "iverilog"); finish(&mut run, &res, "failed"); res.exit = 1; return Ok(res); }
-    let so = step(&mut run, "vvp", &tools.vvp, &[s(&rtl_vvp), format!("+vcd={}", s(&res.rtl_vcd))], None, to(300), Some((&res.rtl_vcd, o.vcd_cap)));
+    let so = step(&mut run, "vvp", &tools.vvp, &[s(&rtl_vvp), format!("+vcd={}", s(&res.rtl_vcd))], None, to(300), Some((own_dump.as_deref().unwrap_or(&res.rtl_vcd), o.vcd_cap)));
+    take_dump(&res.rtl_vcd);
     push_msgs(&mut res, "vvp", &so.lines);
     res.times.push(("vvp (RTL)".into(), so.r.info.secs));
     res.rtl_result = tb_result(&so.lines);
+    let rtl_faults = fault_lines(&so.lines);
     res.vcd_bytes.0 = file_len(&res.rtl_vcd);
     if so.capped { res.msgs.push(cap_msg("RTL", res.vcd_bytes.0, o.vcd_cap)); finish(&mut run, &res, "failed"); res.exit = 1; return Ok(res); }
     if !so.r.info.ok { fail_step(&mut res, "vvp (RTL)", &so, "vvp"); finish(&mut run, &res, "failed"); res.exit = 1; return Ok(res); }
@@ -486,19 +612,40 @@ pub fn run(dir: &Path, tools: &Tools, o: &Opts, cancel: Option<&AtomicBool>, log
     let sim_models = resolved.sim_models.clone().ok_or_else(|| "the pack has no netlist step (PCK-010)".to_string())?;
     if o.mapped_override.is_none() {
         log("Yosys: writing the mapped netlist ...");
-        let (ys, args) = netlist_script(&proj, tools, &cfg, &dut, run.as_ref().map(|r| r.dir.as_path()))?;
+        let (ys, args) = netlist_script(&proj, tools, &cfg, &dut, &params, run.as_ref().map(|r| r.dir.as_path()))?;
         if let Some(r) = run.as_ref() { r.save_input(&ys, None); r.save_input(&tb_path, None); }
         let _ = crate::fsx::remove_file(&res.mapped);
         let so = step(&mut run, "yosys", &tools.yosys, &args, None, to(600), None);
         push_msgs(&mut res, "yosys", &so.lines);
         res.times.push(("yosys (netlist)".into(), so.r.info.secs));
         if !so.r.info.ok || !res.mapped.fs_is_file() { fail_step(&mut res, "yosys (netlist)", &so, "yosys"); finish(&mut run, &res, "failed"); res.exit = 1; return Ok(res); }
+        let blocks = blocks_without_model(&res.mapped);
+        if !blocks.is_empty() {
+            log(&blocks_note(&blocks));
+            without_blocks(&ys)?;
+            if let Some(r) = run.as_ref() { r.save_input(&ys, None); }
+            let _ = crate::fsx::remove_file(&res.mapped);
+            let so = step(&mut run, "yosys", &tools.yosys, &args, None, to(600), None);
+            res.times.push(("yosys (netlist, memory as logic)".into(), so.r.info.secs));
+            if !so.r.info.ok || !res.mapped.fs_is_file() { push_msgs(&mut res, "yosys", &so.lines); fail_step(&mut res, "yosys (netlist)", &so, "yosys"); finish(&mut run, &res, "failed"); res.exit = 1; return Ok(res); }
+            let left = blocks_without_model(&res.mapped);
+            if !left.is_empty() { finish(&mut run, &res, "failed"); return Err(blocks_refusal(&left)); }
+        }
+        write_params(&res.mapped, &dut, &params)?;
     }
 
     // 3. netlist simulation with the same testbench
     log("netlist simulation ...");
-    let a: Vec<String> = vec!["-g2012".into(), "-s".into(), tb_mod.clone(), "-o".into(), s(&net_vvp), s(&tb_path), s(&res.mapped), s(&sim_models)];
+    let mut a: Vec<String> = vec!["-g2012".into(), "-s".into(), tb_mod.clone(), "-o".into(), s(&net_vvp), s(&tb_path), s(&res.mapped), s(&sim_models)];
+    if let Some((used, text)) = crate::fsx::read_to_string(&res.mapped).ok().and_then(|m| other_modules(&proj, &tb_text, &m)) {
+        log(&format!("the testbench also uses {}: only {dut} is replaced by its netlist, the other modules run as they are written", used.join(", ")));
+        let f = build.join("netlist_other.sv");
+        crate::fsx::write(&f, text).map_err(|e| format!("cannot write {}: {e}", f.display()))?;
+        a.push(s(&f));
+    }
+    dump_args(&mut a, &res.net_vcd, "netlist_net_dump.v");
     let _ = crate::fsx::remove_file(&res.net_vcd);
+    if let Some(f) = &own_dump { let _ = crate::fsx::remove_file(f); }
     let so = step(&mut run, "iverilog", &tools.iverilog, &a, None, to(120), None);
     push_msgs(&mut res, "iverilog", &so.lines);
     res.times.push(("iverilog (netlist)".into(), so.r.info.secs));
@@ -516,10 +663,12 @@ pub fn run(dir: &Path, tools: &Tools, o: &Opts, cancel: Option<&AtomicBool>, log
         } else { fail_step(&mut res, "iverilog (netlist)", &so, "iverilog"); }
         finish(&mut run, &res, "failed"); res.exit = 1; return Ok(res);
     }
-    let so = step(&mut run, "vvp", &tools.vvp, &[s(&net_vvp), format!("+vcd={}", s(&res.net_vcd))], None, to(600), Some((&res.net_vcd, o.vcd_cap)));
+    let so = step(&mut run, "vvp", &tools.vvp, &[s(&net_vvp), format!("+vcd={}", s(&res.net_vcd))], None, to(600), Some((own_dump.as_deref().unwrap_or(&res.net_vcd), o.vcd_cap)));
+    take_dump(&res.net_vcd);
     push_msgs(&mut res, "vvp", &so.lines);
     res.times.push(("vvp (netlist)".into(), so.r.info.secs));
     res.net_result = tb_result(&so.lines);
+    let net_faults = fault_lines(&so.lines);
     res.vcd_bytes.1 = file_len(&res.net_vcd);
     if so.capped { res.msgs.push(cap_msg("netlist", res.vcd_bytes.1, o.vcd_cap)); finish(&mut run, &res, "failed"); res.exit = 1; return Ok(res); }
     if !so.r.info.ok { fail_step(&mut res, "vvp (netlist)", &so, "vvp"); finish(&mut run, &res, "failed"); res.exit = 1; return Ok(res); }
@@ -528,17 +677,21 @@ pub fn run(dir: &Path, tools: &Tools, o: &Opts, cancel: Option<&AtomicBool>, log
     let (rv, nv) = (read_vcd(&res.rtl_vcd)?, read_vcd(&res.net_vcd)?);
     let rscope = root_scope(&rv);
     let top_names: Vec<String> = rv.vars.iter().filter(|v| v.scope == rscope).map(|v| v.name.clone()).collect();
-    let clock = o.clock.clone().or_else(|| ports.iter().find(|p| p.input && p.name.to_ascii_lowercase().contains("clk")).map(|p| p.name.clone()).filter(|n| top_names.contains(n)))
-        .or_else(|| top_names.iter().find(|n| n.to_ascii_lowercase().contains("clk")).cloned()).unwrap_or_else(|| "clk".into());
+    let named = o.clock.clone().or_else(|| ports.iter().find(|p| p.input && p.name.to_ascii_lowercase().contains("clk")).map(|p| p.name.clone()).filter(|n| top_names.contains(n)))
+        .or_else(|| top_names.iter().find(|n| n.to_ascii_lowercase().contains("clk")).cloned());
+    let clock = named.clone().unwrap_or_default();
     let signals: Vec<String> = o.signals.clone().unwrap_or_else(|| {
         let outs: Vec<String> = ports.iter().filter(|p| !p.input).map(|p| p.name.clone()).filter(|n| top_names.contains(n)).collect();
         if outs.is_empty() { top_names.iter().filter(|n| **n != clock).cloned().collect() } else { outs }
     });
-    let c = compare_vcds(&rv, &nv, &CompareOpts { clock, signals, skip_edges: o.skip_edges });
+    let c = match named {
+        Some(clock) => compare_vcds(&rv, &nv, &CompareOpts { clock, signals, skip_edges: o.skip_edges }),
+        None => { log("no clock in the testbench: the outputs are compared just before each change of the inputs"); compare_at(&rv, &nv, &signals, &settled_times(&rv, &nv, &signals), 0) }
+    };
     for (sig, which) in &c.absent { res.msgs.push(sim_msg("SIM-003", format!("signal `{sig}` is missing from the {which} VCD; nothing was compared"), None)); }
     if c.absent.is_empty() && (c.n_mismatches > 0 || c.edges_differ.is_some()) {
         let mut txt = match c.first() {
-            Some(f) => format!("{} differs at {} ps (clock edge {} of {}): netlist {}, RTL {}; {} differing samples in all", f.signal, grp(f.t_ps), f.edge, c.samples + c.skipped, f.net, f.rtl, c.n_mismatches),
+            Some(f) => format!("{} differs at {} ps ({} {} of {}): netlist {}, RTL {}; {} differing samples in all", f.signal, grp(f.t_ps), if clock.is_empty() { "check" } else { "clock edge" }, f.edge, c.samples + c.skipped, f.net, f.rtl, c.n_mismatches),
             None => String::new(),
         };
         if let Some((r, n)) = c.edges_differ {
@@ -550,7 +703,12 @@ pub fn run(dir: &Path, tools: &Tools, o: &Opts, cancel: Option<&AtomicBool>, log
     if res.net_result.is_some() && !tb_passed(&res.net_result) {
         res.msgs.push(Msg::generic(Sev::Error, "vvp", format!("the testbench reports a failure on the netlist: {}", res.net_result.as_deref().unwrap_or("")), &timeutil::now().hms(), None, None));
     }
-    let good = c.ok() && tb_passed(&res.rtl_result) && tb_passed(&res.net_result);
+    // a testbench that prints no `TB RESULT` line at all is judged by the comparison, and by faults it reports for the netlist only
+    let silent = res.rtl_result.is_none() && res.net_result.is_none();
+    if silent && net_faults > rtl_faults {
+        res.msgs.push(Msg::generic(Sev::Error, "vvp", format!("the testbench reports a failure on the netlist: {net_faults} line(s) with FAIL or ERROR, in the RTL run {rtl_faults}"), &timeutil::now().hms(), None, None));
+    }
+    let good = c.ok() && if silent { net_faults <= rtl_faults } else { tb_passed(&res.rtl_result) && tb_passed(&res.net_result) };
     res.exit = if good { 0 } else { 1 };
     res.compare = Some(c);
     finish(&mut run, &res, if good { "ok" } else { "failed" });
@@ -559,18 +717,60 @@ pub fn run(dir: &Path, tools: &Tools, o: &Opts, cancel: Option<&AtomicBool>, log
 }
 
 /// The Yosys step that writes the mapped netlist `<build>/<top>_mapped.v` (the pack's netlist template, else the Artix-7 one): writes
-/// `<build>/netlist.ys` and returns it with the arguments of the Yosys call. Also used by the board simulator's netlist mode (G-13).
-pub fn netlist_script(proj: &Project, tools: &Tools, cfg: &Cfg, top: &str, run_dir: Option<&Path>) -> Result<(PathBuf, Vec<String>), String> {
+/// `<build>/netlist.ys` and returns it with the arguments of the Yosys call. Also used by the board simulator's netlist mode (G-13). `params`: values of
+/// the top's parameters that replace the ones of the source.
+pub fn netlist_script(proj: &Project, tools: &Tools, cfg: &Cfg, top: &str, params: &[(String, String)], run_dir: Option<&Path>) -> Result<(PathBuf, Vec<String>), String> {
     let resolved = pack::default_registry(tools).resolve(proj).map_err(|e| e.to_string())?;
     let tpl = resolved.netlist_template.as_ref().filter(|p| p.fs_is_file()).and_then(|p| crate::fsx::read_to_string(p).ok()).unwrap_or_else(|| ARTIX7_NETLIST_TPL.to_string());
     let mut ctx = Ctx::new(proj, tools, None, run_dir);
     ctx.top = top.to_string();
-    ctx.read_sources = pack::read_sources(&cfg.designs, top);
+    ctx.read_sources = pack::read_sources(&cfg.dir, &cfg.designs, top);
+    if !params.is_empty() {
+        let slang = format!("read_slang --top {top}");
+        if ctx.read_sources.contains(&slang) {
+            let g: String = params.iter().map(|(n, v)| format!(" -G {n}={v}")).collect();
+            ctx.read_sources = ctx.read_sources.replace(&slang, &format!("{slang}{g}"));
+        } else {
+            for (n, v) in params { ctx.read_sources.push_str(&format!("\nchparam -set {n} {v} {top}")); }
+        }
+    }
     let script = ctx.fill_script(&tpl).map_err(|e| e.to_string())?;
     let ys = cfg.build.join("netlist.ys");
     crate::fsx::write(&ys, script).map_err(|e| format!("cannot write {}: {e}", ys.display()))?;
     let args = resolved.netlist.as_ref().map(|c| c.args.clone()).unwrap_or_else(|| vec![ys.display().to_string()]);
     Ok((ys, args))
+}
+
+/// Blocks of the chip that the cell models of Yosys have as empty boxes: a netlist with one of them reads x or z where the design reads its memory, which
+/// was reported as a fault of the design (1.0.0 to 1.0.4). Returns the kinds found in the written netlist, each once.
+pub fn blocks_without_model(mapped: &Path) -> Vec<String> {
+    const EMPTY: &[&str] = &["RAMB18E1", "RAMB36E1", "FIFO18E1", "FIFO36E1",
+        "SP", "SPX9", "SDP", "SDPX9", "SDPB", "SDPX9B", "DP", "DPX9", "DPB", "DPX9B", "pROM", "pROMX9", "MULT9X9", "MULT18X18", "MULT36X36", "MULTALU18X18", "MULTALU36X18", "MULTADDALU18X18", "ALU54D"];
+    let t = crate::fsx::read_to_string(mapped).unwrap_or_default();
+    let mut v: Vec<String> = vec![];
+    for l in t.lines() {
+        let w: String = l.trim_start().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        let rest = l.trim_start()[w.len()..].trim_start();
+        // an instance: the type, then `#(` or the instance's name; not a net or a port of that name
+        if EMPTY.contains(&w.as_str()) && !rest.is_empty() && !rest.starts_with(['=', ',', ';', ')']) && !v.contains(&w) { v.push(w); }
+    }
+    v
+}
+
+/// Changes the written Yosys script so that memories and multipliers are made of logic, which has models.
+pub fn without_blocks(ys: &Path) -> Result<(), String> {
+    let t = crate::fsx::read_to_string(ys).map_err(|e| format!("cannot read {}: {e}", ys.display()))?;
+    crate::fsx::write(ys, t.replace("synth_xilinx ", "synth_xilinx -nobram ").replace("synth_gowin ", "synth_gowin -nobram -nodsp ")).map_err(|e| format!("cannot write {}: {e}", ys.display()))
+}
+
+pub fn blocks_note(blocks: &[String]) -> String { format!("  {} has no simulation model: for this simulation only, the netlist is made again with logic in its place", blocks.join(", ")) }
+pub fn blocks_refusal(blocks: &[String]) -> String { format!("the design places {} by name, which has no simulation model: the netlist simulation is not offered for it. Run Simulation is not affected.", blocks.join(", ")) }
+
+/// `declare_params` on the written netlist.
+pub fn write_params(mapped: &Path, top: &str, params: &[(String, String)]) -> Result<(), String> {
+    if params.is_empty() { return Ok(()); }
+    let t = crate::fsx::read_to_string(mapped).map_err(|e| format!("cannot read {}: {e}", mapped.display()))?;
+    crate::fsx::write(mapped, declare_params(&t, top, params)).map_err(|e| format!("cannot write {}: {e}", mapped.display()))
 }
 
 /// The cell models the netlist simulation needs (the pack's `sim_models`).
@@ -666,6 +866,19 @@ mod tests {
     use crate::value4::V4;
 
     fn k(v: u64, w: u8) -> V4 { V4::known(v, w) }
+
+    #[test]
+    fn the_testbench_s_parameters_are_read_and_declared_in_the_netlist() {
+        let ps = vec![("W".to_string(), "24".to_string()), ("N".to_string(), "4".to_string())];
+        let f = |tb: &str| testbench_params(tb, "led4", &ps).map(|v| v.iter().map(|(n, v)| format!("{n}={v}")).collect::<Vec<_>>().join(" "));
+        assert_eq!(f("module tb; led4 dut (.clk(clk)); endmodule").unwrap(), "");
+        assert_eq!(f("module tb_led4; // led4 #(.W(3))\n led4 #(.W(6)) dut (.clk(clk)); endmodule").unwrap(), "W=6");
+        assert_eq!(f("module tb; localparam BITS = 5; led4 #(.N(2*(BITS-1)), .W(BITS+1)) dut (.clk(clk)); endmodule").unwrap(), "N=8 W=6");
+        assert_eq!(f("module tb; led4 #(7, 2) dut (clk); endmodule").unwrap(), "W=7 N=2");
+        assert!(f("module tb; led4 #(.W($clog2(X))) dut (clk); endmodule").unwrap_err().contains("parameter W of led4"));
+        let n = declare_params("module led4(clk, led);\n  input clk;\nendmodule\n", "led4", &[("W".into(), "6".into())]);
+        assert!(n.starts_with("module led4(clk, led);\n  parameter W = 6;") && n.contains("\n  input clk;"), "{n}");
+    }
     /// A VCD with a clock (period 20 ns) and the given signals, one value per 10 ns step.
     fn make(sigs: Vec<(&str, u8, Vec<V4>)>) -> String {
         let n = sigs.iter().map(|s| s.2.len()).max().unwrap_or(0);

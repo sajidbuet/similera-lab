@@ -245,7 +245,7 @@ impl NetCmp {
         if let Some((r, n)) = s.edges_differ { head.push(format!("rising clock edges: RTL {r}, netlist {n}")); }
         if let Some((a, b)) = s.rtl_result.as_ref().zip(s.net_result.as_ref()) { head.push(format!("testbench: RTL {a}; netlist {b}")); }
         ui.add(egui::Label::new(RichText::new(head.join("   |   ")).size(12.5).color(p.text)).wrap());
-        if s.mismatches.is_empty() { ui.label(RichText::new("The compared signals are equal at every sampled clock edge.").color(p.ok)); return; }
+        if s.mismatches.is_empty() { ui.label(RichText::new("The compared signals are equal at every check.").color(p.ok)); return; }
         ui.label(RichText::new(format!("Differences ({} in all, the first {} listed): click one to move cursor A to that clock edge", s.n_mismatches, s.mismatches.len())).size(12.0).color(p.dim));
         egui::ScrollArea::vertical().id_salt("netcmp_list").auto_shrink([false, false]).show(ui, |ui| {
             for (i, m) in s.mismatches.iter().enumerate() {

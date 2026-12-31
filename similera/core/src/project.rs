@@ -47,7 +47,7 @@ pub fn is_excluded(list: &[String], name: &str) -> bool { list.iter().any(|x| x.
 /// Every file of `dir` a project can hold (the names `classify` knows), sorted by name, with its kind and whether `exclude` leaves it out.
 pub fn candidates(dir: &Path, exclude: &[String]) -> Vec<(String, Kind, bool)> {
     let mut v: Vec<(String, Kind, bool)> = crate::fsx::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.path().fs_is_file())
-        .filter_map(|e| { let n = e.file_name().to_string_lossy().to_string(); classify(&n).map(|(_, k)| { let x = is_excluded(exclude, &n); (n, k, x) }) }).collect();
+        .filter_map(|e| { let n = e.file_name().to_string_lossy().to_string(); classify_file(&e.path()).map(|(_, k)| { let x = is_excluded(exclude, &n); (n, k, x) }) }).collect();
     v.sort_by(|a, b| a.0.cmp(&b.0));
     v
 }
@@ -65,6 +65,7 @@ pub fn xdc_backup_path(path: &Path) -> PathBuf {
 fn write_doc(d: &mut Doc) -> Result<(), String> {
     if d.kind == Kind::Constraint { write_xdc(&d.path, &d.text)?; } else { crate::fsx::write(&d.path, &d.text).map_err(|e| format!("cannot write {}: {e}", d.name))?; }
     d.saved = d.text.clone();
+    if let Some((_, k)) = classify_text(&d.name, &d.text) { d.kind = k; } // a testbench typed into a new file
     Ok(())
 }
 
@@ -87,6 +88,46 @@ pub fn classify(file: &str) -> Option<(Lang, Kind)> {
         return Some((Lang::Verilog, if stem.starts_with("tb_") || stem.ends_with("_tb") || stem.starts_with("tb") && stem.len() > 2 && stem.as_bytes()[2] == b'_' { Kind::Sim } else { Kind::Design }));
     }
     None
+}
+
+/// `classify` with the file's text: a Verilog file whose name is not a testbench's (`tb.v`, `testbench.v`, `adder_test.v`) but whose text is one is a
+/// simulation file too; as a design file it stopped the synthesis ("System task `$finish' executed").
+pub fn classify_text(file: &str, text: &str) -> Option<(Lang, Kind)> {
+    let (lang, kind) = classify(file)?;
+    let l = file.to_ascii_lowercase();
+    Some((lang, if kind == Kind::Design && (l.ends_with(".v") || l.ends_with(".sv")) && is_testbench(text) { Kind::Sim } else { kind }))
+}
+
+/// `classify_text` of a file on the disk (by its name alone when it cannot be read).
+pub fn classify_file(path: &Path) -> Option<(Lang, Kind)> {
+    let name = path.file_name()?.to_string_lossy().to_string();
+    match classify(&name)? { (_, Kind::Design) => classify_text(&name, &crate::fsx::read(path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()), k => Some(k) }
+}
+
+/// A testbench by its text: every module of the file is without ports, and one has an `initial` block that waits, prints or ends the simulation.
+/// A file with a design module in it is never one: the design would be missing in the build.
+pub fn is_testbench(text: &str) -> bool {
+    if !text.contains("initial") { return false; }
+    let t = crate::simnet::strip_comments(text);
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$';
+    let (mut n, mut at) = (0, 0);
+    while let Some(i) = t[at..].find("module").map(|i| i + at) {
+        at = i + 6;
+        if t[..i].chars().next_back().is_some_and(word) || !t[at..].starts_with(|c: char| c.is_whitespace()) { continue; } // endmodule, module_x
+        let head = t[at..].trim_start().trim_start_matches(word).trim_start();
+        let mut rest = head;
+        if let Some(p) = head.strip_prefix('#') {
+            // the parameter list up to its closing bracket
+            let mut d = 0;
+            let end = p.char_indices().find(|(_, c)| { if *c == '(' { d += 1; } if *c == ')' { d -= 1; } *c == ')' && d == 0 }).map(|x| x.0 + 1);
+            rest = end.map_or("", |e| p[e..].trim_start());
+        }
+        if let Some(p) = rest.strip_prefix('(') { rest = p.trim_start().strip_prefix(')').map_or("x", |q| q.trim_start()); }
+        if !rest.starts_with(';') { return false; }
+        n += 1;
+    }
+    let has_initial = t.split(|c: char| !word(c)).any(|w| w == "initial");
+    n > 0 && has_initial && (t.contains('#') || ["$finish", "$stop", "$display", "$monitor", "$dumpvars"].iter().any(|k| t.contains(k)))
 }
 
 /// Names after the keyword `module` (comments and strings are not skipped: good enough for the sources of a course).
@@ -162,7 +203,7 @@ pub fn guess_top(docs: &[Doc]) -> String {
 
 /// The value of a constant expression of a range or a parameter: decimal and based numbers (`8`, `4'd10`, `'hF`), parameter names, `+ - * / %`,
 /// parentheses, a unary minus and `$clog2(...)`. `None` when anything else appears (an unknown name, a function call), so no width is guessed.
-fn eval_expr(e: &str, params: &[(String, i64)]) -> Option<i64> {
+pub(crate) fn eval_expr(e: &str, params: &[(String, i64)]) -> Option<i64> {
     struct P<'a> { s: &'a [u8], i: usize, params: &'a [(String, i64)] }
     impl P<'_> {
         fn ws(&mut self) { while self.i < self.s.len() && self.s[self.i].is_ascii_whitespace() { self.i += 1; } }
@@ -500,6 +541,7 @@ impl Project {
             if let Some((lang, kind)) = classify(&name) {
                 if is_excluded(&excl, &name) { skipped += 1; continue; }
                 let text = crate::fsx::read_to_string(&p).map_err(|e| format!("cannot read {name}: {e}"))?;
+                let kind = classify_text(&name, &text).map_or(kind, |x| x.1);
                 docs.push(Doc { name, path: p, lang, kind, saved: text.clone(), text });
             }
         }
@@ -573,6 +615,33 @@ mod tests {
     use super::*;
 
     fn sig(p: &[Port]) -> Vec<String> { p.iter().map(|x| format!("{}:{}:{}{}", x.name, if x.inout { "inout" } else if x.input { "in" } else { "out" }, x.width, if x.lsb != 0 || x.asc { format!("@{}{}", x.lsb, if x.asc { "a" } else { "" }) } else { String::new() })).collect() }
+
+    /// 1.0.5: `tb.v`, `testbench.v` and `adder_test.v` are testbenches by their text; a design is never taken for one.
+    #[test]
+    fn a_testbench_is_known_by_its_text() {
+        let tb = "`timescale 1ns/1ps\n// module x(a);\nmodule tb;\n reg a; adder u(a);\n initial begin a = 0; #10 $finish; end\nendmodule\n";
+        for (f, t) in [("tb.v", tb), ("testbench.sv", tb), ("adder_test.v", &tb.replace("tb;", "adder_test();")), ("t.sv", &tb.replace("tb;", "t #(parameter N = (4), M = 2) ( );"))] {
+            assert_eq!(classify_text(f, t).unwrap().1, Kind::Sim, "{f}");
+        }
+        for (f, t) in [("top.v", "module top(input clk, output reg q); initial q = 0; always @(posedge clk) q <= ~q; endmodule"), ("both.v", &format!("module adder(input a); endmodule\n{tb}")),
+            ("both2.v", &format!("{tb}module adder(input a); endmodule\n")), ("rom.v", "module rom #(parameter N = 4) (input [3:0] a, output [7:0] d); reg [7:0] m [0:15]; initial $readmemh(\"a.hex\", m); assign d = m[a]; endmodule"),
+            ("defs.vh", tb), ("pkg.sv", "package p; localparam initial_value = 1; endpackage"), ("osc.v", "module osc; wire a; endmodule"), ("old.v", "module old(a, b); input a; output b; initial #1 $display(\"x\"); endmodule"), ("empty.v", "")] {
+            assert_eq!(classify_text(f, t).unwrap().1, Kind::Design, "{f}");
+        }
+        assert_eq!((classify_text("tb_x.v", "").unwrap().1, classify_text("a.xdc", tb).unwrap().1, classify_text("a.txt", tb)), (Kind::Sim, Kind::Constraint, None));
+        // from the folder, after typing it into a new file, and in the list of Edit Project
+        let d = std::env::temp_dir().join(format!("similera-role-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("adder.v"), "module adder(input a); endmodule\n").unwrap(); std::fs::write(d.join("tb.v"), tb).unwrap(); std::fs::write(d.join("bench.v"), "").unwrap();
+        let mut p = Project::load(&d).unwrap();
+        let kind = |p: &Project, n: &str| p.docs.iter().find(|d| d.name == n).unwrap().kind;
+        assert_eq!((kind(&p, "adder.v"), kind(&p, "tb.v"), kind(&p, "bench.v"), p.top.as_str()), (Kind::Design, Kind::Sim, Kind::Design, "adder"));
+        let i = p.docs.iter().position(|d| d.name == "bench.v").unwrap(); p.docs[i].text = tb.replace("tb;", "bench;");
+        write_doc(&mut p.docs[i]).unwrap();
+        assert_eq!(kind(&p, "bench.v"), Kind::Sim);
+        assert_eq!(candidates(&d, &[]).iter().filter(|c| c.1 == Kind::Sim).count(), 2);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn ansi_ports_keep_their_directions_widths_and_parameters() {

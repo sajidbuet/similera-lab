@@ -4,6 +4,26 @@ Copyright (c) 2026 Sajid Muhaimin Choudhury.
 
 Versions follow the crate version (`similera` and `similera-core`). Dates are the build dates. The only lab-PC trial so far is the one of 1.0.0-beta.2 on one PC, described under 1.0.0; no other entry is a claim about a lab PC.
 
+## 1.0.5 (branch feature/release-1.0.5, 2026-12-31): bug fixes only, no new or moved controls
+
+- **Versioning:** every crate is `1.0.5`.
+- **Checked on 2026-12-31:** 1,276 automatic tests passed, 0 failed, 4 ignored. The installer, in a clean Windows 11 (Windows Sandbox, no network): update over 1.0.4 with settings and projects kept, clean install, uninstall without files left, builds of led4 and MINI-CPU, synthesis of MINI-CPU in a folder with a space, simulations with both simulators. On the author's laptop: a new project, simulation, board simulation, synthesis, bitstream, and loading into a Nexys A7.
+- **Fixed: unsaved edits were lost without a question** when another project was opened or SIMILERA was closed (1.0.4 and before). "Save changes?" now names the files and offers Save and continue, Don't save, and Cancel.
+- **Fixed: a SystemVerilog project in a folder with a space in its path could not be synthesised** ("No such file or directory" for every file; also Check Design, Show Schematic and the netlist simulation). Projects with Verilog files only were not affected. All versions up to 1.0.4 have this fault; until the update, use a folder without a space.
+- **Fixed, command line only:** `similera-cli build` ended with FAILED and no reason when place and route refused a design (for example one that does not fit); the tool's error line is now printed. `similera-cli coverage <folder> --lines` did not find
+  include files when the folder was given as a relative path; `similera-cli coverage` could show the gates of the mapped netlist when Simulate Mapped Netlist had run last. The window had none of these faults.
+- **Fixed: Simulate Mapped Netlist failed when the testbench sets parameters of the design or writes no waveform file** (for example the Four LEDs example). The netlist is now built with the values that the testbench sets, and the waveform is recorded without a `$dumpfile` in the testbench.
+- **Fixed: Simulate Mapped Netlist, and Compare with netlist in Board Simulation, reported a correct design with block memory as faulty** ("netlist x"). For these simulations the memory is now made of logic; the bitstream is not affected.
+- **Fixed: Run Simulation stopped with a syntax error in a design with a port list such as `output reg [6:0] seg, output [7:0] an`** (a usual 7-segment display header). SIMILERA took the second `output` for a memory and wrote a wrong file for the
+  simulator. The student's design was correct.
+- **Fixed: a testbench whose file name does not start with `tb_` or end with `_tb`** (`tb.v`, `testbench.v`, `adder_test.v`) was used as a design file, so Check Design, Show Schematic and Run Synthesis failed. SIMILERA now also looks at the
+  text: a file that holds only modules without ports, with an `initial` block that runs the test, is a simulation file.
+- **Fixed: Simulate Mapped Netlist did not work for a design without a clock** (gates, adders, decoders; SIM-003). The outputs are now compared just before each change of the inputs. It also no longer needs `sim_top` in the project file.
+- **Fixed: Simulate Mapped Netlist failed although nothing differed** when the testbench did not print a line with `TB RESULT`; and it stopped with "Unknown module type" when the testbench uses two design modules (for example two versions of one
+  adder). Only the project's top module is now replaced by its netlist, the other modules run as they are written.
+- **Fixed: Implementation stopped with "port d[0] has no IOSTANDARD property"** when the pin file sets a property for several ports in one line, as `[get_ports {d[*]}]` or `[get_ports d]`. Several lab designs could not be built.
+- **Clear messages** when the design has a latch or a logic loop, which the open place-and-route tool cannot build (NPR-010, NPR-011); before, only the tool's own line was shown.
+
 ## 1.0.4 (branch feature/release-1.0.4, 2026-12-29): bug fixes only, no new or moved controls
 
 - **Versioning:** every crate is `1.0.4`. This is the first installer built from the main line (author 2026-12-29); 1.0.1 to 1.0.3 came from a release line with the same fixes.

@@ -249,6 +249,58 @@ pub fn xdc_for_nextpnr(text: &str) -> Option<(String, usize)> {
     if n == 0 { None } else { Some((out, n)) }
 }
 
+/// True when `name` matches `pat` with `*` (any text) and `?` (one character); every other character, the brackets too, stands for itself.
+fn glob(pat: &[u8], name: &[u8]) -> bool {
+    match pat.split_first() {
+        None => name.is_empty(),
+        Some((b'*', r)) => (0..=name.len()).any(|i| glob(r, &name[i..])),
+        Some((b'?', r)) => !name.is_empty() && glob(r, &name[1..]),
+        Some((c, r)) => name.first() == Some(c) && glob(r, &name[1..]),
+    }
+}
+
+/// The XDC text with one line per port where a `set_property` names several ports by a pattern (`[get_ports {d[*]}]`, `[get_ports led*]`) or a bus by its
+/// name alone (`[get_ports {d}]`): nextpnr takes such a name as it stands, finds no port and later stops with "port d[0] has no IOSTANDARD property"
+/// (measured 2026-12-31). `ports` are the port bits of the top module. The first port stays in the line, the others follow at the end of the text, so the
+/// line numbers of nextpnr's messages stay right; a port with the same property in a later line of its own keeps that one. Lines with a `PACKAGE_PIN` and
+/// comments stay. `None` when nothing changes, else the text and the number of lines changed.
+pub fn xdc_expand_ports(text: &str, ports: &[String]) -> Option<(String, usize)> {
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let key = |l: &str| { let w = l.trim_start().strip_prefix("set_property")?.trim_start(); Some(if w.starts_with("-dict") { "-dict".to_string() } else { w.split_whitespace().next()?.to_ascii_uppercase() }) };
+    let (mut out, mut tail, mut n) = (String::with_capacity(text.len() + 256), String::new(), 0);
+    for (k, line) in lines.iter().enumerate() {
+        let keep = |out: &mut String| out.push_str(line);
+        let (Some(prop), Some(at)) = (key(line), line.find("get_ports")) else { keep(&mut out); continue };
+        if line.contains("PACKAGE_PIN") { keep(&mut out); continue; }
+        // the argument: `{...}` or a bare word up to the bracket that closes the command
+        let from = at + 9 + (line[at + 9..].len() - line[at + 9..].trim_start().len());
+        let arg = &line[from..];
+        let end = if arg.starts_with('{') { arg.find('}').map(|i| i + 1) } else {
+            let mut d = 0;
+            arg.char_indices().find(|(_, c)| { if *c == '[' { d += 1; } if *c == ']' { d -= 1; } d < 0 || c.is_whitespace() }).map(|x| x.0)
+        };
+        let Some(end) = end else { keep(&mut out); continue };
+        let words: Vec<&str> = arg[..end].trim_start_matches('{').trim_end_matches('}').split_whitespace().collect();
+        if words.iter().any(|w| w.starts_with('-')) { keep(&mut out); continue; }
+        let mut wide = false;
+        let mut names: Vec<String> = vec![];
+        for w in words {
+            let hit: Vec<&String> = if ports.iter().any(|p| p == w) { vec![] } else { ports.iter().filter(|p| glob(w.as_bytes(), p.as_bytes()) || p.strip_prefix(w).is_some_and(|r| r.starts_with('['))).collect() };
+            if hit.is_empty() { names.push(w.to_string()); } else { wide = true; names.extend(hit.into_iter().cloned()); }
+        }
+        let own = |p: &String| lines[k + 1..].iter().any(|l| key(l).as_ref() == Some(&prop) && port_of(l).as_ref() == Some(p));
+        names.dedup();
+        names.retain(|p| !own(p));
+        if !wide || names.is_empty() { keep(&mut out); continue; }
+        n += 1;
+        out.push_str(&format!("{}{{{}}}{}", &line[..from], names[0], &arg[end..]));
+        for p in &names[1..] { tail.push_str(&format!("{}{{{p}}}]\n", line[..from].trim_start())); }
+    }
+    if n == 0 { return None; }
+    if !out.ends_with('\n') { out.push('\n'); }
+    Some((out + &tail, n))
+}
+
 // ------------------------------------------------------------------------------------------------------------------------ table
 
 #[derive(Clone, Debug, Default)]
@@ -478,6 +530,20 @@ mod tests {
         assert_eq!(n, 4);
         assert_eq!(t, "# set_property PULLUP true [get_ports a]\nset_property PULLTYPE PULLUP [get_ports ps2_clk]\nset_property -dict { PACKAGE_PIN B2 IOSTANDARD LVCMOS33 PULLTYPE PULLUP } [get_ports ps2_data]\nset_property PULLTYPE PULLDOWN [get_ports {q[1]}]\nset_property PULLTYPE NONE [get_ports k]\nset_property PULLTYPE PULLUP [get_ports p]\nset_property PACKAGE_PIN E3 [get_ports clk]\n");
         assert!(xdc_for_nextpnr("set_property PULLTYPE PULLUP [get_ports p]\n").is_none());
+        // 1.0.5: patterns and bus names (the lab solutions of Experiments 3 and 5 did not build)
+        let ports: Vec<String> = ["clk", "d[0]", "d[1]", "led[0]", "led[1]", "led_x"].iter().map(|s| s.to_string()).collect();
+        let e = |s: &str| xdc_expand_ports(s, &ports);
+        assert_eq!(e("set_property IOSTANDARD LVCMOS33 [get_ports {d[*]}]; # x\nset_property SLEW FAST [get_ports clk]"),
+            Some(("set_property IOSTANDARD LVCMOS33 [get_ports {d[0]}]; # x\nset_property SLEW FAST [get_ports clk]\nset_property IOSTANDARD LVCMOS33 [get_ports {d[1]}]\n".into(), 1)));
+        for s in ["set_property IOSTANDARD LVCMOS33 [get_ports d[*]]\n", "set_property IOSTANDARD LVCMOS33 [get_ports {d}]\n", "set_property IOSTANDARD LVCMOS33 [get_ports { d[?] }]\n", "set_property IOSTANDARD LVCMOS33 [get_ports d*]\n"] {
+            assert_eq!(e(s).unwrap().0.trim_end(), "set_property IOSTANDARD LVCMOS33 [get_ports {d[0]}]\nset_property IOSTANDARD LVCMOS33 [get_ports {d[1]}]", "{s}");
+        }
+        assert_eq!(e("set_property -dict {IOSTANDARD LVCMOS33 SLEW FAST} [get_ports *]\n").unwrap().0.lines().count(), 6);
+        // a later line for one port wins, as in the file
+        assert_eq!(e("set_property IOSTANDARD LVCMOS33 [get_ports {led[*]}]\nset_property IOSTANDARD LVCMOS18 [get_ports {led[1]}]\n").unwrap().0,
+            "set_property IOSTANDARD LVCMOS33 [get_ports {led[0]}]\nset_property IOSTANDARD LVCMOS18 [get_ports {led[1]}]\n");
+        for s in ["# set_property IOSTANDARD LVCMOS33 [get_ports {d[*]}]\n", "set_property IOSTANDARD LVCMOS33 [get_ports {d[0] d[1]}]\n", "set_property IOSTANDARD LVCMOS33 [get_ports {nope[*]}]\n",
+            "set_property PACKAGE_PIN J15 [get_ports {d[*]}]\n", "create_clock -period 10 [get_ports clk]\n", "set_property IOSTANDARD LVCMOS33 [get_ports\n", ""] { assert_eq!(e(s), None, "{s}"); }
         let ups: Vec<String> = xdc_pullups(x).into_iter().collect();
         assert_eq!(ups, ["p", "ps2_clk", "ps2_data"]);
         assert_eq!(xdc_pullups(&t).into_iter().collect::<Vec<_>>(), ["p", "ps2_clk", "ps2_data"]);

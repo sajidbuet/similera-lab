@@ -360,6 +360,22 @@ fix: Keep one create_clock line per clock port. Remove the extra line, or change
 example: ERROR: found multiple clock constraints on net 'clk' (on line 3)
 see: NPR-001
 
+## NPR-010 latch-not-possible
+title: The design has a latch, which cannot be built
+what: The design contains a latch (a memory that is open while its enable is high), and the open place-and-route tool cannot put a latch into this chip, so Implementation stopped.
+why: Most often the latch was not intended: an always @(*) block does not assign a signal in every branch of an if or case, so the signal has to keep its old value. Simulation still works, because the simulator can keep any value.
+fix: Run Check Design (Lint): it names the signal and the line. Give the signal a value in every branch, or a default at the top of the block. If you want a memory, use a flip-flop: always @(posedge clk) with an if for the enable.
+example: ERROR: Unable to place cell '$auto$ff.cc:337:slice$1525', no BELs remaining to implement cell type 'LDCE'
+see: YOS-002, LNT-005
+
+## NPR-011 logic-loop
+title: Gates feed back into themselves
+what: The output of some gates goes back to their own input without a flip-flop in between, so the time through them cannot be calculated, and Implementation stopped.
+why: Either a memory is built from gates (an SR latch from two NOR gates), or a combinational block uses its own output, for example count = count + 1 in always @(*). Simulation can show such a circuit working; in the chip its behaviour depends on tiny delays.
+fix: Run Check Design (Lint) to find the signal. Put a flip-flop into the loop (always @(posedge clk) with <=). Study an SR latch from gates in Run Simulation or Board Simulation instead of building it for the board.
+example: ERROR: Timing analysis failed due to combinational loops.
+see: LNT-001, YOS-003
+
 ## OFL-001 no-board
 title: No board found
 what: The programmer could not find a board on USB at all.

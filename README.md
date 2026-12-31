@@ -8,7 +8,7 @@ This repository holds the **source code** of SIMILERA and the **releases of the 
 
 ## Status
 
-**1.0.4 fixes three faults:** Board Simulation stays maximized when a run starts or stops, the advice for a board that does not answer names the power switch and the power jumper, and undo no longer brings back the text of another project. 1.0.3 fixed faults found while the first lab was recorded: the Four LEDs card, the parameter box of Board Simulation, copy and paste with other programs, and the pin list. 1.0.2 fixed New Project, which refused the Four LEDs example after a change of the project type. 1.0.1 fixed a window fault of 1.0.0: windows opened from the taskbar could stay hidden behind SIMILERA. 1.0.0 was the first full release. Its beta (1.0.0-beta.2) went through a trial on one lab PC on 2026-12-23. Read `CHANGELOG.md` for what is in it and what was checked.
+**1.0.5 fixes faults found with real lab designs:** unsaved edits are no longer lost when another project is opened, SystemVerilog projects work in a folder with a space, designs with common 7-segment port lists simulate, and Simulate Mapped Netlist works with more designs. 1.0.4 fixed three faults: Board Simulation stays maximized when a run starts or stops, the advice for a board that does not answer names the power switch and the power jumper, and undo no longer brings back the text of another project. 1.0.3 fixed faults found while the first lab was recorded: the Four LEDs card, the parameter box of Board Simulation, copy and paste with other programs, and the pin list. 1.0.2 fixed New Project, which refused the Four LEDs example after a change of the project type. 1.0.1 fixed a window fault of 1.0.0: windows opened from the taskbar could stay hidden behind SIMILERA. 1.0.0 was the first full release. Its beta (1.0.0-beta.2) went through a trial on one lab PC on 2026-12-23. Read `CHANGELOG.md` for what is in it and what was checked.
 
 ## SIMILERA Web
 
@@ -26,7 +26,7 @@ To program the board, SIMILERA uses FTDI's driver library (`ftd2xx.dll`), which 
 
 ## Source
 
-The `main` branch holds the source of SIMILERA Lab 1.0.4 (tag `v1.0.4`) and of SIMILERA Web, which is built from the same code. The installers of 1.0.1 to 1.0.3 were built from a separate release line with the same fixes; their source is at the tags `v1.0.1` to `v1.0.3`.
+The `main` branch holds the source of SIMILERA Lab 1.0.5 (tag `v1.0.5`) and of SIMILERA Web, which is built from the same code. The installers of 1.0.1 to 1.0.3 were built from a separate release line with the same fixes; their source is at the tags `v1.0.1` to `v1.0.3`.
 
 - `similera/`: the Rust workspace (`core`: library and command line; `gui`: the application; `loader`: the board loader), device and board packs, templates, tests and build tools.
 - `docs/user/`: user guides (waveform figure export, lab session keys).

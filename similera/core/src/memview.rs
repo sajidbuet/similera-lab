@@ -97,6 +97,9 @@ fn range(t: &[Tok], i: usize, params: &HashMap<String, i64>) -> Option<(i64, i64
 
 const TYPES: &[&str] = &["logic", "reg", "bit", "byte", "int", "integer", "wire", "shortint", "longint"];
 
+/// Words that cannot be the name of a memory: after the comma of `output reg [6:0] seg, output [7:0] an` a new declaration starts.
+const NOT_A_NAME: &[&str] = &["input", "output", "inout", "ref", "const", "var", "signed", "unsigned", "parameter", "localparam", "tri", "supply0", "supply1", "integer", "real", "time", "realtime", "genvar", "string", "event"];
+
 /// The memories declared in the design files (`docs`: file name, text).
 pub fn find(docs: &[(String, String)]) -> Vec<Memory> {
     let mut out = vec![];
@@ -133,7 +136,7 @@ pub fn find(docs: &[(String, String)]) -> Vec<Memory> {
                 let mut width: i64 = match t[k].s.as_str() { "byte" => 8, "shortint" => 16, "int" | "integer" => 32, "longint" => 64, _ => 1 };
                 if let Some((a, b, e)) = range(&t, j, &params) { width = (a - b).abs() + 1; j = e; }
                 loop {
-                    let Some(name) = t.get(j).filter(|x| x.s.chars().next().map_or(false, |c| c.is_ascii_alphabetic() || c == '_')) else { break };
+                    let Some(name) = t.get(j).filter(|x| x.s.chars().next().map_or(false, |c| c.is_ascii_alphabetic() || c == '_') && !NOT_A_NAME.contains(&x.s.as_str()) && !TYPES.contains(&x.s.as_str())) else { break };
                     let (name, line) = (name.s.clone(), name.line);
                     j += 1;
                     if let Some((a, b, e)) = range(&t, j, &params) {
@@ -363,6 +366,19 @@ impl InVcd {
 mod tests {
     use super::*;
     fn d(n: &str, t: &str) -> (String, String) { (n.into(), t.into()) }
+
+    /// 1.0.5: a port list with a range before a new `output` was read as a memory named `output`, and Run Simulation stopped with a syntax error in a file
+    /// of SIMILERA's own.
+    #[test]
+    fn a_port_list_is_no_memory() {
+        let f = |s: &str| find(&[("x.v".to_string(), s.to_string())]).into_iter().map(|m| (m.name, m.lo, m.hi, m.width)).collect::<Vec<_>>();
+        for s in ["module d(input [3:0] sw, output reg [6:0] seg, output [7:0] an); endmodule", "module d(output reg [6:0] seg, input [3:0] sw, output reg [7:0] an, inout [1:0] b); endmodule",
+            "module d(input logic [3:0] a, logic [3:0] b, output logic [7:0] q, output signed [3:0] s); endmodule", "module d(output wire [3:0] a, output reg signed [7:0] q, input wire [1:0] c); reg [3:0] x, y; endmodule"] {
+            assert!(f(s).is_empty(), "{s}: {:?}", f(s));
+        }
+        assert_eq!(f("module d(output reg [6:0] seg, output [7:0] an);\n reg [7:0] m [0:15], n [3:0];\n wire [3:0] w; endmodule"), [("m".to_string(), 0, 15, 8), ("n".to_string(), 0, 3, 8)]);
+        assert_eq!(f("module d(input logic [7:0] t [0:3], input [1:0] a); endmodule"), [("t".to_string(), 0, 3, 8)]);
+    }
 
     #[test]
     fn declarations_with_numbers_ranges_and_parameters() {

@@ -1227,7 +1227,7 @@ fn qp(p: &Path) -> String { let s = exec::fwd(p); if s.contains(' ') { format!("
 /// The Yosys script of the step: the same read lines as the flow (with `--keep-hierarchy` for `read_slang` when asked), the hierarchy check, `proc`,
 /// `opt_clean`, `write_json`.
 pub fn script(c: &Cfg, json: &Path, keep_hierarchy: bool) -> String {
-    let mut rs = pack::read_sources(&c.designs, &c.top);
+    let mut rs = pack::read_sources(&c.dir, &c.designs, &c.top);
     if keep_hierarchy && rs.starts_with("read_slang") { rs = rs.replacen("read_slang", "read_slang --keep-hierarchy", 1); }
     format!("{}\nhierarchy -top {}\nproc\nopt_clean\nwrite_json {}\n", rs, c.top, qp(json))
 }

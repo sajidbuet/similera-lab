@@ -24,6 +24,7 @@ mod stepstat;
 mod lab1;
 mod guide;
 mod labpc;
+mod leave;
 mod ui_ta;
 mod lint_gate;
 mod ui_device;
@@ -173,6 +174,9 @@ struct Shell {
     win_usb_help: bool,            // Help > USB driver for the board (core::drivers; DEC-105)
     win_live_help: bool,           // Help > Live board runs and their speed (core::livehelp)
     win_open: bool,
+    /// what waits for the answer to "Save changes?", and the unsaved texts (`unsaved_mark`) the student chose to drop
+    leave: Option<leave::To>,
+    leave_ok: u64,
     tpl: ui_templates::State,      // Language Templates dialog (GB-T1)
     wiz: ui_wizard::State,         // New Project wizard (GB-W1)
     readme: Option<(PathBuf, String)>, // U-6: the README.md shown in the read-only tab (path, text), read again when the project changes
@@ -290,7 +294,7 @@ impl Shell {
             sch: Default::default(), sch_refs: Default::default(), sch_seq: 0, sch_posted: Default::default(), sch_conflict: None, vwf_dut: None,
             wave: wave::Wave::new("Waveform", true), simwave: wave::Wave::new("Simulation", false), sec_open: [true; 6], src_open: [true; 3], job: None, lint_job: None, lint_pending: None, dev: Default::default(), fsm: ui_fsm::State::new(), mem: Default::default(), timing: Default::default(), cov: Default::default(), cause: Default::default(), live: Default::default(), running: None,
             run_started: Instant::now(), steps_done: 0, cancelled: false, state: [None; 5], acts: vec![], stepst: vec![], stepst_at: None, find: Find { open: false, replace: false, text: String::new(), repl: String::new(), idx: 0, focus: false },
-            cur: (1, 1), active_doc: 0, start: Instant::now(), win_settings: false, win_about: false, win_usb_help: false, win_live_help: false, win_open: false,
+            cur: (1, 1), active_doc: 0, start: Instant::now(), win_settings: false, win_about: false, win_usb_help: false, win_live_help: false, win_open: false, leave: None, leave_ok: 0,
             tpl: Default::default(), wiz: ui_wizard::State::new(&root.display().to_string()), readme: None, lab: lab1::State::default(), labpc: labpc::Session::default(), ta: ui_ta::State::default(), ep: Default::default(), maxed: None, tab_rects: vec![], packs: Default::default(), nbw: Default::default(), doc: Default::default(), renderer: None, step_help: None, insert: None, cur_chars: (usize::MAX, 0, 0), undo: Default::default(), ed_path: Default::default(), active_view: (0, 0), drawn_views: vec![], jump_view: None, last_central: None, central_w: f32::NAN, central_n: 1, sync_y: None, sync_hover: None, hover_cur: None, open_path: String::new(), fonts_note, toasts: vec![], markers: vec![], jump: None, settings_dirty: false, ppp: 1.0, dbg_dbl: 0, dbg_in: [0; 5], dbg_pos: String::new(), hwnd: 0, logo: None, logo_full: None, logo_wm: None, logo_anim: logo::LogoAnim::new(),ribbon_tab: 0, ribbon_overlay: false, ribbon_strip: Rect::ZERO, ribbon_h: 0.0, dock_h: 0.0,
             addsrc: Default::default(), disk: Default::default(),
         };
@@ -382,6 +386,16 @@ impl Shell {
         if let Err(e) = self.proj.save_proj_file() { self.say(Sev::Error, "flow", format!("cannot save the project file: {e}")); }
     }
     fn modified(&self, i: usize) -> bool { i < self.proj.docs.len() && self.proj.docs[i].text != self.proj.docs[i].saved }
+    /// The names of the files with unsaved edits.
+    fn unsaved(&self) -> Vec<String> { (0..self.proj.docs.len()).filter(|&i| self.modified(i)).map(|i| self.proj.docs[i].name.clone()).collect() }
+    /// A mark of the unsaved texts, 0 when everything is saved: "Don't save" holds for exactly these texts, so a later edit is asked about again.
+    fn unsaved_mark(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let mut any = false;
+        for d in self.proj.docs.iter().filter(|d| d.text != d.saved) { any = true; d.path.hash(&mut h); d.text.hash(&mut h); }
+        if any { h.finish().max(1) } else { 0 }
+    }
 
     /// S11: open files changed on disk by another program. Every 2 s (and when the window gets the focus back) the stamps are read; a changed
     /// file without unsaved edits here is reloaded, one with unsaved edits is queued for the "Reload from disk / Keep mine" question.
@@ -472,7 +486,7 @@ impl Shell {
     fn upsert_doc(&mut self, path: &Path, text: &str) -> Option<usize> {
         if let Some(j) = self.proj.docs.iter().position(|d| d.path == path) { self.proj.docs[j].text = text.into(); self.proj.docs[j].saved = text.into(); return Some(j); }
         let name = path.file_name()?.to_string_lossy().to_string();
-        let (lang, kind) = project::classify(&name)?;
+        let (lang, kind) = project::classify_text(&name, text)?;
         self.proj.docs.push(Doc { name, path: path.to_path_buf(), lang, kind, text: text.into(), saved: text.into() });
         Some(self.proj.docs.len() - 1)
     }
@@ -2591,8 +2605,8 @@ impl App {
         let dest = f.parent().map(Path::to_path_buf).unwrap_or_else(|| config::dir().join("projects"));
         match similera_core::labsave::open_saved(&f, &self.s.labpc.ids, &dest) {
             Ok(o) => {
-                self.open_project(&o.dir);
-                self.s.labpc.opened_from = Some(f.clone());
+                if self.open_project(&o.dir) { self.s.labpc.opened_from = Some(f.clone()); }
+                else if let Some(leave::To::Open { from, .. }) = &mut self.s.leave { *from = Some(f.clone()); }
                 if o.foreign { self.s.say(Sev::Warning, "lab", format!("{} was saved by {}; opening it is noted in the project's history and in SUBMISSION.txt", f.display(), o.owners)); }
             }
             Err(e) => { self.s.say(Sev::Error, "lab", format!("Open Saved Project: {e}")); self.s.toast(Sev::Error, e); }
@@ -2622,9 +2636,14 @@ impl App {
         self.s.say(Sev::Info, "lab", format!("Deleted {} project(s) left on this PC: {}", done.len(), done.join(", ")));
     }
 
-    fn open_project(&mut self, path: &Path) {
+    /// Opens the project in `path`; false when it cannot be read, or when files of the open project are not saved: then "Save changes?" is
+    /// asked first and the answer opens it (`leave_window`).
+    fn open_project(&mut self, path: &Path) -> bool {
         match Project::load(path) {
             Ok(pr) => {
+                let mark = self.s.unsaved_mark();
+                if mark != 0 && mark != self.s.leave_ok { self.s.leave = Some(leave::To::Open { dir: path.to_path_buf(), readme: false, from: None }); self.s.win_open = false; return false; }
+                self.s.leave_ok = 0;
                 let old = std::mem::replace(&mut self.s.proj, pr).dir;
                 if old != path && old.starts_with(start_dir()) && start_used(&old) { self.s.cfg.add_recent(&old); }
                 self.s.cfg.add_recent(path); self.s.cfg.save();
@@ -2636,8 +2655,46 @@ impl App {
                 self.dock = d;
                 self.s.toast(Sev::Info, format!("Opened project {}", self.s.proj.name));
                 self.s.win_open = false;
+                true
             }
-            Err(e) => { self.s.say(Sev::Error, "flow", format!("Cannot open project: {e}")); self.s.toast(Sev::Error, format!("Cannot open project: {e}")); }
+            Err(e) => { self.s.say(Sev::Error, "flow", format!("Cannot open project: {e}")); self.s.toast(Sev::Error, format!("Cannot open project: {e}")); false }
+        }
+    }
+
+    /// The window is being closed: with unsaved edits the closing is stopped and "Save changes?" asked (true).
+    fn ask_before_close(&mut self, ctx: &egui::Context) -> bool {
+        let mark = self.s.unsaved_mark();
+        if mark == 0 || mark == self.s.leave_ok { return false; }
+        vcmd(ctx, egui::ViewportCommand::CancelClose);
+        if ctx.input(|i| i.viewport().minimized == Some(true)) { vcmd(ctx, egui::ViewportCommand::Minimized(false)); }
+        self.s.leave = Some(leave::To::Close);
+        true
+    }
+
+    /// The question "Save changes?" while something waits for its answer.
+    fn leave_window(&mut self, ctx: &egui::Context) {
+        let Some(to) = &self.s.leave else { return };
+        let files = self.s.unsaved();
+        let ans = if files.is_empty() { Some(leave::Answer::Discard) } else { leave::show(ctx, &self.s.p, to, &self.s.proj.name, &files) };
+        if let Some(a) = ans { self.leave_answer(ctx, a); }
+    }
+
+    fn leave_answer(&mut self, ctx: &egui::Context, a: leave::Answer) {
+        let Some(to) = self.s.leave.take() else { return };
+        match a {
+            leave::Answer::Cancel => return,
+            leave::Answer::Save => if let Err(e) = self.s.save_all_files() {
+                self.s.say(Sev::Error, "flow", format!("Not saved, so the project stays open: {e}")); self.s.toast(Sev::Error, format!("Not saved: {e}"));
+                return;
+            },
+            leave::Answer::Discard => self.s.leave_ok = self.s.unsaved_mark(),
+        }
+        match to {
+            leave::To::Close => vcmd(ctx, egui::ViewportCommand::Close),
+            leave::To::Open { dir, readme, from } => if self.open_project(&dir) {
+                if from.is_some() { self.s.labpc.opened_from = from; }
+                if readme && self.s.proj.dir.join("README.md").fs_is_file() { self.s.readme = None; self.show_central_tab(Tab::Readme); }
+            },
         }
     }
 
@@ -2680,7 +2737,7 @@ impl App {
 
     /// Writes a new source file of the project (a template as a file), adds it to the project (`sources=` in similera.proj) and opens it. Never overwrites.
     fn add_source_file(&mut self, name: &str, text: &str) {
-        let Some((lang, kind)) = project::classify(name) else { self.s.toast(Sev::Error, format!("{name} is not a source file")); return };
+        let Some((lang, kind)) = project::classify_text(name, text) else { self.s.toast(Sev::Error, format!("{name} is not a source file")); return };
         if self.s.proj.dir.join(name).fs_exists() || self.s.proj.docs.iter().any(|d| d.name == name) {
             self.s.toast(Sev::Error, format!("{name} already exists: change the module name in the form"));
             self.s.say(Sev::Error, "flow", format!("PRJ-005: {name} already exists in the project; nothing was written"));
@@ -2905,7 +2962,7 @@ impl App {
                 Act::NewFromExample(id) => { let b = self.s.cfg.bundle_dir(); let d = self.s.cfg.np.clone(); self.s.wiz.open_example(Some(&b), &d, &id); }
                 Act::NewBoardPack => { let tl = self.s.tools(); self.s.packs.ensure(&tl); self.s.nbw.open(); }
                 Act::OpenProjectDlg => { self.s.win_open = true; if self.s.open_path.is_empty() { self.s.open_path = self.s.cfg.recent.first().cloned().unwrap_or_default(); } }
-                Act::OpenProject(p) => self.open_project(&p),
+                Act::OpenProject(p) => { self.open_project(&p); }
                 Act::Welcome => self.show_tab(Tab::Welcome),
                 Act::Lab => { self.s.lab.poke(); self.show_tab_in_right(Tab::Lab) }
                 Act::LabPage => self.show_central_tab(Tab::LabPage),
@@ -3238,11 +3295,12 @@ impl App {
         ui_boardwiz::show(ctx, &mut self.s.nbw, &p);
         match ui_wizard::show(ctx, &mut self.s.wiz, &p, self.s.logo.as_ref(), &|t, s| pick_folder(t, s)) {
             ui_wizard::Out::Created(dir, notes) => {
-                self.open_project(&dir);
+                let opened = self.open_project(&dir);
                 for n in notes { self.s.say(Sev::Warning, "flow", n); }
                 self.s.toast(Sev::Info, "Project created");
                 // U-6: a sample brings a student README; it opens read-only beside the top module
-                if self.s.proj.dir.join("README.md").fs_is_file() { self.s.readme = None; self.show_central_tab(Tab::Readme); }
+                if !opened { if let Some(leave::To::Open { readme, .. }) = &mut self.s.leave { *readme = true; } }
+                else if self.s.proj.dir.join("README.md").fs_is_file() { self.s.readme = None; self.show_central_tab(Tab::Readme); }
             }
             // S22: Create did not proceed: say why in Messages too (the wizard shows it beside its buttons)
             ui_wizard::Out::Failed(why) => { self.s.say(Sev::Error, "flow", format!("New Project: the project was not created: {why}")); self.s.toast(Sev::Error, "New Project: not created (see Messages)"); }
@@ -3254,6 +3312,7 @@ impl App {
             if let ui_addsrc::Out::Create { file, text } = ui_addsrc::show(ctx, &mut self.s.addsrc, &p, &|f: &str| dir.join(f).fs_exists() || docs.contains(&f.to_ascii_lowercase())) { self.add_source_file(&file, &text); }
         }
         self.s.disk_ask_window(ctx); // S11
+        self.leave_window(ctx);
         match ui_editproj::show(ctx, &mut self.s.ep, &p, &self.s.proj, self.s.packs.registry()) {
             ui_editproj::Out::Apply(pl, pins) => self.apply_project_edit(pl, pins),
             ui_editproj::Out::AddSource => self.s.acts.push(Act::AddSource),
@@ -4866,6 +4925,8 @@ impl eframe::App for App {
         self.handle(&ctx);
         if let Some(b) = shown { if self.s.maxed.is_some() && self.active_tabs() != b { self.restore_panes(); } }
         self.windows(&ctx);
+        // closing with unsaved edits: "Save changes?" first (before the Lab PC reminder); a minimized window is shown again, else the question is not seen
+        let closing_now = ctx.input(|i| i.viewport().close_requested()) && !self.ask_before_close(&ctx);
         // Lab PC mode: who is at the PC (at launch), and the reminder when the window is closed with a project still on the PC
         if self.s.cfg.lab_pc_mode {
             if !self.s.labpc.asked && self.frames >= 2 {
@@ -4882,7 +4943,6 @@ impl eframe::App for App {
                     }
                 }
             }
-            let closing_now = ctx.input(|i| i.viewport().close_requested());
             let project_open = self.s.proj.dir.join("similera.proj").fs_is_file();
             if closing_now && project_open && !self.s.labpc.exit_ok { vcmd(&ctx, egui::ViewportCommand::CancelClose); self.s.labpc.exit_ask = true; }
             if self.s.labpc.exit_ask {
@@ -5433,6 +5493,95 @@ mod max_pane_tests {
     }
 
     fn frames(ctx: &egui::Context, app: &mut App, w: f32, t0: f64, n: usize) { for k in 0..n { frame(ctx, app, w, t0 + k as f64 * 0.1, vec![]); } }
+
+    /// Opening another project keeps unsaved edits until the student has answered (1.0.4 dropped them without a question).
+    #[test]
+    fn opening_another_project_does_not_drop_unsaved_edits() {
+        let (_g, mut app, ctx, root, _w) = test_app("unsaved", W);
+        let first = app.s.proj.dir.clone();
+        let q = root.join("q"); similera_core::fsx::create_dir_all(&q).unwrap();
+        similera_core::fsx::write(q.join("zz.v"), "module zz;\nendmodule\n").unwrap();
+        let i = app.s.proj.top_doc().unwrap();
+        app.s.proj.docs[i].text.push_str("// not saved\n");
+        assert!(!app.open_project(&q));
+        assert_eq!(app.s.proj.dir, first, "the project with unsaved edits stays open");
+        assert!(app.s.proj.docs[i].text.ends_with("// not saved\n"));
+        // the question names the file; Cancel keeps everything
+        let show = |app: &mut App, events: Vec<egui::Event>| {
+            let ri = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(W, H))), focused: true, events, ..Default::default() };
+            let mut o = ctx.run_ui(ri, |ui| { let c = ui.ctx().clone(); app.leave_window(&c); });
+            o.textures_delta.clear();
+        };
+        for _ in 0..4 { show(&mut app, vec![]); }
+        assert!(app.s.leave.is_some(), "the question waits");
+        show(&mut app, vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]);
+        assert!(app.s.leave.is_none() && app.s.modified(i) && app.s.proj.dir == first, "Esc stays in the project and loses nothing");
+        // Don't save: the other project opens, the file on the disk is as it was
+        app.open_project(&q);
+        app.leave_answer(&ctx, leave::Answer::Discard);
+        assert_eq!(app.s.proj.dir, q);
+        assert!(!std::fs::read_to_string(first.join("led4.v")).unwrap().contains("// not saved"));
+        // Save and continue: written, then opened
+        app.s.proj.docs[0].text.push_str("// keep\n");
+        app.open_project(&first);
+        app.leave_answer(&ctx, leave::Answer::Save);
+        assert_eq!(app.s.proj.dir, first);
+        assert!(std::fs::read_to_string(q.join("zz.v")).unwrap().ends_with("// keep\n"));
+        // nothing unsaved: no question; a folder that cannot be opened is reported and asks nothing
+        assert!(app.open_project(&q) && app.s.leave.is_none());
+        app.s.proj.docs[0].text.push_str("// more\n");
+        assert!(!app.open_project(&root.join("none")) && app.s.leave.is_none() && app.s.modified(0));
+        // "Don't save" holds only for the texts it was given for
+        app.s.leave = Some(leave::To::Close); app.leave_answer(&ctx, leave::Answer::Discard);
+        assert_eq!(app.s.leave_ok, app.s.unsaved_mark());
+        app.s.proj.docs[0].text.push_str("// later\n");
+        assert_ne!(app.s.leave_ok, app.s.unsaved_mark());
+        drop(app); let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Closing: with unsaved edits the window stays and asks; after Save, or after Don't save, it closes.
+    #[test]
+    fn closing_with_unsaved_edits_asks_first() {
+        let (_g, mut app, ctx, root, _w) = test_app("close", W);
+        // one frame with a close request, as eframe handles it; gives the commands sent to the window
+        let close = |app: &mut App, answer: Option<leave::Answer>| -> Vec<egui::ViewportCommand> {
+            let mut ri = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(W, H))), ..Default::default() };
+            if answer.is_none() { ri.viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close); }
+            let mut o = ctx.run_ui(ri, |ui| {
+                let c = ui.ctx().clone();
+                if let Some(a) = answer { app.leave_answer(&c, a); } else { assert!(c.input(|i| i.viewport().close_requested())); app.ask_before_close(&c); }
+            });
+            o.textures_delta.clear();
+            o.viewport_output.remove(&egui::ViewportId::ROOT).map(|v| v.commands).unwrap_or_default()
+        };
+        let has = |v: &[egui::ViewportCommand], c: egui::ViewportCommand| v.contains(&c);
+        use egui::ViewportCommand as V;
+        assert!(!has(&close(&mut app, None), V::CancelClose), "nothing unsaved: it just closes");
+        let i = app.s.proj.top_doc().unwrap();
+        app.s.proj.docs[i].text.push_str("// a\n");
+        assert!(has(&close(&mut app, None), V::CancelClose) && matches!(app.s.leave, Some(leave::To::Close)));
+        assert!(close(&mut app, Some(leave::Answer::Cancel)).is_empty(), "Cancel: the window stays");
+        assert!(has(&close(&mut app, None), V::CancelClose), "asked again at the next try");
+        assert!(has(&close(&mut app, Some(leave::Answer::Discard)), V::Close));
+        assert!(!has(&close(&mut app, None), V::CancelClose), "Don't save: the second request goes through");
+        app.s.proj.docs[i].text.push_str("// b\n");
+        assert!(has(&close(&mut app, None), V::CancelClose), "a later edit is asked about again");
+        assert!(has(&close(&mut app, Some(leave::Answer::Save)), V::Close));
+        assert!(std::fs::read_to_string(&app.s.proj.docs[i].path).unwrap().ends_with("// a\n// b\n"));
+        assert!(!has(&close(&mut app, None), V::CancelClose));
+        drop(app); let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn every_button_of_the_save_question_has_a_name() {
+        let to = leave::To::Close;
+        let out = a11y::testing::run_surface(vec2(700.0, 420.0), |ui| { let c = ui.ctx().clone(); leave::show(&c, &theme::palette(true), &to, "led4", &["led4.v".into(), "led4.xdc".into()]); });
+        // egui gives plain text a click action too (selecting it); everything else that can be clicked must have a name
+        let bare: Vec<String> = a11y::testing::unnamed_clickables(&out).into_iter().filter(|x| !x.starts_with("Label")).collect();
+        assert!(bare.is_empty(), "{bare:?}");
+        let names: Vec<String> = a11y::testing::clickables(&out).into_iter().map(|x| x.1).collect();
+        for n in ["Save and continue", "Don't save", "Cancel"] { assert!(names.iter().any(|x| x == n), "{n}: {names:?}"); }
+    }
 
     /// Run Simulation's mark: a check only for a passing testbench (1.0.2 also gave one to a failing testbench and to one without checks).
     #[test]

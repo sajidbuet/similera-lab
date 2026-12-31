@@ -369,7 +369,7 @@ pub fn sim_files_args(extra_tops: &[&str], extra_files: Vec<String>, files: impl
 }
 
 /// The file name of a testbench's own `$dumpfile("name")` (the first one, outside comments).
-fn dumpfile_name(text: &str) -> Option<String> {
+pub(crate) fn dumpfile_name(text: &str) -> Option<String> {
     let t = crate::simnet::strip_comments(text);
     let i = t.find("$dumpfile")?;
     let r = t[i + "$dumpfile".len()..].trim_start().strip_prefix('(')?.trim_start().strip_prefix('"')?;
@@ -588,16 +588,21 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                     // nextpnr reads a pull only as PULLTYPE (report 67 section 7.1): `PULLUP true` and the like go to it rewritten, in a copy;
                     // S15: create_clock's -add, -name and -waveform (checked above) are left out of that copy, so nextpnr does not warn about them
                     let mut args = rf.place_route.args.clone();
-                    let xdc_text = crate::fsx::read_to_string(&xdc).ok();
+                    let own_text = crate::fsx::read_to_string(&xdc).ok();
+                    // `[get_ports {d[*]}]` and `[get_ports d]`: one line per port of the top module
+                    let bits: Vec<String> = crate::project::Project::load(&c.dir).map(|p| crate::board::port_bits(&p.top_ports()).into_iter().map(|b| b.name).collect()).unwrap_or_default();
+                    let wide = own_text.as_deref().and_then(|t| crate::board::xdc_expand_ports(t, &bits));
+                    let xdc_text = wide.as_ref().map(|(t, _)| t.clone()).or(own_text);
                     let pulls = xdc_text.as_deref().and_then(crate::board::xdc_for_nextpnr);
                     let base = pulls.as_ref().map(|(t, _)| t.clone()).or_else(|| xdc_text.clone());
                     let clocks = base.as_deref().and_then(crate::timingcons::xdc_for_nextpnr);
-                    if let Some(t) = clocks.as_ref().map(|(t, _)| t.clone()).or_else(|| pulls.as_ref().map(|(t, _)| t.clone())) {
+                    if let Some(t) = clocks.as_ref().map(|(t, _)| t.clone()).or_else(|| pulls.as_ref().map(|(t, _)| t.clone())).or_else(|| wide.as_ref().map(|(t, _)| t.clone())) {
                         let name = xdc.file_name().map_or_else(|| "constraints.xdc".into(), |x| x.to_string_lossy().to_string());
                         let copy = c.build.join(format!("{}.pnr.xdc", xdc.file_stem().map_or_else(|| "constraints".into(), |x| x.to_string_lossy().to_string())));
                         let from = xdc.to_string_lossy().to_string();
                         if crate::fsx::create_dir_all(&c.build).and_then(|_| crate::fsx::write(&copy, t)).is_ok() && args.iter().any(|a| a.contains(&from)) {
                             for a in args.iter_mut() { *a = a.replace(&from, &copy.to_string_lossy()); }
+                            if let Some((_, n)) = wide { say(&tx, "flow", Sev::Info, format!("{n} line(s) of {name} name several ports at once (`*` or a whole bus): they go to nextpnr as one line per port (in {})", copy.display()), false); }
                             if let Some((_, n)) = pulls { say(&tx, "flow", Sev::Warning, format!("{n} line(s) of {name} set a pull as PULLUP/PULLDOWN/KEEPER true, which nextpnr ignores: they go to it as PULLTYPE in {} (write `set_property PULLTYPE PULLUP [get_ports ...]` to avoid the copy)", copy.display()), false); }
                             if let Some((_, n)) = clocks { say(&tx, "flow", Sev::Info, format!("{n} create_clock line(s) of {name} go to nextpnr without -add, -name and -waveform, which it does not read (in {})", copy.display()), false); }
                         }
