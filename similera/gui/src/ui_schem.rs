@@ -106,7 +106,7 @@ pub struct State {
     frame_ms: f32, frame_sum: f32, frame_n: u32, frame_max: f32,
     /// GS-18b: the generated `.v` files of the project's schematics (the host sets them): their boxes offer Show in drawing
     pub drawn: Vec<String>,
-    /// N-03: the view shows the technology map of Run Synthesis (`build/<top>.json`, Xilinx primitives) instead of the RTL design
+    /// N-03: the view shows the technology map of Run Synthesis (`build/<top>.json`, the chip's own cells) instead of the RTL design
     pub techmap: bool,
     /// the project's top module (the host sets it): the name of the synthesis netlist
     pub top_hint: String,

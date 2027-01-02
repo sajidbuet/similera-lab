@@ -1,0 +1,31 @@
+{
+  "name": "board-first (author 2027-01-02): New Project asks for the board before the project type and lists only that board's examples; Board Simulation from the Home tab brings the ribbon's Board Sim tab; Show breadboard in the pane puts the breadboard beside the Tang Nano, and a press of the board's own button S1 reaches the live run there",
+  "comment": "Copyright (c) 2026 Sajid Muhaimin Choudhury. Licensed under the Apache License, Version 2.0. Coordinates: CSS px of the layout of 2.0.0-alpha.3 at 1440x900. Needs a dist folder built with build-webflow.ps1.",
+  "allow": [],
+  "viewports": [
+    {"name": "tang-1440x900", "width": 1440, "height": 900, "steps": [
+      {"click": [38, 105], "note": "Home > New"}, {"wait": 900},
+      {"click": [1054, 700], "note": "Next: step 2 is the board"}, {"wait": 600},
+      {"click": [680, 570], "note": "Tang Nano 4K"}, {"wait": 300},
+      {"screenshot": "board-step"},
+      {"click": [1054, 700], "note": "Next: the project type"}, {"wait": 500},
+      {"click": [680, 300], "note": "From an example"}, {"wait": 500},
+      {"screenshot": "examples"},
+      {"click": [1054, 700]}, {"wait": 400}, {"click": [1054, 700]}, {"wait": 400}, {"click": [1054, 700]}, {"wait": 400},
+      {"click": [1054, 700], "note": "Create"}, {"wait": 4000, "note": "the files are stored 1.5 s after the last change"},
+      {"expectStore": "^/home/similera/projects/my_design/similera\\.proj$", "contains": "board=tang_nano_4k"},
+      {"expectStore": "^/home/similera/projects/my_design/my_design\\.cst$", "contains": "IO_LOC"},
+      {"screenshot": "ribbon-home", "region": [0, 80, 420, 60]},
+      {"click": [360, 110], "note": "Home > Board Simulation"}, {"wait": 1500},
+      {"screenshot": "ribbon-board", "region": [0, 80, 420, 60], "unlike": "ribbon-home", "minChange": 5},
+      {"screenshot": "board"},
+      {"screenshot": "pane-board", "region": [250, 260, 1150, 380]},
+      {"click": [315, 243], "note": "Show breadboard"}, {"wait": 1500},
+      {"screenshot": "pane-bread", "region": [250, 260, 1150, 380], "unlike": "pane-board", "minChange": 20},
+      {"screenshot": "bread"},
+      {"click": [1400, 178], "note": "maximize the centre pane"}, {"wait": 1500},
+      {"screenshot": "bread-large"},
+      {"expectNoError": true}
+    ]}
+  ]
+}

@@ -7,10 +7,12 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind { Design, Constraint, Sim, Schematic }
 
+#[derive(Clone)]
 pub struct Doc { pub name: String, pub path: PathBuf, pub lang: Lang, pub kind: Kind, pub text: String, pub saved: String }
 
 /// `similera.proj` v1 (spec 9.1). `extra` holds every key this version does not interpret (`sources`, `constraints`, `sim_top`, `board`, keys of
 /// later versions), in file order, so that a load/save round trip never drops them. `format` is the version read from the file (0 = none).
+#[derive(Clone)]
 pub struct Project { pub name: String, pub dir: PathBuf, pub part: String, pub top: String, pub docs: Vec<Doc>, pub format: u32, pub extra: Vec<(String, String)> }
 
 pub const PROJ_FORMAT: u32 = 1;
@@ -45,9 +47,9 @@ pub fn exclude_list(v: &str) -> Vec<String> { v.split(',').map(|s| s.trim()).fil
 pub fn is_excluded(list: &[String], name: &str) -> bool { list.iter().any(|x| x.eq_ignore_ascii_case(name)) }
 
 /// Every file of `dir` a project can hold (the names `classify` knows), sorted by name, with its kind and whether `exclude` leaves it out.
-pub fn candidates(dir: &Path, exclude: &[String]) -> Vec<(String, Kind, bool)> {
+pub fn candidates(dir: &Path, exclude: &[String], pins: &str) -> Vec<(String, Kind, bool)> {
     let mut v: Vec<(String, Kind, bool)> = crate::fsx::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.path().fs_is_file())
-        .filter_map(|e| { let n = e.file_name().to_string_lossy().to_string(); classify_file(&e.path()).map(|(_, k)| { let x = is_excluded(exclude, &n); (n, k, x) }) }).collect();
+        .filter_map(|e| { let n = e.file_name().to_string_lossy().to_string(); classify_file(&e.path(), pins).map(|(_, k)| { let x = is_excluded(exclude, &n); (n, k, x) }) }).collect();
     v.sort_by(|a, b| a.0.cmp(&b.0));
     v
 }
@@ -78,6 +80,15 @@ pub fn write_xdc(path: &Path, text: &str) -> Result<(), String> {
     crate::fsx::write(path, text).map_err(|e| format!("cannot write {name}: {e}"))
 }
 
+/// `classify` in a project whose pin files end in `pins` (`pack::pin_file`): only that ending is a constraints file, so an `.xdc` in a project of
+/// another family, or another family's pin file in a Xilinx project, is not a file of the project.
+pub fn classify_for(file: &str, pins: &str) -> Option<(Lang, Kind)> {
+    if pins == crate::pack::XDC { return classify(file); }
+    let ending = file.rsplit_once('.').map(|x| x.1.to_ascii_lowercase()).unwrap_or_default();
+    if ending == pins { return Some((Lang::Xdc, Kind::Constraint)); }
+    classify(file).filter(|x| x.1 != Kind::Constraint)
+}
+
 pub fn classify(file: &str) -> Option<(Lang, Kind)> {
     let l = file.to_ascii_lowercase();
     if l.ends_with(".xdc") { return Some((Lang::Xdc, Kind::Constraint)); }
@@ -92,16 +103,18 @@ pub fn classify(file: &str) -> Option<(Lang, Kind)> {
 
 /// `classify` with the file's text: a Verilog file whose name is not a testbench's (`tb.v`, `testbench.v`, `adder_test.v`) but whose text is one is a
 /// simulation file too; as a design file it stopped the synthesis ("System task `$finish' executed").
-pub fn classify_text(file: &str, text: &str) -> Option<(Lang, Kind)> {
-    let (lang, kind) = classify(file)?;
+pub fn classify_text(file: &str, text: &str) -> Option<(Lang, Kind)> { classify_text_for(file, text, crate::pack::XDC) }
+/// The same in a project whose pin files end in `pins` (`classify_for`).
+pub fn classify_text_for(file: &str, text: &str, pins: &str) -> Option<(Lang, Kind)> {
+    let (lang, kind) = classify_for(file, pins)?;
     let l = file.to_ascii_lowercase();
     Some((lang, if kind == Kind::Design && (l.ends_with(".v") || l.ends_with(".sv")) && is_testbench(text) { Kind::Sim } else { kind }))
 }
 
-/// `classify_text` of a file on the disk (by its name alone when it cannot be read).
-pub fn classify_file(path: &Path) -> Option<(Lang, Kind)> {
+/// `classify_text_for` of a file on the disk (by its name alone when it cannot be read).
+pub fn classify_file(path: &Path, pins: &str) -> Option<(Lang, Kind)> {
     let name = path.file_name()?.to_string_lossy().to_string();
-    match classify(&name)? { (_, Kind::Design) => classify_text(&name, &crate::fsx::read(path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()), k => Some(k) }
+    match classify_for(&name, pins)? { (_, Kind::Design) => classify_text(&name, &crate::fsx::read(path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()), k => Some(k) }
 }
 
 /// A testbench by its text: every module of the file is without ports, and one has an `initial` block that waits, prints or ends the simulation.
@@ -536,9 +549,10 @@ impl Project {
         let excl = extra.iter().find(|(k, _)| k == "exclude").map(|(_, v)| exclude_list(v)).unwrap_or_default();
         let mut docs = vec![];
         let mut skipped = 0;
+        let pins = crate::pack::pin_file(&part, extra.iter().find(|(k, _)| k == "pack").map(|x| x.1.as_str()));
         for p in files {
             let name = p.file_name().unwrap().to_string_lossy().to_string();
-            if let Some((lang, kind)) = classify(&name) {
+            if let Some((lang, kind)) = classify_for(&name, &pins) {
                 if is_excluded(&excl, &name) { skipped += 1; continue; }
                 let text = crate::fsx::read_to_string(&p).map_err(|e| format!("cannot read {name}: {e}"))?;
                 let kind = classify_text(&name, &text).map_or(kind, |x| x.1);
@@ -547,10 +561,17 @@ impl Project {
         }
         // S21: a folder with a project file is a project even before its first source (New Project > Empty project: "add sources later"); a
         // project whose every file is left out by exclude= is still refused
-        if docs.is_empty() && (skipped > 0 || !dir.join("similera.proj").fs_is_file()) { return Err(format!("no .v, .sv, .simsch or .xdc files in {}{}", dir.display(), if skipped > 0 { format!(" ({skipped} left out by exclude= in similera.proj)") } else { String::new() })); }
+        if docs.is_empty() && (skipped > 0 || !dir.join("similera.proj").fs_is_file()) { return Err(format!("no .v, .sv, .simsch or .{pins} files in {}{}", dir.display(), if skipped > 0 { format!(" ({skipped} left out by exclude= in similera.proj)") } else { String::new() })); }
         if top.is_empty() { top = guess_top(&docs); }
         Ok(Project { name, dir: dir.to_path_buf(), part, top, docs, format, extra })
     }
+
+    /// The ending of this project's pin files, from the pack of its part.
+    pub fn pin_file(&self) -> String { crate::pack::pin_file(&self.part, self.get("pack")) }
+    /// `classify_text` for a file of this project.
+    pub fn classify_text(&self, file: &str, text: &str) -> Option<(Lang, Kind)> { classify_text_for(file, text, &self.pin_file()) }
+    /// `classify` for a file of this project.
+    pub fn classify(&self, file: &str) -> Option<(Lang, Kind)> { classify_for(file, &self.pin_file()) }
 
     /// The file names `exclude=` leaves out of the project (U-5).
     pub fn excluded(&self) -> Vec<String> { self.get("exclude").map(exclude_list).unwrap_or_default() }
@@ -639,7 +660,7 @@ mod tests {
         let i = p.docs.iter().position(|d| d.name == "bench.v").unwrap(); p.docs[i].text = tb.replace("tb;", "bench;");
         write_doc(&mut p.docs[i]).unwrap();
         assert_eq!(kind(&p, "bench.v"), Kind::Sim);
-        assert_eq!(candidates(&d, &[]).iter().filter(|c| c.1 == Kind::Sim).count(), 2);
+        assert_eq!(candidates(&d, &[], "xdc").iter().filter(|c| c.1 == Kind::Sim).count(), 2);
         let _ = std::fs::remove_dir_all(&d);
     }
 

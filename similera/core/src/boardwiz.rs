@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Sajid Muhaimin Choudhury.
 // New board wizard, core (spec 5.1.8, GS-13): builds a board pack folder from an XDC file. Used by `similera-cli new-board` and by the window
-// File > New Board Pack... of the GUI.
+// Settings > Device packs > New Board Pack... of the GUI.
 //
 // It cannot invent data (5.1.8): a pin the XDC does not give stays absent; values the XDC cannot give (direction, bank voltage, the programming
 // names) become `not recorded` or `Could not verify`, and the pack is then `incomplete` (PCK-009, a Warning). The licence of the pin data is
@@ -150,6 +150,9 @@ pub fn create(spec: &BoardSpec, devices: &[DevicePack]) -> Result<Created, PackE
     let xdc_sha = pack::sha256_hex(spec.xdc_text.as_bytes());
     let mut incomplete = vec!["programming", "direction and bank voltage (not in an XDC file)"];
     if spec.svg.is_none() { incomplete.push("drawing"); }
+    // only a board whose pin files are XDC gets a `default.xdc`; for the others New Project writes the pin file from the pin table
+    let dialect = dev.constraints.as_ref().map(|c| c.dialect.clone()).unwrap_or_default();
+    let xdc_file = !dialect.contains(crate::cst::CST);
     let board = json!({
         "pack_format": 1, "kind": "board", "revision": 1, "id": spec.id, "title": spec.title,
         "vendor": if spec.vendor.is_empty() { pack::SENTINEL.to_string() } else { spec.vendor.clone() },
@@ -157,18 +160,19 @@ pub fn create(spec: &BoardSpec, devices: &[DevicePack]) -> Result<Created, PackE
         "part": { "name": part.name, "package": part.package, "speed": part.speed },
         "clock": g.clock, "resources": g.resources,
         "bank_voltage": "not recorded",
-        "constraints": { "dialect": dev.constraints.as_ref().map(|c| c.dialect.clone()).unwrap_or_default() },
+        "constraints": { "dialect": dialect },
         "licence": { "pin_data": spec.licence, "notices": "NOTICES.md", "source_file": spec.xdc_name, "file_sha256": xdc_sha },
         "programming": { "cable": pack::SENTINEL, "board": pack::SENTINEL, "usb": [], "modes": ["sram"] },
-        "default_xdc": "default.xdc", "drawing": if spec.svg.is_some() { json!("board.svg") } else { Value::Null }, "examples": [],
+        "default_xdc": if xdc_file { json!("default.xdc") } else { Value::Null }, "drawing": if spec.svg.is_some() { json!("board.svg") } else { Value::Null }, "examples": [],
         "status": { "tested_on_board": false, "incomplete": incomplete }
     });
     crate::fsx::create_dir_all(&spec.out).map_err(|e| PackError::new("PCK-005", spec.out.display().to_string(), format!("cannot create the folder: {e}")))?;
     let w = |name: &str, text: &str| crate::fsx::write(spec.out.join(name), text).map_err(|e| PackError::new("PCK-005", name.to_string(), format!("cannot write: {e}")));
     w("board.json", &serde_json::to_string_pretty(&board).unwrap_or_default())?;
-    w("default.xdc", &xdc_text(&spec.id, &spec.title, board["resources"].as_array().map(|a| a.as_slice()).unwrap_or(&[]), board.get("clock").filter(|c| !c.is_null())))?;
+    if xdc_file { w("default.xdc", &xdc_text(&spec.id, &spec.title, board["resources"].as_array().map(|a| a.as_slice()).unwrap_or(&[]), board.get("clock").filter(|c| !c.is_null())))?; }
     w("NOTICES.md", &format!("# Notices of the board pack `{}`\n\nPin data: {}\nSource file: `{}` (SHA-256 {})\n\nWritten by the SIMILERA New board wizard. Fill in the copyright line and the licence text of the source file before this pack leaves your lab.\n", spec.id, spec.licence, spec.xdc_name, xdc_sha))?;
-    let mut files = vec!["board.json".to_string(), "default.xdc".into(), "NOTICES.md".into()];
+    let mut files = vec!["board.json".to_string(), "NOTICES.md".into()];
+    if xdc_file { files.insert(1, "default.xdc".into()); }
     if let Some(svg) = &spec.svg { w("board.svg", svg)?; files.push("board.svg".into()); }
     notes.push(format!("{} resources, clock {}", board["resources"].as_array().map_or(0, |a| a.len()), board["clock"]["port"].as_str().unwrap_or("?")));
     let report = pack::check_board_pack(&spec.out, devices);
@@ -246,6 +250,19 @@ mod tests {
         assert_eq!(pack::check_board_pack(&out, &[artix()]).errors.iter().map(|e| e.id).collect::<Vec<_>>(), vec!["PCK-021"]);
         // a second create into the non-empty folder is refused
         assert_eq!(create(&spec, &[artix()]).unwrap_err().id, "PCK-005");
+        let _ = crate::fsx::remove_dir_all(&out);
+    }
+
+    /// A board of the Gowin family: its pin files are `.cst`, so no `default.xdc` is written and the pack checks out without one.
+    #[test]
+    fn a_gowin_board_gets_no_xdc_file() {
+        let out = crate::fsx::temp_dir().join(format!("similera-bw-gw-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&out);
+        let dev = load_devices(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../packs"));
+        let mut spec = BoardSpec::new(out.clone(), "tang_x", "gowin", "GW1NR-LV9QN88PC6/I5", "own", "p.csv", &csv_to_xdc("clk,52,LVCMOS33\nled[0],10,LVCMOS18\n"));
+        (spec.clock_port, spec.clock_mhz) = (Some("clk".into()), Some(27.0));
+        let c = create(&spec, &dev).unwrap();
+        assert!(c.report.ok() && c.files == ["board.json", "NOTICES.md"] && !out.join("default.xdc").exists(), "{:?} {:?}", c.files, c.report.errors);
         let _ = crate::fsx::remove_dir_all(&out);
     }
 

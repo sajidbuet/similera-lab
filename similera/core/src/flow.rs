@@ -5,8 +5,9 @@
 // The core has no GUI types: the caller passes a `Notify` callback (the GUI passes `request_repaint`, the CLI a no-op).
 use crate::bundle::Tools;
 use crate::exec;
+use crate::fsx::PathExt as _;
 use crate::messages::{self, find_loc, Msg, Parser};
-use crate::pack::{DefaultResolver, PackError, PackResolver, ResolvedFlow};
+use crate::pack::{DefaultResolver, PackError, PackResolver, ResolvedFlow, ToolCall};
 use crate::project::{Kind, Project};
 use crate::runlog::{self, Run};
 use crate::simcheck;
@@ -90,6 +91,8 @@ pub struct Cfg {
     pub sim_limits: simcheck::Limits,
     /// S29: a clock with a create_clock that fails timing writes the bitstream with a warning instead of stopping (project key `timing_allow_fail`)
     pub timing_allow_fail: bool,
+    /// the project asks for the quicker placement (`pnr_fast=1`, `pnr_fast()`); Artix-7 only
+    pub pnr_fast: bool,
     /// B2-06 (author 2026-12-19): Run Simulation compiles with `-Wall` (project key `sim_wall=1`; off by default)
     pub sim_wall: bool,
 }
@@ -108,7 +111,7 @@ impl Cfg {
         let mut c = Cfg::base(p, t);
         c.verbosity = level;
         match r.resolve_at(p, level) {
-            Ok(rf) => { c.chipdb = rf.chipdb.clone(); c.pack = Some(rf); }
+            Ok(rf) => { c.chipdb = rf.chipdb.clone(); c.freq = rf.freq_mhz; c.pack = Some(rf); }
             Err(e) => c.pack_err = Some(e),
         }
         c
@@ -125,7 +128,7 @@ impl Cfg {
             // S24: no simulation file: a testbench written in a design file, found by its content (no ports, initial or $finish, not instantiated)
             .or_else(|| { let d: Vec<&crate::project::Doc> = p.docs.iter().filter(|d| d.kind == Kind::Design).filter(ok_ext).collect(); crate::project::testbench_modules(&d).into_iter().next() });
         let xdc_doc = p.get("constraints").and_then(|c| p.docs.iter().find(|d| d.name == c)).or_else(|| p.docs.iter().find(|d| d.kind == Kind::Constraint));
-        let freq = xdc_doc.and_then(|d| { let t = d.text.split("-period").nth(1)?; let n: String = t.trim_start().chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect(); n.parse::<f32>().ok().filter(|x| *x > 0.0).map(|x| 1000.0 / x) }).unwrap_or(100.0);
+        let freq = pin_file_mhz(p).unwrap_or(100.0);
         // `xc7a100tcsg324-1` -> `xc7a100t`, `xc7a50tcsg324-1` -> `xc7a50t` (the name of the chip database; the first 8 characters were only right for the 100T)
         let dev: String = { let end = p.part.char_indices().skip(4).find(|(_, c)| *c == 't').map_or(p.part.len().min(8), |(i, _)| i + 1); p.part[..end].to_string() };
         // the tools cannot open a path with a non-ASCII letter (src/ascii_path.rs): they reach such a project through an ASCII directory junction
@@ -139,10 +142,45 @@ impl Cfg {
             chipdb: t.chipdb(&dev), prjxray: t.prjxray.clone(), freq, vwf_tb: None, record: true, keep_runs: crate::rundiff::keep_setting(p),
             verbosity: Level::Normal, pack: None, pack_err: None, sim_limits: simcheck::Limits::from_project(p, simcheck::DEFAULT_SIM_TIMEOUT_S),
             timing_allow_fail: crate::timingcons::allow_fail(p),
+            pnr_fast: pnr_fast(p),
             sim_wall: sim_wall(p),
         }
     }
 }
+
+/// The clock the project's constraints file names (the first `-period`, in MHz).
+pub fn pin_file_mhz(p: &Project) -> Option<f32> {
+    let d = p.get("constraints").and_then(|c| p.docs.iter().find(|d| d.name == c)).or_else(|| p.docs.iter().find(|d| d.kind == Kind::Constraint))?;
+    let n: String = d.text.split("-period").nth(1)?.trim_start().chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+    n.parse::<f32>().ok().filter(|x| *x > 0.0).map(|x| 1000.0 / x)
+}
+
+impl Cfg {
+    /// The program of a pack's step: the one the pack names, else the path the program settings give for the tool.
+    pub fn program(&self, t: &ToolCall) -> PathBuf {
+        if let Some(p) = &t.program { return p.clone(); }
+        match t.tool_id.as_str() { "yosys" => self.yosys.clone(), "nextpnr-himbaechel" => self.nextpnr.clone(), "fpga-as" => self.fpga_as.clone(), other => PathBuf::from(other) }
+    }
+
+    /// The file Generate Bitstream writes: the pack names it.
+    pub fn bit_file(&self) -> PathBuf { self.pack.as_ref().map_or_else(|| self.build.join(format!("{}.bit", self.top)), |p| p.bit.clone()) }
+}
+
+/// The messages of a `.cst` pin file against the project's board and the ports of the synthesised design. Without a board for the part only the lines
+/// of the file are checked.
+fn cst_messages(c: &Cfg, file: &Path) -> Vec<Msg> {
+    let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let text = match crate::fsx::read_to_string(file) { Ok(t) => t, Err(e) => return vec![Msg { id: "PIN-007".into(), key: "pin-file-line".into(), sev: messages::Sev::Error, tool: "pins".into(), text: format!("cannot read {name}: {e}"), t: timeutil::now().hms(), loc: None, col: None, log_ref: None }] };
+    let board = crate::project::Project::load(&c.dir).ok().and_then(|p| p.get("board").filter(|b| !b.is_empty()).and_then(|b| crate::pack::installed(|r| r.board_pack(b)).flatten().or_else(|| crate::board::BoardPack::builtin(b))))
+        .or_else(|| crate::board::BoardPack::for_part(&c.part));
+    let bits = crate::fsx::read_to_string(c.build.join(format!("{}.json", c.top))).ok().and_then(|j| crate::board::netlist_bits(&j, &c.top));
+    let mut v = match (board, bits) { (Some(b), Some(bits)) => crate::cst::check(&text, &name, bits, &b), _ => crate::cst::lines(&text, &name) };
+    for m in v.iter_mut() { m.t = timeutil::now().hms(); }
+    v
+}
+
+/// The name a tool has in the build log and the run records.
+fn log_name(tool_id: &str) -> &str { if tool_id.starts_with("nextpnr-") { "nextpnr" } else { tool_id } }
 
 fn is_sv(p: &Path) -> bool { p.extension().map_or(false, |e| e.eq_ignore_ascii_case("sv")) }
 fn fwd(p: &Path) -> String { p.display().to_string().replace('\\', "/") }
@@ -252,6 +290,13 @@ fn prim_models(c: &Cfg, tx: &Sender<Event>, with_sims: bool) -> Result<Option<st
 /// analog inputs is driven by a pin ("... is not supported (dedicated analog routing)"); this line says what that means.
 pub const XADC_ANALOG_TEXT: &str = "The XADC's analog inputs (VP/VN, VAUXP/VAUXN) can only be tied to 0 with the open place-and-route: it cannot route them from the pins yet. The temperature and supply sensors work with the inputs tied off. See report 66.";
 
+/// A step whose program ended without an error must have written its file.
+fn wrote(tx: &Sender<Event>, t: &ToolCall, f: &Path) -> bool {
+    let ok = f.fs_is_file();
+    if !ok { say(tx, "flow", Sev::Error, format!("{} ended without an error but did not write {}", t.tool_id, f.display()), true); }
+    ok
+}
+
 /// The part has no usable pack: the step is refused before any tool starts, with the pack's own message (PCK-016, PCK-015, PCK-004, ...).
 fn say_pack_missing(tx: &Sender<Event>, c: &Cfg) {
     let e = c.pack_err.clone().unwrap_or_else(|| PackError::new("PCK-016", "part", format!("no installed pack lists the part {}", c.part)));
@@ -279,7 +324,8 @@ fn run_cmd_x(cx: &mut Cx, tool: &str, exe: &Path, args: &[String], cwd: &Path, s
     let tx = cx.tx;
     say(tx, "flow", Sev::Info, format!("{} {}", name, args.join(" ")), false);
     let kept: Arc<std::sync::Mutex<Vec<String>>> = Arc::new(std::sync::Mutex::new(vec![]));
-    let (txc, notify, tool_s, keep) = (tx.clone(), cx.notify.clone(), tool.to_string(), sim.is_some());
+    // also kept for a program the message table does not know: its last line is the only reason it gives when it fails
+    let (txc, notify, tool_s, keep) = (tx.clone(), cx.notify.clone(), tool.to_string(), sim.is_some() || !messages::knows_tool(tool));
     let kept_c = kept.clone();
     let make = move |_stderr: bool| -> exec::LineSink {
         let (tx, notify, tool, kept) = (txc.clone(), notify.clone(), tool_s.clone(), kept_c.clone());
@@ -319,10 +365,14 @@ fn run_cmd_x(cx: &mut Cx, tool: &str, exe: &Path, args: &[String], cwd: &Path, s
         Some((l, _)) if r.timed_out => Some(simcheck::Stopped::Time(l.timeout.map_or(0, |d| d.as_secs()))),
         _ => None,
     };
-    if let Some(e) = &r.error { say(tx, tool, Sev::Error, e.clone(), true); }
+    // a program only a pack names is not in the message table: that it is missing or cannot start is said by the flow
+    if let Some(e) = &r.error { say(tx, if messages::knows_tool(tool) { tool } else { "flow" }, Sev::Error, e.clone(), true); }
     else if let Some(s) = stopped { let _ = tx.send(Event::Msg(simcheck::stopped_msg(s, &timeutil::now().hms()))); say(tx, "flow", Sev::Warning, format!("{name} stopped by the simulation limit"), true); }
     else if r.cancelled || user.load(Ordering::Relaxed) { say(tx, "flow", Sev::Warning, format!("{name} stopped"), true); }
-    else if r.started && !r.info.ok && r.info.rc.is_some() { say(tx, tool, Sev::Error, format!("{name} exited with code {}", r.info.rc.unwrap()), true); }
+    else if r.started && !r.info.ok && r.info.rc.is_some() { 
+        let last = kept.lock().ok().filter(|_| !messages::knows_tool(tool)).and_then(|k| k.iter().rev().find(|l| !l.trim().is_empty()).map(|l| format!(": {}", l.trim()))).unwrap_or_default();
+        say(tx, if messages::knows_tool(tool) { tool } else { "flow" }, Sev::Error, format!("{name} exited with code {}{last}", r.info.rc.unwrap()), true);
+    }
     let lines = kept.lock().map(|k| k.clone()).unwrap_or_default();
     SimOut { info: r.info, stopped, lines, rc: r.info.rc }
 }
@@ -346,6 +396,13 @@ fn named_texts<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Vec<(String, Str
     paths.filter_map(|p| crate::fsx::read_to_string(p).ok().map(|t| (p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), t))).collect()
 }
 
+/// A5: the project key and the option of "Faster place and route (experimental)" (nextpnr calls the option a prototype). Measured on the two big
+/// samples: 211 -> 117 s and 337 -> 98 s, with a clock 4 % and 12 % slower (docs/research/measurements/pnr-options). Off by default.
+pub const PNR_FAST_KEY: &str = "pnr_fast";
+pub const PNR_FAST_ARG: &str = "--placer-heap-congestion-spread";
+pub fn pnr_fast(p: &Project) -> bool { p.get(PNR_FAST_KEY).map_or(false, |v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")) }
+/// The option is offered for chips whose pin file is an XDC (Artix-7): on the Tang Nano 9K a full build takes seconds.
+pub fn pnr_fast_offered(part: &str) -> bool { crate::pack::pin_file(part, None) == crate::pack::XDC }
 /// The project key `sim_wall`: `1`, `true`, `yes` or `on` turn `-Wall` on for Run Simulation (B2-06).
 pub fn sim_wall(p: &Project) -> bool { p.get("sim_wall").map_or(false, |v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")) }
 
@@ -461,7 +518,7 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
         // GS-17: a build holds the data lock for its whole run, so `data remove` / an import of the same data is refused meanwhile (DAT-011)
         let _data_lock = crate::datapack::data_dir_of_prjxray(&c.prjxray).and_then(|d| crate::datapack::BuildGuard::acquire(&d, "build").ok());
         // GS-17 (DAT-005) on the path the flow is going to use (the resolved chip database: the GS-13 resolver may place it in the pack's own folder)
-        let data_err = if needs_data { crate::datapack::part_gate_with(&c.prjxray, &c.chipdb, &c.part).err() } else { None };
+        let data_err = if !needs_data { None } else if c.pack.as_ref().is_some_and(|p| !p.needs_xray) { crate::datapack::chipdb_gate(&c.chipdb, &c.part).err() } else { crate::datapack::part_gate_with(&c.prjxray, &c.chipdb, &c.part).err() };
         let chipdb_err: Option<(Msg, String)> = if let Some(e) = &data_err { Some((e.to_msg(&timeutil::now().hms()), format!("[{}] {}: {}", e.id, e.key, e.text))) }
             else if needs_data { c.pack.as_ref().and_then(|p| crate::pack::verify_chipdb(p).err()).map(|e| (e.to_msg(&timeutil::now().hms()), e.to_string())) } else { None };
         let mut failed_step: Option<u32> = None;
@@ -561,22 +618,32 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                             let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                             for (line, prim) in crate::timingcons::primitives_in(&text) {
                                 let (key, sev) = crate::timingcons::TIM_ROWS.iter().find(|r| r.0 == "TIM-008").map(|r| (r.1, r.2)).unwrap_or(("primitive-in-sv", messages::Sev::Error));
-                                let _ = tx.send(Event::Msg(Msg { id: "TIM-008".into(), key: key.into(), sev, tool: "timing".into(), text: format!("{prim} is instantiated in the SystemVerilog file {name}: the SystemVerilog reader cannot take Xilinx primitives; put it in a Verilog (.v) wrapper module and instantiate the wrapper"), t: timeutil::now().hms(), loc: Some((name.clone(), line)), col: None, log_ref: None }));
+                                let _ = tx.send(Event::Msg(Msg { id: "TIM-008".into(), key: key.into(), sev, tool: "timing".into(), text: format!("{prim} is instantiated in the SystemVerilog file {name}: the SystemVerilog reader cannot take the FPGA maker's primitives; put it in a Verilog (.v) wrapper module and instantiate the wrapper"), t: timeutil::now().hms(), loc: Some((name.clone(), line)), col: None, log_ref: None }));
                             }
                         }
                     }
                     if let Some(r) = cx.run.as_ref() { r.save_input(&c.build.join("synth.ys"), None); }
-                    let ok = run_cmd(&mut cx, "yosys", &c.yosys, &rf.synth.args, &c.dir, rf.synth.stdin.as_deref(), rf.synth.stdout.as_deref()).ok;
+                    let ok = run_cmd(&mut cx, log_name(&rf.synth.tool_id), &c.program(&rf.synth), &rf.synth.args, &c.dir, rf.synth.stdin.as_deref(), rf.synth.stdout.as_deref()).ok;
                     if let Ok(t) = crate::fsx::read_to_string(c.build.join("stat.txt")) { let _ = tx.send(Event::Cells(parse_stat(&t))); }
                     ok
                 }
                 Step::Impl => 'a: {
-                    let Some(xdc) = c.xdc.clone() else { say(&tx, "flow", Sev::Error, "No constraints file (.xdc) in the project: implementation needs pin assignments.".into(), true); break 'a false };
+                    let ending = c.pack.as_ref().map_or(crate::pack::XDC, |p| p.pin_file.as_str());
+                    let Some(xdc) = c.xdc.clone() else { say(&tx, "flow", Sev::Error, format!("No constraints file (.{ending}) in the project: implementation needs pin assignments."), true); break 'a false };
                     let Some(rf) = c.pack.clone() else { say_pack_missing(&tx, &c); break 'a false };
+                    // the checks and the rewritten copy below read XDC: another family's pin file goes to its tool as it is
+                    let is_xdc = rf.pin_file == crate::pack::XDC;
                     if let Some(r) = cx.run.as_ref() { r.save_input(&xdc, None); }
+                    // the tools of the Gowin family pass over a wrong pin file in silence, or stop with words of their own (cst.rs)
+                    if rf.pin_file == crate::cst::CST {
+                        let msgs = cst_messages(&c, &xdc);
+                        let stop = msgs.iter().any(|m| m.sev == messages::Sev::Error);
+                        send_all(&tx, msgs);
+                        if stop { say(&tx, "flow", Sev::Error, "Implementation was not started: the pin file has errors (see the PIN messages)".into(), true); break 'a false; }
+                    }
                     // N-07: what the open flow does with each timing command of the constraints file, at its line; a command that would stop nextpnr
                     // (create_clock on get_pins, no period) stops the step here with the reason instead
-                    if let Ok(text) = crate::fsx::read_to_string(&xdc) {
+                    if let Some(text) = crate::fsx::read_to_string(&xdc).ok().filter(|_| is_xdc) {
                         let ports: Vec<String> = crate::project::Project::load(&c.dir).map(|p| p.top_ports().into_iter().map(|x| x.name).collect()).unwrap_or_default();
                         let items = crate::timingcons::check(&text, &ports);
                         let file = xdc.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -588,7 +655,11 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                     // nextpnr reads a pull only as PULLTYPE (report 67 section 7.1): `PULLUP true` and the like go to it rewritten, in a copy;
                     // S15: create_clock's -add, -name and -waveform (checked above) are left out of that copy, so nextpnr does not warn about them
                     let mut args = rf.place_route.args.clone();
-                    let own_text = crate::fsx::read_to_string(&xdc).ok();
+                    if c.pnr_fast && is_xdc {
+                        args.push(PNR_FAST_ARG.into());
+                        say(&tx, "flow", Sev::Info, "Faster place and route (experimental) is on in this project: the clock reached can be lower".into(), false);
+                    }
+                    let own_text = crate::fsx::read_to_string(&xdc).ok().filter(|_| is_xdc);
                     // `[get_ports {d[*]}]` and `[get_ports d]`: one line per port of the top module
                     let bits: Vec<String> = crate::project::Project::load(&c.dir).map(|p| crate::board::port_bits(&p.top_ports()).into_iter().map(|b| b.name).collect()).unwrap_or_default();
                     let wide = own_text.as_deref().and_then(|t| crate::board::xdc_expand_ports(t, &bits));
@@ -607,9 +678,23 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                             if let Some((_, n)) = clocks { say(&tx, "flow", Sev::Info, format!("{n} create_clock line(s) of {name} go to nextpnr without -add, -name and -waveform, which it does not read (in {})", copy.display()), false); }
                         }
                     }
+                    // Gowin: the place and route derives no clock through a PLL; SIMILERA works the clocks out from the netlist (gowinclk.rs)
+                    if rf.pin_file == crate::cst::CST {
+                        let sdc = c.build.join(format!("{}.sdc", c.top));
+                        let _ = crate::fsx::remove_file(&sdc);
+                        let clocks = crate::fsx::read_to_string(c.build.join(format!("{}.json", c.top))).ok().and_then(|j| crate::gowinclk::read(&j, rf.freq_mhz as f64)).unwrap_or_default();
+                        for (cell, why) in &clocks.unknown { say(&tx, "flow", Sev::Warning, format!("PLL {cell}: {why}, so the speed of its clocks is not known: they are checked against {} MHz", rf.freq_mhz), false); }
+                        if let Some(text) = clocks.sdc() {
+                            if crate::fsx::write(&sdc, text).is_ok() {
+                                args.extend(["--sdc".to_string(), sdc.to_string_lossy().to_string()]);
+                                if let Some(r) = cx.run.as_ref() { r.save_input(&sdc, None); }
+                                say(&tx, "flow", Sev::Info, format!("Clocks made in the design: {}", clocks.made.iter().map(|m| format!("{} {:.2} MHz ({})", m.net, m.mhz, m.from)).collect::<Vec<_>>().join(", ")), false);
+                            }
+                        }
+                    }
                     // S29: nextpnr runs with --timing-allow-fail (pack.json), so a clock that misses its target no longer ends it with exit code 1
                     // ("Program finished normally." and no bitstream); what a failing clock means is decided here
-                    let mut ok = run_cmd(&mut cx, "nextpnr", &c.nextpnr, &args, &c.dir, rf.place_route.stdin.as_deref(), rf.place_route.stdout.as_deref()).ok;
+                    let mut ok = run_cmd(&mut cx, log_name(&rf.place_route.tool_id), &c.program(&rf.place_route), &args, &c.dir, rf.place_route.stdin.as_deref(), rf.place_route.stdout.as_deref()).ok;
                     if let Ok(log) = crate::fsx::read_to_string(c.build.join("pnr.log")) {
                         rep = parse_pnr(&log, c.freq);
                         if !ok && log.contains("dedicated analog routing") { say(&tx, "flow", Sev::Error, XADC_ANALOG_TEXT.into(), true); }
@@ -622,22 +707,22 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
                         if ok {
                             let names = xdc_text.as_deref().map(|t| crate::timingcons::clock_names(&crate::timingcons::check(t, &[]))).unwrap_or_default();
                             for tm in rep.timing.iter().filter(|t| !t.pass) {
-                                let (m, stop) = crate::timingcons::failed_clock_msg(&tm.clock, tm.mhz, tm.target, &defaults, &names, c.timing_allow_fail, &timeutil::now().hms());
+                                let (m, stop) = crate::timingcons::failed_clock_msg(&tm.clock, tm.mhz, tm.target, &defaults, &names, c.timing_allow_fail, rf.pin_file == crate::cst::CST, &timeutil::now().hms());
                                 let _ = tx.send(Event::Msg(m));
                                 if stop { ok = false; }
                             }
                         }
                     }
-                    ok
+                    ok && wrote(&tx, &rf.place_route, &rf.routed)
                 }
                 Step::Bit => 'a: {
                     let Some(rf) = c.pack.clone() else { say_pack_missing(&tx, &c); break 'a false };
-                    let bit = rf.bitstream.stdout.clone().unwrap_or_else(|| c.build.join(format!("{}.bit", c.top)));
-                    let fasm = rf.bitstream.stdin.clone().unwrap_or_else(|| c.build.join(format!("{}.fasm", c.top)));
-                    if let Some(r) = cx.run.as_ref() { r.save_input(&fasm, Some(40)); }
-                    let ok = run_cmd(&mut cx, "fpga-as", &c.fpga_as, &rf.bitstream.args, &c.dir, Some(&fasm), Some(&bit)).ok;
-                    rep.bit_bytes = crate::fsx::metadata(&bit).ok().map(|m| m.len());
-                    ok
+                    if let Some(r) = cx.run.as_ref() { r.save_input(&rf.routed, Some(40)); }
+                    // a program that opens the file itself leaves the one of an earlier build when it fails: that must not pass for a new one
+                    if rf.bitstream.stdout.is_none() { let _ = crate::fsx::remove_file(&rf.bit); }
+                    let ok = run_cmd(&mut cx, log_name(&rf.bitstream.tool_id), &c.program(&rf.bitstream), &rf.bitstream.args, &c.dir, rf.bitstream.stdin.as_deref(), rf.bitstream.stdout.as_deref()).ok;
+                    rep.bit_bytes = crate::fsx::metadata(&rf.bit).ok().map(|m| m.len());
+                    ok && wrote(&tx, &rf.bitstream, &rf.bit)
                 }
             };
             let _ = tx.send(Event::Finished { step, ok, secs: t0.elapsed().as_secs_f32() });

@@ -1,0 +1,10 @@
+[package]
+name = "similera-fastsim"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "SIMILERA's part of the Celox live runs: the design check, the joined loop and the VGA monitor (port of web/js/fast)"
+publish = false
+
+[dependencies]
+regex = { version = "1.13.2", default-features = false, features = ["std", "perf"] }

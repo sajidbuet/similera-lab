@@ -56,7 +56,7 @@ Row 'the strip has the button to run again' 'Simulate mapped netlist button' ("f
 $png = Shot 'gs14b-a1-equal'
 Row 'the window capture of the compare view is not blank' 'many colours' ("png=" + $png) (Not-Blank $png)
 # export as SVG with the camera button (the environment variable replaces the file dialog)
-$cam = Find-ElC '^Export image' 'Button'
+Open-WaveControls; $cam = Find-ElC '^Export image' 'Button'
 if ($cam) { [void](Click $cam); Start-Sleep -Milliseconds 600 }
 $svgB = Find-ElC '^Save as SVG' 'Button'
 Row 'the camera button opens the export dialog' '"Save as SVG..." found' ("cam=" + [bool]$cam + " svg=" + [bool]$svgB) ([bool]$svgB)
@@ -88,7 +88,7 @@ Row 'a click on a difference selects the netlist row of that signal' 'sel=pc_(ne
 $png = Shot 'gs14b-b2-clicked'
 Row 'the capture after the click is not blank' 'many colours' ("png=" + $png) (Not-Blank $png)
 # PNG export of the marked view
-$cam = Find-ElC '^Export image' 'Button'
+Open-WaveControls; $cam = Find-ElC '^Export image' 'Button'
 if ($cam) { [void](Click $cam); Start-Sleep -Milliseconds 600 }
 $pngB = Find-ElC '^Save as PNG' 'Button'
 if ($pngB) { [void](Click $pngB); Start-Sleep -Milliseconds 1200 }

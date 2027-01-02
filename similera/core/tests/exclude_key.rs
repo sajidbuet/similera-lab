@@ -33,7 +33,7 @@ fn u5_exclude_key_skipped_by_load_flow_and_cli() {
     assert!(!p.docs.iter().any(|x| x.name == "broken.v"), "load skips the excluded file");
     assert!(d.join("broken.v").exists(), "the file stays on disk");
     assert_eq!(p.excluded(), vec!["BROKEN.v".to_string()]);
-    let c = project::candidates(&d, &p.excluded());
+    let c = project::candidates(&d, &p.excluded(), "xdc");
     assert!(c.iter().any(|(n, _, x)| n == "broken.v" && *x) && c.iter().any(|(n, _, x)| n == "led4.v" && !*x), "candidates list it as left out");
     // the flow's inputs
     let cfg = Cfg::base(&p, &Tools::from_bundle(Path::new("C:\\similera fake bundle")));
@@ -42,7 +42,7 @@ fn u5_exclude_key_skipped_by_load_flow_and_cli() {
     p.save_proj_file().unwrap();
     assert!(std::fs::read_to_string(&proj).unwrap().contains("exclude=BROKEN.v"));
     // everything excluded: load says why
-    let all: Vec<String> = project::candidates(&d, &[]).into_iter().map(|x| x.0).collect();
+    let all: Vec<String> = project::candidates(&d, &[], "xdc").into_iter().map(|x| x.0).collect();
     let d2 = led4_copy("b");
     std::fs::write(d2.join("similera.proj"), format!("format=1\nexclude={}\n", all.join(","))).unwrap();
     let e = Project::load(&d2).err().expect("no file left");

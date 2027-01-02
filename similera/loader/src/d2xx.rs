@@ -25,6 +25,9 @@ pub const MPSSE_PIN_MASK: u8 = 0xFB;
 /// Longest wait for the drain echo before `FT_Close` [I]: long enough for a 64 KiB queue at the 30 MHz MPSSE clock, short for a cancel.
 pub const DRAIN_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
 
+/// How long a held board is tried again. After a load that was ended by force the driver held it for 1.4 s and for more than 6 s (2027-01-02, 2 of 8 times).
+pub const OPEN_WAIT: std::time::Duration = std::time::Duration::from_millis(2000);
+
 /// How a drain before close ended.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Drain { Echoed, TimedOut, Failed }
@@ -76,6 +79,17 @@ impl DeviceListNode {
 /// The suffix convention is **inferred** (FTDI lists the two channels of an FT2232H as `<serial>A` and `<serial>B`); not seen on a board here.
 pub fn pick_channel_a(list: &[DeviceListNode]) -> Option<usize> {
     list.iter().position(|n| n.id == ID_FT2232H && (n.serial().ends_with('A') || n.description().trim_end().ends_with(" A")))
+}
+
+/// The USB chip of a Tang Nano board: the author's 9K lists its channels as `USB Debugger A` and `B` with the serials `A` and `B` (2027-01-02); other
+/// firmware of Sipeed calls itself `Sipeed-Debug` or `JTAG Debugger` (openFPGALoader's table).
+pub fn is_sipeed(n: &DeviceListNode) -> bool { let d = n.description().to_ascii_lowercase(); !d.contains("digilent") && (d.contains("debug") || d.contains("sipeed")) }
+
+/// Every channel A in the list, the boards of the project's kind first (`gowin`; None: in the list's order).
+pub fn channels_a(list: &[DeviceListNode], gowin: Option<bool>) -> Vec<usize> {
+    let mut v: Vec<usize> = (0..list.len()).filter(|i| pick_channel_a(&list[*i..*i + 1]).is_some()).collect();
+    if let Some(g) = gowin { v.sort_by_key(|i| is_sipeed(&list[*i]) != g); }
+    v
 }
 
 /// Why no channel A could be used (board run 2026-12-14): a node the driver lists without its id and serial, or marked open, is a channel another
@@ -155,10 +169,26 @@ pub struct D2xxTransport { api: Api, handle: *mut c_void, pub info: DeviceListNo
 impl D2xxTransport {
     /// Opens channel A of the first Digilent FT2232H and puts it in MPSSE mode: reset, purge, latency 1 ms, USB transfer size 64 KiB,
     /// timeouts 3 s, bit mode reset then MPSSE with mask [`MPSSE_PIN_MASK`] (the sequence of AN_135 as the D2XX calls). Dropping it drains, purges and closes. Needs `ftd2xx.dll` and the FTDI driver on that channel.
-    pub fn open_digilent() -> Result<D2xxTransport, LdrError> {
+    pub fn open_digilent() -> Result<D2xxTransport, LdrError> { D2xxTransport::open_nth(None, 0).map(|x| x.0) }
+
+    /// Opens the `k`-th board of `channels_a`; also says how many there are.
+    ///
+    /// A board that is held is tried again for [`OPEN_WAIT`]: the driver keeps it for a while after a program that used it has ended.
+    pub fn open_nth(gowin: Option<bool>, k: usize) -> Result<(D2xxTransport, usize), LdrError> {
+        let t = std::time::Instant::now();
+        loop {
+            match D2xxTransport::try_open_nth(gowin, k) {
+                Err(LdrError::OpenFailed { code: FT_DEVICE_NOT_OPENED, .. }) if t.elapsed() < OPEN_WAIT => std::thread::sleep(std::time::Duration::from_millis(100)),
+                r => return r,
+            }
+        }
+    }
+
+    fn try_open_nth(gowin: Option<bool>, k: usize) -> Result<(D2xxTransport, usize), LdrError> {
         let api = Api::load()?;
         let list = api.list()?;
-        let Some(i) = pick_channel_a(&list) else { return Err(why_no_channel_a(&list)); };
+        let all = channels_a(&list, gowin);
+        let Some(&i) = all.get(k) else { return Err(why_no_channel_a(&list)); };
         let info = list[i];
         if info.is_open() { return Err(LdrError::OpenFailed { what: "FT_Open (the channel is already open in another program)".into(), code: FT_DEVICE_NOT_OPENED }); }
         let mut h: *mut c_void = std::ptr::null_mut();
@@ -167,7 +197,7 @@ impl D2xxTransport {
         if st != FT_OK || h.is_null() { return Err(LdrError::OpenFailed { what: "FT_Open".into(), code: st }); }
         let mut t = D2xxTransport { api, handle: h, info };
         t.configure()?;
-        Ok(t)
+        Ok((t, all.len()))
     }
 
     fn check(&self, what: &str, st: FtStatus) -> Result<(), LdrError> { if st == FT_OK { Ok(()) } else { Err(LdrError::OpenFailed { what: what.into(), code: st }) } }
@@ -210,7 +240,8 @@ impl Drop for D2xxTransport {
             b.truncate(r as usize);
             Some(b)
         };
-        let _ = drain_with(&mut write, &mut avail, DRAIN_WAIT);
+        // the drain asks with a command no FT2232 knows; what Sipeed's firmware does with it is not known, so it is not sent there
+        if !is_sipeed(&self.info) { let _ = drain_with(&mut write, &mut avail, DRAIN_WAIT); }
         // SAFETY: the handle is open until the close call.
         unsafe {
             let _ = (api.purge)(h, FT_PURGE_RX | FT_PURGE_TX);

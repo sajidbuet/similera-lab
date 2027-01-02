@@ -14,9 +14,10 @@ use crate::vcd::{self, Vcd};
 #[path = "wave_glyphs.rs"] pub mod wave_glyphs;
 #[path = "wave_view.rs"] pub mod wave_view;
 #[path = "wave_expr.rs"] pub mod wave_expr;
+#[path = "wave_bar.rs"] pub mod wave_bar;
 use wave_style::WaveStyle;
 use wave_view::{Item, View};
-use wave_glyphs::{glyph_button, glyph_resp, info_box, pin_glyph, step_button, Glyph, Pin};
+use wave_glyphs::{glyph_button, glyph_resp, pin_glyph, step_button, Glyph, Pin};
 use eframe::egui::{self, pos2, vec2, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -147,7 +148,6 @@ pub struct Wave {
     pub show_b: bool,
     /// Rectangles of the items of the row menu of the last frame (tests click them).
     pub menu_rects: Vec<Rect>,
-    style_swallow: bool,
     hover: Option<f32>,
     pub sel_row: Option<usize>,
     pub sel_t: Option<(f32, f32)>,   // selected time interval (ns); snapped to the grid when snap is on
@@ -203,6 +203,9 @@ pub struct Wave {
     /// S26: the Start and End fields of the info strip while they are being typed in, and the last range error
     range_txt: [String; 2],
     range_err: String,
+    /// DEC-135: the pane is maximized (set by the shell before `ui`): the controls are shown as named groups; else they are behind a "..." button
+    pub big: bool,
+    pub bar: wave_bar::Bar,
 }
 
 const NAME_W: f32 = 230.0;
@@ -259,12 +262,12 @@ impl Wave {
     pub fn new(title: &str, editable: bool) -> Self {
         Wave {
             title: title.into(), editable, sigs: vec![], end_ns: 800, grid_ns: 10, tool: Tool::Select, px_per_ns: 1.5, scroll_x: 0.0, pending_x: None, grid: GridCfg::default_for(10), style: WaveStyle::default(), style_dlg: false, grid_dlg: false, export_dlg: false, export_opts: ExportOpts::default(), snap_marker: None, pending_export: None, dut_params: String::new(),
-            clk_period: 20, clk_duty: 50, count_start: 0, count_every: 20, value_hex: "5".into(), cur_a: Some(0.0), cur_b: None, show_a: true, show_b: true, menu_rects: vec![], style_swallow: false, hover: None, sel_row: None, sel_t: None,
+            clk_period: 20, clk_duty: 50, count_start: 0, count_every: 20, value_hex: "5".into(), cur_a: Some(0.0), cur_b: None, show_a: true, show_b: true, menu_rects: vec![], hover: None, sel_row: None, sel_t: None,
             drag: None, undo: vec![], redo: vec![], view_w: 900.0, ctx_row: None, ctx_pos: Pos2::ZERO, clock_dlg: None, value_dlg: None, edits: 0, vcd_src: None, enum_tabs: Default::default(), pending_schem: None, pending_why: None, marks: vec![], note: None,
             vs: wave_view::View::default(), sel_rows: vec![], extra_view: Default::default(), sig_extra: Default::default(), rename_dlg: None, row_drag: None,
             find_txt: String::new(), find_note: String::new(), markers: vec![], link_cursor: false,
             derived: vec![], derived_edits: 0, expr_dlg: None, note_out: None, hier_open: false, hier_filter: String::new(), cmp_label: None,
-            range_txt: [String::new(), String::new()], range_err: String::new(), fig: FigUi::default(),
+            range_txt: [String::new(), String::new()], range_err: String::new(), big: false, bar: Default::default(), fig: FigUi::default(),
         }
     }
 
@@ -1470,232 +1473,8 @@ impl Wave {
         let mut reqs: Vec<Req> = vec![];
         if let Some(a) = self.pending_export.take() { reqs.push(match a { 1 => Req::ExportClipboard, 2 => Req::ExportPng, 4 => Req::ExportFigure, 5 => Req::PickFigureStyle, _ => Req::ExportSvg }); }
         let area0 = ui.available_rect_before_wrap();
-        // ---- toolbar row 1
-        egui::Frame::new().fill(p.raised).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(3.0, 4.0);
-                if self.editable {
-                    // square glyph buttons (own artwork, see wave_glyphs.rs); the key in brackets selects the tool while the pointer is over the waveform
-                    for (t, g, tip) in [
-                        (Tool::Select, Glyph::Icon(Icon::Arrow), "Select [S]: click to place cursor A, drag to select a time range, Shift+click for cursor B"),
-                        (Tool::Zero, Glyph::Zero, "Force 0 [0] over the dragged range"),
-                        (Tool::One, Glyph::One, "Force 1 [1] (all ones on a bus) over the range"),
-                        (Tool::ForceX, Glyph::X, "Force X [X] (unknown) over the dragged range. Drawn as a red hatched band. Inputs only: the testbench drives x."),
-                        (Tool::ForceZ, Glyph::Z, "Force Z [Z] (high impedance) over the dragged range. Drawn as a dashed amber line at mid height. Inputs only: the testbench drives z."),
-                        (Tool::Invert, Glyph::Invert, "Invert [I] the range (X stays X, Z becomes X)"),
-                        (Tool::Stretch, Glyph::Icon(Icon::Stretch), "Stretch [T]: press on a value and drag to extend that value over the range"),
-                        (Tool::Clock, Glyph::Clock, "Clock [C]: fill the range with a clock (period and duty below)"),
-                        (Tool::Count, Glyph::Count, "Count [N]: fill a bus with a counting value"),
-                        (Tool::Value, Glyph::Icon(Icon::Braces), "Value [V]: fill the range with the value typed below"),
-                    ] {
-                        if glyph_button(ui, p, g, self.tool == t, tip) { self.tool = t; }
-                    }
-                    sep(ui, p);
-                }
-                // S19: zoom about the centre of the view, up to the view's limit (a quarter of a sample step across the view)
-                let (zin, zout) = (tool_button(ui, p, Icon::ZoomIn, false, "Zoom in (Ctrl + mouse wheel)"), tool_button(ui, p, Icon::ZoomOut, false, "Zoom out"));
-                if zin || zout {
-                    let (lo, hi) = self.visible_range();
-                    let mid = (lo + hi) * 0.5;
-                    self.px_per_ns = if zin { (self.px_per_ns * 1.5).min(self.max_zoom()) } else { (self.px_per_ns / 1.5).max(ZOOM_MIN) };
-                    self.pending_x = Some((mid * self.px_per_ns - self.view_w * 0.5).max(0.0));
-                }
-                if tool_button(ui, p, Icon::Fit, false, "Zoom to fit the whole time range in the view") { self.fit(); }
-                if let Some((a, b)) = self.sel_t { if b > a && chip_button(ui, p, "Zoom to selection") { self.zoom_to(a, b); } }
-                sep(ui, p);
-                if self.editable {
-                    if tool_button(ui, p, Icon::Undo, false, "Undo (Ctrl+Z)") { self.do_undo(); }
-                    if tool_button(ui, p, Icon::Redo, false, "Redo (Ctrl+Y)") { self.do_redo(); }
-                    sep(ui, p);
-                }
-                {
-                    let shown = self.show_a || self.show_b;
-                    let resp = glyph_resp(ui, p, Glyph::Cursors, shown, if shown { "Cursors [K]: hide the cursors A and B (their positions are kept). Right-click to hide only A or only B." } else { "Cursors [K]: show the cursors A and B. Right-click to show only A or only B." });
-                    if resp.clicked() { self.toggle_cursors(2); }
-                    let (mut sa, mut sb) = (self.show_a, self.show_b);
-                    resp.context_menu(|ui| {
-                        ui.checkbox(&mut sa, "Cursor A");
-                        ui.checkbox(&mut sb, "Cursor B");
-                    });
-                    if sa != self.show_a { self.show_a = sa; }
-                    if sb != self.show_b { self.show_b = sb; }
-                }
-                if tool_toggle(ui, p, "Snap", self.grid.snap, "Snap to the grid: cursors, selections (new, resized, moved) and tool ranges. Hold Alt while dragging to invert Snap for that gesture.") { self.grid.snap = !self.grid.snap; }
-                if chip_button(ui, p, "Grid...") { self.grid_dlg = !self.grid_dlg; }
-                if chip_button(ui, p, "Style...") { if self.style_swallow { self.style_swallow = false; } else { self.style_dlg = !self.style_dlg; } }
-                if tool_button(ui, p, Icon::Camera, false, "Export image: copy to the clipboard, save as PNG or SVG") { self.export_dlg = !self.export_dlg; }
-                if self.editable {
-                    if chip_button(ui, p, "Clock...") { let (a, b) = self.sel_ns(); self.clock_dlg = Some(ClockDlg { from: a, to: b, period: self.clk_period, duty: self.clk_duty, phase: 0 }); }
-                    if chip_button(ui, p, "Value...") { let (a, b) = self.sel_ns(); self.value_dlg = Some(ValueDlg { from: a, to: b, text: self.value_hex.clone() }); }
-                    sep(ui, p);
-                    match self.tool {
-                        Tool::Clock => {
-                            ui.label(egui::RichText::new("Period").color(p.dim));
-                            ui.add(egui::DragValue::new(&mut self.clk_period).range(2..=4000).speed(2).suffix(" ns"));
-                            ui.label(egui::RichText::new("Duty").color(p.dim));
-                            ui.add(egui::DragValue::new(&mut self.clk_duty).range(10..=90).speed(1).suffix(" %"));
-                        }
-                        Tool::Count => {
-                            ui.label(egui::RichText::new("Start").color(p.dim));
-                            ui.add(egui::DragValue::new(&mut self.count_start).range(0..=255));
-                            ui.label(egui::RichText::new("Every").color(p.dim));
-                            ui.add(egui::DragValue::new(&mut self.count_every).range(1..=4000).speed(2).suffix(" ns"));
-                        }
-                        Tool::Value => {
-                            ui.label(egui::RichText::new("Value").color(p.dim));
-                            ui.add(egui::TextEdit::singleline(&mut self.value_hex).desired_width(60.0).font(egui::TextStyle::Monospace));
-                        }
-                        _ => {}
-                    }
-                }
-                sep(ui, p);
-                if chip_button(ui, p, "Open VCD...") { reqs.push(Req::OpenVcd); }
-                if chip_button(ui, p, "Save VCD...") { reqs.push(Req::SaveVcd); }
-                // G-11 (W2): a row computed from signals
-                if chip_button(ui, p, "Expression...") { let sel = self.selected_name().unwrap_or_default(); self.expr_dlg = Some((None, String::new(), sel, String::new())); }
-                // G-11 (W5, W3): the signals inside the design; another waveform file side by side
-                if self.vcd_src.is_some() && chip_button(ui, p, "Hierarchy...") { self.hier_open = !self.hier_open; }
-                if chip_button(ui, p, "Compare with VCD...") { reqs.push(Req::CompareVcd); }
-                if let Some(l) = self.cmp_label.clone() {
-                    if chip_button(ui, p, "Clear comparison") { self.clear_compare(); }
-                    ui.label(egui::RichText::new(format!("compared with {l}")).color(p.dim).small());
-                }
-                if self.editable {
-                    if chip_button(ui, p, "Ports from top") { reqs.push(Req::Ports); }
-                }
-                if self.has_buses() {
-                    sep(ui, p);
-                    // radix of the bus of the selected row (the same choice is in the right-click menu of a bus)
-                    let sel_sig = self.sel_row.and_then(|r| self.rows().get(r).copied()).filter(|r| Self::is_data_row(*r)).map(Self::row_sig).filter(|&i| self.sigs[i].width > 1);
-                    ui.add_enabled_ui(sel_sig.is_some(), |ui| {
-                        let cur = sel_sig.map_or("Radix", |i| self.sigs[i].radix.name());
-                        egui::ComboBox::from_id_salt(("wave_radix", self.title.as_str())).selected_text(cur).width(130.0).show_ui(ui, |ui| {
-                            for rx in Radix::ALL { if let Some(i) = sel_sig { if ui.selectable_label(self.sigs[i].radix == rx, rx.name()).clicked() { self.sigs[i].radix = rx; } } }
-                            if let Some(i) = sel_sig { if self.enum_tabs.contains_key(&self.sigs[i].name) && ui.selectable_label(self.sigs[i].radix == Radix::Enum, Radix::Enum.name()).clicked() { self.sigs[i].radix = Radix::Enum; } }
-                        }).response.on_hover_text("Number format of the selected bus (also: right-click the bus name)");
-                    });
-                    if chip_button(ui, p, "Expand all") { self.set_all_expanded(true); }
-                    if chip_button(ui, p, "Collapse all") { self.set_all_expanded(false); }
-                }
-            });
-            ui.add_space(2.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                if self.editable {
-                    if ui.add(egui::Button::new(egui::RichText::new("Simulate").color(Color32::WHITE).strong()).fill(p.accent).min_size(vec2(96.0, 26.0))).on_hover_text("Generate a testbench from the input traces, run it with the bundled simulator and fill the output traces").clicked() { reqs.push(Req::Simulate); }
-                    if chip_button(ui, p, "Simulate mapped netlist") { reqs.push(Req::SimulateNetlist); }
-                    ui.separator();
-                    ui.label(egui::RichText::new("End time").color(p.dim));
-                    let mut e = self.end_ns;
-                    if ui.add(egui::DragValue::new(&mut e).range(100..=20000).speed(10).suffix(" ns")).changed() { let g = self.grid_ns; self.resample(e / g * g, g); }
-                    ui.label(egui::RichText::new("Step").color(p.dim)).on_hover_text("Sample step: the resolution of the drawn data (each step holds one value). The Grid... button sets the grid lines and snapping.");
-                    let mut g = self.grid_ns;
-                    if ui.add(egui::DragValue::new(&mut g).range(1..=200).speed(1).suffix(" ns")).changed() { let e = self.end_ns; self.resample(e, g); }
-                    ui.label(egui::RichText::new("DUT parameters").color(p.dim));
-                    ui.add(egui::TextEdit::singleline(&mut self.dut_params).desired_width(90.0).hint_text("W=5").font(egui::TextStyle::Monospace));
-                } else {
-                    ui.label(egui::RichText::new(format!("Grid {} ns, end {}", self.grid_ns, fmt_time(self.end_ns as f32))).color(p.dim));
-                }
-                ui.label(egui::RichText::new(format!("{} steps", self.steps())).color(p.dim));
-                ui.separator();
-                let a = self.va().or(self.hover);
-                if let Some(a) = a { ui.label(egui::RichText::new(format!("A {}", fmt_time(a))).monospace().color(p.cursor)); }
-                if let Some(b) = self.vb() {
-                    ui.label(egui::RichText::new(format!("B {}", fmt_time(b))).monospace().color(p.cursor_b));
-                    if let Some(a) = self.va() {
-                        let d = (b - a).abs();
-                        ui.label(egui::RichText::new(format!("\u{394} {}{}", fmt_time(d), if d > 0.0 { format!("  ({:.3} MHz)", 1000.0 / d) } else { String::new() })).monospace().color(p.text));
-                    }
-                    if tool_button(ui, p, Icon::Close, false, "Remove cursor B") { self.cur_b = None; self.show_b = true; }
-                } else if self.show_b { ui.label(egui::RichText::new("Right-click or Shift+click places cursor B").color(p.dim).small()); }
-                else { ui.label(egui::RichText::new("Cursor B is hidden (Cursors button, or K)").color(p.dim).small()); }
-
-            });
-        });
-        ui.painter().hline(ui.min_rect().x_range(), ui.min_rect().bottom(), Stroke::new(1.0, p.border));
-        // ---- info strip: master time bar (cursor A) with previous/next change, pointer time, interval, start and end (the selection, else the cursors)
-        egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(8, 3)).show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(5.0, 3.0);
-                let sel = self.sel_t;
-                let fmt = |t: Option<f32>| t.map_or(String::new(), fmt_time);
-                // the master time bar is one unit: label, previous and next change, value
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    ui.label(egui::RichText::new("Master time bar").color(p.dim).size(12.0));
-                    if step_button(ui, p, true, "Move the master time bar (cursor A) to the previous change of the selected signal") { self.jump_transition(false); }
-                    if step_button(ui, p, false, "Move the master time bar (cursor A) to the next change of the selected signal") { self.jump_transition(true); }
-                    info_box(ui, p, "", &fmt(if self.show_a { self.cur_a.or(Some(0.0)) } else { None }), p.cursor);
-                });
-                info_box(ui, p, "Pointer", &fmt(self.hover), p.text);
-                // interval: the selection length, else the distance between the two cursors
-                let interval = sel.map(|(a, b)| b - a).or_else(|| self.va().zip(self.vb()).map(|(a, b)| (b - a).abs()));
-                info_box(ui, p, "Interval", &fmt(interval), p.text);
-                let (st, en) = match sel { Some((a, b)) => (Some(a), Some(b)), None => match (self.va(), self.vb()) { (Some(a), Some(b)) => (Some(a.min(b)), Some(a.max(b))), _ => (None, None) } };
-                // S26: Start and End can be typed in: Enter (or leaving the field) selects that range and shows it across the view; with no
-                // selection and no cursor pair they show the visible range
-                let (vlo, vhi) = self.visible_range();
-                let shown = [fmt(st.or(Some(vlo))), fmt(en.or(Some(vhi)))];
-                let mut commit = false;
-                for (k, label) in ["Start", "End"].iter().enumerate() {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        ui.label(egui::RichText::new(*label).color(p.dim).size(12.0));
-                        let id = egui::Id::new(("wave_range", self.title.as_str(), k));
-                        let editing = ui.memory(|m| m.has_focus(id));
-                        if !editing { self.range_txt[k] = shown[k].clone(); }
-                        let r = ui.add(egui::TextEdit::singleline(&mut self.range_txt[k]).id(id).desired_width(76.0).font(egui::TextStyle::Monospace))
-                            .on_hover_text(format!("{label} of the selection (else of the cursors, else of the view). Type a time (20, 20 ns, 1.5 us) and press Enter to show that range; Esc leaves it unchanged."));
-                        crate::a11y::name(&r, label, true);
-                        if r.lost_focus() && !ui.input(|i| i.key_pressed(egui::Key::Escape)) && self.range_txt[k].trim() != shown[k].trim() { commit = true; }
-                    });
-                }
-                if commit {
-                    match check_range(&self.range_txt[0], &self.range_txt[1], self.end_ns as f32) {
-                        Ok((a, b)) => { self.sel_t = Some((a, b)); self.zoom_to(a, b); self.range_err.clear(); }
-                        Err(e) => self.range_err = e,
-                    }
-                }
-                if !self.range_err.is_empty() { ui.label(egui::RichText::new(&self.range_err).color(p.err).small()); }
-                // G-11 (W1): find a value of the selected signal, markers, linked cursor
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.find_txt).desired_width(80.0).hint_text("value").font(egui::TextStyle::Monospace))
-                        .on_hover_text("Find: a value of the selected signal, in its radix (or x, z, 8'h1F, 0x1F, an enum name). Enter or the arrows move cursor A to the next or previous time it takes that value.");
-                    crate::a11y::name(&r, "Find value", true);
-                    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    let back = step_button(ui, p, true, "Find the previous time the selected signal takes this value");
-                    let fwd = step_button(ui, p, false, "Find the next time the selected signal takes this value") || enter;
-                    if back || fwd {
-                        let txt = self.find_txt.clone();
-                        self.find_note = match self.find_value(&txt, fwd) { Ok(t) => format!("found at {}", fmt_time(t)), Err(e) => e };
-                    }
-                    if !self.find_note.is_empty() { ui.label(egui::RichText::new(&self.find_note).color(p.dim).small()); }
-                });
-                ui.separator();
-                if chip_button(ui, p, "+ Marker") { let t = self.cur_a.unwrap_or(0.0); let n = self.add_marker(t, ""); self.find_note = format!("marker {n} at {}", fmt_time(t)); }
-                if !self.markers.is_empty() {
-                    let mut go = None; let mut del = None; let mut clear = false;
-                    ui.menu_button(format!("Markers ({})", self.markers.len()), |ui| {
-                        for (i, m) in self.markers.iter().enumerate() {
-                            ui.horizontal(|ui| {
-                                if ui.button(format!("{}  {}", m.text, fmt_time(m.t_ns))).on_hover_text("Move cursor A to this marker").clicked() { go = Some(i); ui.close(); }
-                                if ui.small_button("x").on_hover_text("Remove this marker").clicked() { del = Some(i); }
-                            });
-                        }
-                        ui.separator();
-                        if ui.button("Remove all markers").clicked() { clear = true; ui.close(); }
-                    }).response.on_hover_text("The markers: click one to move cursor A to it");
-                    if let Some(i) = go { self.goto_marker(i); }
-                    if let Some(i) = del { self.markers.remove(i); }
-                    if clear { self.markers.clear(); }
-                }
-                if tool_toggle(ui, p, "Link", self.link_cursor, "Link cursor A with the other waveform views that have Link on (Waveform, Simulation, netlist compare): moving it in one moves it in the others") { self.link_cursor = !self.link_cursor; }
-            });
-        });
+        // ---- the controls (wave_bar.rs): one row of groups above the waveform when the pane is maximized, else a "..." button in the corner (drawn last)
+        if self.big { self.bar_big(ui, p, &mut reqs); }
         // keyboard shortcuts (not while typing in a text field)
         let inside = ui.ctx().input(|i| i.pointer.hover_pos()).map_or(false, |pp| area0.contains(pp));
         if (inside || !ui.ctx().egui_wants_keyboard_input()) {
@@ -1722,12 +1501,21 @@ impl Wave {
         let n = rows.len();
         let total_h = RULER_H + ROW_H * n.max(1) as f32;
         let area = ui.available_rect_before_wrap();
+        // the corner stays in sight when the pane is scrolled
+        let corner = pos2(area.left(), area.top().max(ui.clip_rect().top()));
         self.view_w = (area.width() - NAME_W).max(100.0);
         ui.painter().rect_filled(area, CornerRadius::ZERO, p.wave.bg);
         let wp = p.wave;
         if n == 0 {
-            ui.add_space(30.0);
-            ui.vertical_centered(|ui| { ui.label(egui::RichText::new("No signals yet").size(16.0).color(p.dim)); ui.label(egui::RichText::new(if self.editable { "Use Ports from top to create one row per port of the top module, or Open VCD." } else { "Run Simulation, or Open VCD, to see results here." }).color(p.dim)); });
+            ui.add_space(if self.big { 30.0 } else { 42.0 });
+            ui.vertical_centered(|ui| {
+                ui.label(egui::RichText::new("No signals yet").size(16.0).color(p.dim));
+                ui.label(egui::RichText::new(if self.editable { "Ports from top makes one row per port of the top module. Open VCD shows a waveform file." } else { "Run Simulation, or Open VCD, to see results here." }).color(p.dim));
+                ui.add_space(6.0);
+                if self.editable && ui.button("Ports from top").clicked() { reqs.push(Req::Ports); }
+                if ui.button("Open VCD...").clicked() { reqs.push(Req::OpenVcd); }
+            });
+            if !self.big { self.bar_corner(ui, chrome, &mut reqs, corner); }
             self.dialogs(ui, chrome);
             return reqs;
         }
@@ -1740,7 +1528,7 @@ impl Wave {
             let (nr, np) = ui.allocate_painter(vec2(NAME_W, total_h.max(area.height() - 2.0)), Sense::click_and_drag());
             crate::a11y::name(&nr, "Waveform signal names", true);
             np.rect_filled(nr.rect, CornerRadius::ZERO, wp.signal_name_bg);
-            np.text(pos2(nr.rect.left() + 12.0, nr.rect.top() + RULER_H * 0.5), Align2::LEFT_CENTER, "Name", FontId::proportional(12.0), wp.dim_text);
+            np.text(pos2(nr.rect.left() + self.corner_w(), nr.rect.top() + RULER_H * 0.5), Align2::LEFT_CENTER, "Name", FontId::proportional(12.0), wp.dim_text);
             // column header: "Value at" over the time the values belong to (cursor A, else the pointer), like the sample editor's "Value at 0 ps"
             let at = self.va().or(self.hover);
             np.text(pos2(nr.rect.right() - 12.0, nr.rect.top() + RULER_H * 0.5 - 6.5), Align2::RIGHT_CENTER, if self.vb().is_some() { "Value at A / B" } else { "Value at" }, FontId::proportional(11.5), wp.dim_text);
@@ -2276,6 +2064,7 @@ impl Wave {
             self.scroll_x = sa_out.state.offset().x;
         });
         if let Some(r) = open_ctx { self.ctx_row = Some(r); self.ctx_pos = ui.ctx().input(|i| i.pointer.latest_pos()).unwrap_or(pos2(100.0, 100.0)) + vec2(4.0, 4.0); }
+        if !self.big { self.bar_corner(ui, chrome, &mut reqs, corner); }
         self.dialogs(ui, chrome);
         if let Some(n) = self.pending_schem.take() { reqs.push(Req::ShowInSchematic(n)); }
         if let Some((v, t)) = self.pending_why.take() { reqs.push(Req::Why(v, t as f64)); }
@@ -2315,7 +2104,7 @@ impl Wave {
             let (step, mut end) = (self.grid_ns, self.end_ns);
             let clk = self.selected_clock_period();
             let mut reset = false;
-            egui::Window::new("Grid").id(egui::Id::new("Grid")).open(&mut open).collapsible(false).vscroll(true).max_height((ctx.content_rect().height() - 24.0).max(120.0)).constrain_to(ctx.content_rect().shrink(8.0)).resizable(false).anchor(Align2::RIGHT_TOP, vec2(-12.0, 120.0)).show(&ctx, |ui| {
+            egui::Window::new("Grid").id(egui::Id::new("Grid")).open(&mut open).collapsible(false).constrain_to(ctx.content_rect().shrink(8.0)).resizable(false).anchor(Align2::RIGHT_TOP, vec2(-12.0, 120.0)).show(&ctx, |ui| { crate::dlgutil::fit(ui, |ui| {
                 let unit = g.unit;
                 egui::Grid::new("griddlg").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
                     ui.label("Grid size");
@@ -2326,23 +2115,28 @@ impl Wave {
                         egui::ComboBox::from_id_salt("grid_unit").selected_text(unit.name()).width(54.0).show_ui(ui, |ui| { for u in TimeUnit::ALL { if ui.selectable_label(g.unit == u, u.name()).clicked() { g.unit = u; } } });
                     });
                     ui.end_row();
-                    ui.label("Grid offset (start)");
-                    let mut o = g.offset_ns / unit.ns();
-                    let spd = (o.abs() * 0.02).max(0.01);
-                    if ui.add(egui::DragValue::new(&mut o).speed(spd).range(-1.0e7 / unit.ns()..=1.0e7 / unit.ns()).max_decimals(6).suffix(format!(" {}", unit.name()))).changed() { g.offset_ns = o * unit.ns(); }
-                    ui.end_row();
                     ui.label("Show grid lines"); ui.checkbox(&mut g.show, ""); ui.end_row();
-                    ui.label("Line style");
-                    ui.horizontal(|ui| { for s in LineStyle::ALL { if ui.selectable_label(g.style == s, s.name()).clicked() { g.style = s; } } });
-                    ui.end_row();
-                    ui.label("Major line every");
-                    ui.add(egui::DragValue::new(&mut g.major_every).range(1..=1000).suffix(" lines")); ui.end_row();
                     ui.label("Snap to grid"); ui.checkbox(&mut g.snap, "(hold Alt to invert while dragging)"); ui.end_row();
                     ui.label("End time");
                     let mut e = end as f64 / unit.ns();
                     let spd = (e.abs() * 0.02).max(0.01);
                     if ui.add(egui::DragValue::new(&mut e).speed(spd).range(100.0 / unit.ns()..=200_000.0 / unit.ns()).max_decimals(6).suffix(format!(" {}", unit.name()))).changed() { end = ((e * unit.ns()).round() as u32).max(step * 2); }
                     ui.end_row();
+                });
+                ui.add_space(4.0);
+                let d = GridCfg::default_for(step);
+                crate::dlgutil::more(ui, "More", g.offset_ns != d.offset_ns || g.style != d.style || g.major_every != d.major_every, |ui| {
+                egui::Grid::new("griddlg_more").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
+                    ui.label("Grid offset (start)");
+                    let mut o = g.offset_ns / unit.ns();
+                    let spd = (o.abs() * 0.02).max(0.01);
+                    if ui.add(egui::DragValue::new(&mut o).speed(spd).range(-1.0e7 / unit.ns()..=1.0e7 / unit.ns()).max_decimals(6).suffix(format!(" {}", unit.name()))).changed() { g.offset_ns = o * unit.ns(); }
+                    ui.end_row();
+                    ui.label("Line style");
+                    ui.horizontal(|ui| { for s in LineStyle::ALL { if ui.selectable_label(g.style == s, s.name()).clicked() { g.style = s; } } });
+                    ui.end_row();
+                    ui.label("Major line every");
+                    ui.add(egui::DragValue::new(&mut g.major_every).range(1..=1000).suffix(" lines")); ui.end_row();
                 });
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
@@ -2355,7 +2149,8 @@ impl Wave {
                 ui.add_space(2.0);
                 ui.label(egui::RichText::new(format!("Sample step {} (data is edited in whole steps; the grid may be finer or coarser)", fmt_time(step as f32))).color(p.dim).small());
                 if ui.button("Reset to default").clicked() { reset = true; }
-            });
+                });
+            }) });
             if reset { g = GridCfg::default_for(step); end = 800; }
             self.grid = g;
             if end != self.end_ns { let st = self.grid_ns; self.resample(end / st * st, st); }
@@ -2365,19 +2160,13 @@ impl Wave {
         if self.style_dlg {
             let mut open = !crate::esc_top(&ctx, "Wave style");
             let mut s = self.style;
-            let win = egui::Window::new("Wave style").id(egui::Id::new("Wave style")).open(&mut open).collapsible(false).vscroll(true).max_height((ctx.content_rect().height() - 24.0).max(120.0)).constrain_to(ctx.content_rect().shrink(8.0)).resizable(false).anchor(Align2::RIGHT_TOP, vec2(-12.0, 120.0)).show(&ctx, |ui| {
+            let win = egui::Window::new("Wave style").id(egui::Id::new("Wave style")).open(&mut open).collapsible(false).constrain_to(ctx.content_rect().shrink(8.0)).resizable(false).anchor(Align2::RIGHT_TOP, vec2(-12.0, 120.0)).show(&ctx, |ui| { crate::dlgutil::fit(ui, |ui| {
                 ui.horizontal(|ui| {
                     if ui.selectable_label(s.thin_edges && s.level_w == 2.0 && s.edge_w == 1.0 && s.bus_cross, "Quartus-like").on_hover_text("Thin edges, thick levels, crossing bus transitions").clicked() { s = WaveStyle { thin_edges: true, level_w: 2.0, edge_w: 1.0, bus_cross: true, theme: s.theme }; }
+                    let plain = WaveStyle { theme: s.theme, ..WaveStyle::default() };
+                    if ui.selectable_label(s == plain, "Standard").on_hover_text("Thin edges, thick levels, bus values in closed boxes").clicked() { s = plain; }
                     if ui.selectable_label(!s.thin_edges && !s.bus_cross, "Uniform").on_hover_text("Every line the same width, bus values in closed boxes").clicked() { s = WaveStyle { theme: s.theme, ..WaveStyle::uniform() }; }
                 });
-                ui.add_space(4.0);
-                ui.checkbox(&mut s.thin_edges, "Thin edges (vertical transitions thinner than the levels)");
-                egui::Grid::new("stydlg").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
-                    ui.label("Level width"); ui.add(egui::Slider::new(&mut s.level_w, wave_style::MIN_W..=wave_style::MAX_W).step_by(0.25).suffix(" pt")); ui.end_row();
-                    ui.add_enabled_ui(s.thin_edges, |ui| { ui.label("Edge width"); });
-                    ui.add_enabled(s.thin_edges, egui::Slider::new(&mut s.edge_w, wave_style::MIN_W..=wave_style::MAX_W).step_by(0.25).suffix(" pt")); ui.end_row();
-                });
-                ui.checkbox(&mut s.bus_cross, "Crossing bus transitions (open between values)");
                 ui.add_space(4.0);
                 // U-7: the waveform's own colours, independent of the app theme
                 ui.horizontal(|ui| {
@@ -2392,13 +2181,22 @@ impl Wave {
                 if s.theme == crate::theme::WAVE_BW || s.theme == crate::theme::WAVE_WB {
                     ui.label(egui::RichText::new("Black and white: X is hatched, Z dashed and cursor B dashed; per-signal colours are not used.").color(p.dim).small());
                 }
-                ui.add_space(2.0);
-                ui.label(egui::RichText::new("Widths are in points: one pixel at 100% display scale, more on a scaled screen. Exports use the same numbers.").color(p.dim).small());
-            });
+                ui.add_space(4.0);
+                let own = s.level_w != 2.0 || s.thin_edges && s.edge_w != 1.0;
+                crate::dlgutil::more(ui, "More", own, |ui| {
+                    ui.checkbox(&mut s.thin_edges, "Thin edges (vertical transitions thinner than the levels)");
+                    egui::Grid::new("stydlg").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
+                        ui.label("Level width"); ui.add(egui::Slider::new(&mut s.level_w, wave_style::MIN_W..=wave_style::MAX_W).step_by(0.25).suffix(" pt")); ui.end_row();
+                        ui.add_enabled_ui(s.thin_edges, |ui| { ui.label("Edge width"); });
+                        ui.add_enabled(s.thin_edges, egui::Slider::new(&mut s.edge_w, wave_style::MIN_W..=wave_style::MAX_W).step_by(0.25).suffix(" pt")); ui.end_row();
+                    });
+                    ui.checkbox(&mut s.bus_cross, "Crossing bus transitions (open between values)");
+                    ui.label(egui::RichText::new("Widths are in points: one pixel at 100% display scale, more on a scaled screen. Exports use the same numbers.").color(p.dim).small());
+                });
+            }) });
             self.style = s;
-            // a press outside the popover closes it, like the other popups (the Style... button then only closes: its own click must not open it again)
-            if let Some(wr) = win { let layer = wr.response.layer_id; if ctx.input(|i| i.pointer.any_pressed()) && ctx.input(|i| i.pointer.interact_pos()).map_or(false, |pp| ctx.layer_id_at(pp) != Some(layer)) { open = false; self.style_swallow = true; } }
-            if !ctx.input(|i| i.pointer.any_down()) { self.style_swallow = false; }
+            // a press outside the popover closes it, like the other popups
+            if let Some(wr) = win { let layer = wr.response.layer_id; if ctx.input(|i| i.pointer.any_pressed()) && ctx.input(|i| i.pointer.interact_pos()).map_or(false, |pp| ctx.layer_id_at(pp) != Some(layer)) { open = false; } }
             if !open { self.style_dlg = false; }
         }
         // ---- export dialog
@@ -2409,7 +2207,7 @@ impl Wave {
             let mut fg = self.fig.clone();
             let clocks: Vec<String> = self.sigs.iter().filter(|s| s.width == 1).map(|s| s.name.clone()).collect();
             let style_name = fg.style_path.as_ref().map_or("Built-in (neutral)".to_string(), |p| p.file_name().map_or(p.display().to_string(), |n| n.to_string_lossy().to_string()));
-            egui::Window::new("Export image").id(egui::Id::new("Export image")).open(&mut open).collapsible(false).vscroll(true).max_height((ctx.content_rect().height() - 24.0).max(120.0)).constrain_to(ctx.content_rect().shrink(8.0)).resizable(false).anchor(Align2::RIGHT_TOP, vec2(-12.0, 120.0)).show(&ctx, |ui| {
+            egui::Window::new("Export image").id(egui::Id::new("Export image")).open(&mut open).collapsible(false).constrain_to(ctx.content_rect().shrink(8.0)).resizable(false).anchor(Align2::RIGHT_TOP, vec2(-12.0, 120.0)).show(&ctx, |ui| { crate::dlgutil::fit(ui, |ui| {
                 ui.checkbox(&mut o.names, "Include the signal names column");
                 ui.horizontal(|ui| { ui.label("Range"); if ui.selectable_label(!o.whole, "Visible range").clicked() { o.whole = false; } if ui.selectable_label(o.whole, "Whole waveform").clicked() { o.whole = true; } });
                 ui.horizontal(|ui| { ui.label("Background"); if ui.selectable_label(o.light, "Light (for printing)").clicked() { o.light = true; } if ui.selectable_label(!o.light, "Waveform theme").on_hover_text("The colours of the waveform (Style... > Colours)").clicked() { o.light = false; } });
@@ -2422,7 +2220,7 @@ impl Wave {
                 });
                 // a figure for a report or a book: drawn from the exact changes in the VCD file, not from this picture
                 ui.separator();
-                ui.label(egui::RichText::new("Figure for a document").strong());
+                crate::dlgutil::more(ui, "Figure for a document (SVG or LaTeX)", fg.style_path.is_some(), |ui| {
                 ui.label(egui::RichText::new("The rows in their order and radix, the range above, cursors A/B and markers, drawn from the exact VCD changes in a style file's look.").small());
                 ui.horizontal(|ui| { ui.label("Format"); for (k, n, tip) in [(0u8, "SVG", "An SVG file"), (1, "TikZ", "A LaTeX document (standalone class) with one tikzpicture"), (2, "TikZ picture only", "The tikzpicture alone, for \\input in your own document")] { if ui.selectable_label(fg.format == k, n).on_hover_text(tip).clicked() { fg.format = k; } } });
                 ui.horizontal(|ui| {
@@ -2440,7 +2238,8 @@ impl Wave {
                     });
                 });
                 if ui.button("Export figure...").on_hover_text("Save the figure (SVG or .tex)").clicked() { action = 4; }
-            });
+                });
+            }) });
             if fg.clock.as_ref().map_or(false, |c| !clocks.contains(c)) { fg.clock = None; }
             self.fig = fg;
             self.export_opts = o;
@@ -2583,19 +2382,24 @@ impl Wave {
         }
         if let Some(mut d) = self.clock_dlg.take() {
             let mut open = !crate::esc_top(&ctx, "Clock generator"); let mut apply = false;
-            egui::Window::new("Clock generator").id(egui::Id::new("Clock generator")).open(&mut open).collapsible(false).vscroll(true).max_height((ctx.content_rect().height() - 24.0).max(120.0)).constrain_to(ctx.content_rect().shrink(8.0)).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(&ctx, |ui| {
+            egui::Window::new("Clock generator").id(egui::Id::new("Clock generator")).open(&mut open).collapsible(false).constrain_to(ctx.content_rect().shrink(8.0)).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(&ctx, |ui| { crate::dlgutil::fit(ui, |ui| {
                 egui::Grid::new("clkdlg").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
                     ui.label("Signal"); ui.label(egui::RichText::new(self.sel_info().map_or("(select an input row first)".to_string(), |s| s.0)).strong()); ui.end_row();
-                    ui.label("Start"); ui.add(egui::DragValue::new(&mut d.from).range(0..=self.end_ns).suffix(" ns")); ui.end_row();
-                    ui.label("End"); ui.add(egui::DragValue::new(&mut d.to).range(0..=self.end_ns).suffix(" ns")); ui.end_row();
                     ui.label("Period"); ui.add(egui::DragValue::new(&mut d.period).range(2..=20000).suffix(" ns")); ui.end_row();
-                    ui.label("Duty cycle"); ui.add(egui::DragValue::new(&mut d.duty).range(5..=95).suffix(" %")); ui.end_row();
-                    ui.label("Phase offset"); ui.add(egui::DragValue::new(&mut d.phase).range(0..=20000).suffix(" ns")); ui.end_row();
+                });
+                ui.add_space(4.0);
+                crate::dlgutil::more(ui, "More", d.from > 0 || d.to < self.end_ns || d.duty != 50 || d.phase != 0, |ui| {
+                    egui::Grid::new("clkdlg_more").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
+                        ui.label("Start"); ui.add(egui::DragValue::new(&mut d.from).range(0..=self.end_ns).suffix(" ns")); ui.end_row();
+                        ui.label("End"); ui.add(egui::DragValue::new(&mut d.to).range(0..=self.end_ns).suffix(" ns")); ui.end_row();
+                        ui.label("Duty cycle"); ui.add(egui::DragValue::new(&mut d.duty).range(5..=95).suffix(" %")); ui.end_row();
+                        ui.label("Phase offset"); ui.add(egui::DragValue::new(&mut d.phase).range(0..=20000).suffix(" ns")); ui.end_row();
+                    });
                 });
                 ui.add_space(6.0);
                 ui.label(egui::RichText::new("Periods and times are rounded to the grid.").color(p.dim).small());
                 if ui.button("Apply").clicked() { apply = true; }
-            });
+            }) });
             if apply {
                 if let Some(r) = self.sel_row { if self.range_ok(r) {
                     let (s0, s1) = ((d.from / self.grid_ns) as usize, (d.to.max(d.from + self.grid_ns) / self.grid_ns).saturating_sub(1) as usize);
@@ -2668,7 +2472,7 @@ impl Wave {
         }
         if let Some(mut d) = self.value_dlg.take() {
             let mut open = !crate::esc_top(&ctx, "Set value"); let mut apply = false;
-            egui::Window::new("Set value").id(egui::Id::new("Set value")).open(&mut open).collapsible(false).vscroll(true).max_height((ctx.content_rect().height() - 24.0).max(120.0)).constrain_to(ctx.content_rect().shrink(8.0)).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(&ctx, |ui| {
+            egui::Window::new("Set value").id(egui::Id::new("Set value")).open(&mut open).collapsible(false).constrain_to(ctx.content_rect().shrink(8.0)).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(&ctx, |ui| { crate::dlgutil::fit(ui, |ui| {
                 let sg = self.sel_info();
                 egui::Grid::new("valdlg").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
                     ui.label("Signal"); ui.label(egui::RichText::new(sg.as_ref().map_or("(select an input row first)".to_string(), |s| s.0.clone())).strong()); ui.end_row();
@@ -2679,7 +2483,7 @@ impl Wave {
                 let ok = sg.as_ref().map_or(false, |s| parse_val(&d.text, s.1, s.2).is_some());
                 ui.label(egui::RichText::new(if ok { "Accepts 4'bxx01, 8'hxF, 0x.., 0b1x0z, x, z, or digits in the signal's radix (x and z allowed in binary, octal and hex)." } else { "Not a valid value for this signal." }).color(if ok { p.dim } else { p.err }).small());
                 if ui.add_enabled(ok, egui::Button::new("Apply")).clicked() { apply = true; }
-            });
+            }) });
             if apply {
                 if let Some(r) = self.sel_row { if self.range_ok(r) {
                     let (_, rx, w) = self.sel_info().unwrap_or((String::new(), Radix::Hex, 1));
@@ -4043,6 +3847,174 @@ mod gs9_tests {
                 if name == "bus" && i == 1 { assert!(w.vs.is_reversed(&w.sigs[2].name) != before.1, "Reverse bit order did nothing"); }
             }
         }
+    }
+
+    /// `wave5` with something to undo, to redo and to zoom to, so that no control is greyed out.
+    fn wave5h() -> Wave { let mut w = wave5(); w.snapshot(); w.snapshot(); w.do_undo(); w.sel_t = Some((50.0, 150.0)); w }
+    // ---- DEC-135: the controls behind "..." in a pane, one row of groups when the pane is maximized (wave_bar.rs)
+    use super::wave_bar::Grp;
+    const NAMES: [&str; 17] = ["Undo", "Redo", "Zoom in", "Zoom out", "Zoom to fit", "Zoom to selection", "Snap", "Display", "Previous change", "Next change", "Markers", "Find", "Link", "Expand all", "Add signals", "Export image", "Open VCD..."];
+
+    /// One frame of `size` points with AccessKit on; returns the clickable nodes (name, rectangle, can take the focus) and the requests.
+    fn acc(ctx: &egui::Context, w: &mut Wave, size: egui::Vec2, events: Vec<egui::Event>) -> (Vec<(String, Rect, bool)>, Vec<Req>) {
+        ctx.enable_accesskit();
+        let p = crate::theme::palette(true);
+        let (mut reqs, mut v) = (vec![], vec![]);
+        let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)), events, focused: true, ..Default::default() };
+        let mut o = ctx.run_ui(raw, |ui| { reqs = w.ui(ui, &p); });
+        o.textures_delta.clear();
+        for (_, n) in &o.platform_output.accesskit_update.as_ref().expect("AccessKit is on").nodes {
+            if !n.supports_action(egui::accesskit::Action::Click) { continue; }
+            let b = n.bounds().unwrap_or_default();
+            v.push((n.label().unwrap_or("").to_string(), Rect::from_min_max(pos2(b.x0 as f32, b.y0 as f32), pos2(b.x1 as f32, b.y1 as f32)), n.supports_action(egui::accesskit::Action::Focus)));
+        }
+        (v, reqs)
+    }
+    fn settle(ctx: &egui::Context, w: &mut Wave, size: egui::Vec2) -> Vec<(String, Rect, bool)> { for _ in 0..3 { acc(ctx, w, size, vec![]); } acc(ctx, w, size, vec![]).0 }
+    fn press(ctx: &egui::Context, w: &mut Wave, size: egui::Vec2, pos: egui::Pos2) -> Vec<Req> {
+        let b = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        let mut r = acc(ctx, w, size, vec![egui::Event::PointerMoved(pos)]).1;
+        r.extend(acc(ctx, w, size, vec![b(true)]).1); r.extend(acc(ctx, w, size, vec![b(false)]).1); r.extend(acc(ctx, w, size, vec![]).1);
+        r
+    }
+    fn at<'a>(v: &'a [(String, Rect, bool)], n: &str) -> &'a (String, Rect, bool) { v.iter().find(|x| x.0 == n).unwrap_or_else(|| panic!("no control named {n:?} in {:?}", v.iter().map(|x| &x.0).collect::<Vec<_>>())) }
+
+    #[test]
+    fn in_a_pane_the_controls_are_one_button_and_the_waveform_starts_at_the_top() {
+        let mut w = wave5();
+        let ctx = egui::Context::default();
+        let size = vec2(560.0, 330.0);
+        let v = settle(&ctx, &mut w, size);
+        assert_eq!(at(&v, "Waveform signal names").1.top(), 0.0, "no row of controls above the signals");
+        assert!(at(&v, "Waveform controls").1.bottom() <= RULER_H, "the button is inside the heading");
+        for n in NAMES { assert!(!v.iter().any(|x| x.0 == n), "{n} is shown while the panel is closed"); }
+        // the tool in use is seen while the panel is closed, and a click on it goes back to Select
+        w.tool = Tool::Clock;
+        let v = settle(&ctx, &mut w, size);
+        let t = v.iter().find(|x| x.0.starts_with("Tool in use: Clock")).expect("the tool in use").1;
+        press(&ctx, &mut w, size, t.center());
+        assert!(w.tool == Tool::Select);
+    }
+
+    #[test]
+    fn the_panel_has_every_control_in_rows_that_do_not_wrap() {
+        for editable in [true, false] {
+            let mut w = wave5h(); w.editable = editable; w.sel_row = Some(2);
+            let ctx = egui::Context::default();
+            let size = vec2(560.0, 420.0);
+            let v = settle(&ctx, &mut w, size);
+            press(&ctx, &mut w, size, at(&v, "Waveform controls").1.center());
+            assert!(w.bar.open);
+            let v = settle(&ctx, &mut w, size);
+            for n in NAMES { if editable || !["Undo", "Redo"].contains(&n) { assert!(Rect::from_min_size(pos2(0.0, 0.0), size).contains_rect(at(&v, n).1), "{n} is outside the window: {:?}", at(&v, n).1); } }
+            let bare: Vec<Rect> = v.iter().filter(|x| x.0.trim().is_empty() && x.1.height() > 12.0).map(|x| x.1).collect(); // (the thin scroll bar is the library's own)
+            assert!(bare.is_empty(), "controls without a name at {bare:?}");
+            assert_eq!(v.iter().any(|x| x.0 == "Simulate"), editable, "Simulate only where the traces can be drawn");
+            for row in [vec!["Zoom in", "Zoom to selection", "Snap", "Display"], vec!["Previous change", "Markers", "Find", "Link"], vec!["Radix", "Expand all", "Add signals"], vec!["Open VCD...", "Save VCD...", "Compare with VCD...", "Export image"]] {
+                let y: Vec<f32> = row.iter().map(|n| at(&v, n).1.top()).collect();
+                assert!(y.iter().all(|t| (t - y[0]).abs() < 1.0), "the row {row:?} wraps: {y:?}");
+            }
+            if editable { let (a, b) = (at(&v, "Undo").1, v.iter().find(|x| x.0.starts_with("Select [S]")).unwrap().1); assert!((a.top() - b.top()).abs() < 1.0, "the Draw row wraps"); }
+            // the button closes it again; so does Escape
+            press(&ctx, &mut w, size, at(&v, "Waveform controls").1.center());
+            assert!(!w.bar.open, "the button closes the panel");
+            w.bar.open = true; settle(&ctx, &mut w, size);
+            let v = settle(&ctx, &mut w, size);
+            press(&ctx, &mut w, size, at(&v, "Zoom in").1.center());
+            assert!(w.bar.open, "the panel stays open while it is used");
+            let shape = ctx.memory(|m| m.area_rect(egui::Id::new("t controls"))).expect("the panel").height();
+            assert!(shape < w.bar.panel_h + 24.0 && shape < 250.0, "the panel is {shape} points high for {} points of rows", w.bar.panel_h);
+            acc(&ctx, &mut w, size, vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]);
+            assert!(!w.bar.open, "Escape closes the panel");
+        }
+    }
+
+    #[test]
+    fn a_maximized_pane_shows_one_row_of_groups_and_hides_what_does_not_fit() {
+        // widths of a maximized pane in points: 1408 at 100 %, 125 % and 150 %, and a small window
+        for (width, tool) in [(1400.0, Tool::Clock), (1400.0, Tool::Select), (1120.0, Tool::Clock), (930.0, Tool::Value), (640.0, Tool::Select)] {
+            let mut w = wave5h(); w.big = true; w.tool = tool;
+            let ctx = egui::Context::default();
+            let size = vec2(width, 600.0);
+            let v = settle(&ctx, &mut w, size);
+            let top = at(&v, "Waveform signal names").1.top();
+            assert!(top < 42.0, "one row: the controls take {top} points at {width}");
+            for (n, r, _) in &v { if r.top() < top - 1.0 { assert!(r.right() <= width && r.bottom() <= top, "{n} is cut off at {width}: {r:?}"); } }
+            assert_eq!(w.bar.hidden.is_empty(), !v.iter().any(|x| x.0 == "More waveform controls"));
+            if width == 1400.0 && tool == Tool::Select { assert_eq!(w.bar.hidden, [Grp::Pointer, Grp::Range, Grp::Times], "every button is in the row in 1400 points"); }
+            if width == 640.0 { assert!(!w.bar.hidden.is_empty()); }
+            let mut names: Vec<String> = v.iter().map(|x| x.0.clone()).collect();
+            if !w.bar.hidden.is_empty() {
+                press(&ctx, &mut w, size, at(&v, "More waveform controls").1.center());
+                names.extend(settle(&ctx, &mut w, size).into_iter().map(|x| x.0));
+            }
+            for n in NAMES { assert!(names.iter().any(|x| x == n), "{n} cannot be reached at {width}"); }
+        }
+    }
+
+    #[test]
+    fn groups_leave_the_row_in_a_fixed_order_and_only_when_needed() {
+        let all = Grp::ALL; let w = Grp::START_W;
+        assert!(Wave::groups_to_hide(&all, &w, 5000.0).is_empty());
+        let every = w.iter().sum::<f32>() + 9.0 * 15.0;
+        assert!(Wave::groups_to_hide(&all, &w, every).is_empty());
+        assert_eq!(Wave::groups_to_hide(&all, &w, every - 20.0), [Grp::Pointer]);
+        // a result view (nothing to draw) of a maximized pane at 1440 points: only the pointer's time is behind "..."
+        assert_eq!(Wave::groups_to_hide(&[Grp::View, Grp::Go, Grp::Signals, Grp::File, Grp::Times, Grp::Range, Grp::Pointer], &w, 1398.0), [Grp::Pointer]);
+        assert_eq!(Wave::groups_to_hide(&[Grp::Run, Grp::Draw, Grp::View, Grp::Go, Grp::Signals, Grp::File, Grp::Times], &w, 1300.0), [Grp::Times], "no Times, but room for the small groups");
+        let few = Wave::groups_to_hide(&all, &w, 300.0);
+        assert!(!few.contains(&Grp::Run) && !few.contains(&Grp::Draw), "Run and Draw stay: {few:?}");
+    }
+
+    #[test]
+    fn every_control_can_be_used_with_the_keyboard() {
+        for big in [false, true] {
+            let mut w = wave5h(); w.big = big; w.bar.open = !big;
+            let ctx = egui::Context::default();
+            let size = vec2(1500.0, 600.0);
+            let v = settle(&ctx, &mut w, size);
+            for n in NAMES { assert!(at(&v, n).2, "{n} cannot take the focus"); }
+            // Tab until Snap has the focus, then the space bar
+            let key = |key, pressed| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+            let (snap, mut n) = (w.grid.snap, 0);
+            while w.grid.snap == snap && n < 80 {
+                acc(&ctx, &mut w, size, vec![key(egui::Key::Tab, true), key(egui::Key::Tab, false)]);
+                acc(&ctx, &mut w, size, vec![]);
+                let on_snap = ctx.memory(|m| m.focused()).and_then(|id| ctx.read_response(id)).map_or(false, |r| r.rect.center().distance(at(&settle(&ctx, &mut w, size), "Snap").1.center()) < 2.0);
+                if on_snap { acc(&ctx, &mut w, size, vec![key(egui::Key::Space, true), key(egui::Key::Space, false)]); }
+                n += 1;
+            }
+            assert_ne!(w.grid.snap, snap, "Tab and the space bar did not reach Snap (maximized {big})");
+        }
+    }
+
+    #[test]
+    fn the_menus_of_the_controls_do_what_they_say() {
+        let mut w = wave5(); w.bar.open = true;
+        let ctx = egui::Context::default();
+        let size = vec2(700.0, 600.0);
+        let mut go = |w: &mut Wave, button: &str, item: &str| -> Vec<Req> {
+            let v = settle(&ctx, w, size);
+            press(&ctx, w, size, at(&v, button).1.center());
+            let v = settle(&ctx, w, size);
+            press(&ctx, w, size, at(&v, item).1.center())
+        };
+        go(&mut w, "Display", "Grid..."); assert!(w.grid_dlg); w.grid_dlg = false;
+        go(&mut w, "Display", "Style..."); assert!(w.style_dlg); w.style_dlg = false;
+        w.cur_a = Some(40.0);
+        go(&mut w, "Markers", "+ Marker"); assert_eq!(w.markers.len(), 1);
+        assert!(go(&mut w, "Add signals", "Ports from top").iter().any(|r| matches!(r, Req::Ports)));
+        go(&mut w, "Add signals", "Expression..."); assert!(w.expr_dlg.is_some()); w.expr_dlg = None;
+        w.sel_row = Some(2);
+        go(&mut w, "Radix", "Binary"); assert!(w.sigs[2].radix == Radix::Bin);
+        w.markers.clear();
+        let v = settle(&ctx, &mut w, size);
+        assert!(press(&ctx, &mut w, size, at(&v, "Simulate").1.center()).iter().any(|r| matches!(r, Req::Simulate)));
+        let v = settle(&ctx, &mut w, size);
+        press(&ctx, &mut w, size, at(&v, "Expand all").1.center()); assert!(w.sigs[2].expanded);
+        let v = settle(&ctx, &mut w, size);
+        press(&ctx, &mut w, size, at(&v, "Collapse all").1.center()); assert!(!w.sigs[2].expanded);
+        assert!(w.bar.open, "the panel is still open");
     }
 
     #[test]

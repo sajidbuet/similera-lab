@@ -61,8 +61,7 @@ impl State {
         self.probe.clear();
         if self.machines.is_empty() {
             ui.add_space(16.0);
-            ui.label(RichText::new("No state machine found in the design files.").color(p.text));
-            ui.label(RichText::new("Recognised: a register assigned with <= in a clocked block and used as the selector of a case statement (two-process style with a next-state signal, or one process). States come from an enum type or from the case labels.").color(p.dim));
+            crate::dlgutil::brief(ui, p, "No state machine found in the design files.", "Recognised: a register assigned with <= in a clocked block and used as the selector of a case statement (two-process style with a next-state signal, or one process). States come from an enum type or from the case labels.");
             return out;
         }
         self.sel = self.sel.min(self.machines.len() - 1);

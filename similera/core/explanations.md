@@ -360,6 +360,15 @@ fix: Keep one create_clock line per clock port. Remove the extra line, or change
 example: ERROR: found multiple clock constraints on net 'clk' (on line 3)
 see: NPR-001
 
+## NPR-003 device-full
+title: The design does not fit into the FPGA
+what: Place and route ran out of a kind of resource: look-up tables, flip-flops, carry cells, block RAM or multipliers. The message names the cell it could not place, or the region it could not make larger; no bitstream is written.
+why: The design needs more than the chip has. The usual reasons are a memory that was built from flip-flops because it is read without a clock or cleared by reset, a very wide or very long shift register, a large multiplication or division written with * / or %, or a parameter left at a value meant for a larger board. The carry chains of a large adder must also stand in one piece, so the chip can be full before every look-up table is used.
+fix: Open Reports > Synthesis: the cell with the largest count shows what is too large. Give a memory a clocked read and no reset, so that it goes into block RAM; make counters, widths and memories smaller; use one multiplier several times instead of many at once. Then run Synthesis again and compare the counts with the size of the chip.
+example: ERROR: Unable to place cell 'q_DFF_Q', no BELs remaining to implement cell type 'DFF'
+see: NPR-001
+hint: Reports > Synthesis shows which kind of cell is too many; memories belong in block RAM (clocked read, no reset).
+
 ## NPR-010 latch-not-possible
 title: The design has a latch, which cannot be built
 what: The design contains a latch (a memory that is open while its enable is high), and the open place-and-route tool cannot put a latch into this chip, so Implementation stopped.
@@ -445,6 +454,14 @@ fix: Check that the board's power switch is on and its power LED lights. If the 
 example: Jtag frequency : requested 6.00MHz    -> real 6.00MHz   (and no idcode line)
 see: OFL-001, OFL-002
 hint: The USB chip answers but no FPGA is on the JTAG chain: check the power switch, the power light and the power-source jumper.
+
+## HW-007 loading-not-available
+title: This version cannot load a design into this board yet
+what: The bitstream for the board was built, but this version of SIMILERA has no loader for the board. Nothing was sent to the board.
+why: Building and loading are separate steps, and support for a new board comes in stages. A bitstream is offered for loading only after that was tested on the real board.
+fix: Nothing is wrong with the design. The bitstream is in the project's `build` folder.
+see: HW-001
+hint: The bitstream is built; loading it into this board comes in a later version.
 
 ## LDR-002 no-ftdi-channel
 title: No programming channel found
@@ -572,6 +589,32 @@ why: The constraints file names each bit by the number the design declares: for 
 fix: Nothing, if the constraints file uses the declared numbers. Otherwise declare the port as `[3:0]` and number the constraints from 0.
 example: port `JA` is declared [4:1]: the constraints file must name its bits JA[1] .. JA[4] (most designs use [3:0])
 see: PIN-005
+
+## PIN-007 pin-file-line
+title: A line of the pin file cannot be read
+what: The pin file (.cst) of the Tang Nano has a line that the tools would skip without stopping.
+why: The `;` at the end or the quotes around the port name are missing, two statements are on one line, or the line comes from the pin file of another board (an .xdc file).
+fix: Write one statement per line, as in the example. The Pin Assignment pane can write the whole file for you.
+example: IO_LOC "led[0]" 10;
+  IO_PORT "led[0]" IO_TYPE=LVCMOS18 PULL_MODE=UP DRIVE=8;
+see: PIN-008, PIN-004
+hint: One statement per line, the port name in quotes, a `;` at the end.
+
+## PIN-008 pin-setting
+title: A setting of a pin has a value that does not exist
+what: IO_TYPE, PULL_MODE or DRIVE in the pin file (.cst) has a value the chip does not know.
+why: The value is misspelt, or it was copied from the file of another chip.
+fix: Use one of the values the message lists.
+example: `led[0]`: IO_TYPE=LVCMOS99 is not known; use LVCMOS33, LVTTL33, LVCMOS25, LVCMOS18, LVCMOS15, LVCMOS12
+see: PIN-007, PIN-009
+
+## PIN-009 pin-voltage
+title: The voltage of a pin does not fit the board
+what: IO_TYPE in the pin file (.cst) names a voltage that the board does not supply to that pin, or pins of one bank are given two voltages.
+why: The pins of the chip are in groups (banks), and each bank has one supply voltage, fixed by the board. On the Tang Nano 9K the LEDs, the buttons and the pins 79 to 86 have 1.8 V, all others have 3.3 V. On the Tang Nano 4K the pins 13 to 23, the buttons among them, have 1.8 V, the pins 27 to 35 have 2.5 V, all others 3.3 V. On the Tang Nano 20K and 1K all pins have 3.3 V.
+fix: Give the pin the IO_TYPE the message names: LVCMOS18 for 1.8 V, LVCMOS25 for 2.5 V, LVCMOS33 for 3.3 V. The Pin Assignment pane writes the right one.
+example: `led[0]` on pin 10 is set to LVCMOS33 (3.3 V), but the board supplies that pin with 1.8 V: use IO_TYPE=LVCMOS18
+see: PIN-008, PIN-004
 
 ## PCK-001 newer-format
 title: The pack is newer than this program
@@ -1441,11 +1484,11 @@ hint: This step runs in the desktop SIMILERA: save the project as a zip (File > 
 
 ## WEB-002 board-part-not-in-browser
 title: A board part is not simulated in the browser
-what: The board simulation of SIMILERA Web (the version that runs in a web browser) simulates only the 16 LEDs, the eight-digit seven-segment display, the push buttons (with CPU reset) and the 16 slide switches. Your design also uses other parts of the board, such as the RGB LEDs, the VGA connector, the audio output, the microphone, Ethernet, PS/2, the microSD card, the Quad-SPI flash, the sensors or a Pmod header. Those parts are left out of the run.
-why: In a browser the simulator is slower than on the desktop and the run must stay small. The design still simulates: the inputs of the left-out parts are held at their idle level (for example the serial input high) and their outputs are not drawn on the board.
-fix: Nothing has to change for the LEDs, the display, the buttons and the switches. To see the other parts, open the project in the desktop SIMILERA (File > Archive Project... saves it as a .zip), which simulates every part of the board.
-example: [WEB-002] Not simulated in the browser: RGB LEDs, VGA (led16_r, led16_g, led16_b, vga_r[0], vga_r[1], vga_r[2] and 14 more).
-hint: The browser simulates the LEDs, the seven-segment display, the buttons and the switches; the desktop SIMILERA simulates every part.
+what: The board simulation of SIMILERA Web (the version that runs in a web browser) simulates only the LEDs, the RGB LEDs, the seven-segment display, the push buttons (with CPU reset), the slide switches, the serial lines (Serial Monitor) and the VGA picture. Your design also uses other parts of the board, such as the audio output, the microphone, Ethernet, PS/2, the microSD card, the Quad-SPI flash, the sensors or a Pmod header. Those parts are left out of the run.
+why: In a browser the simulator is slower than on the desktop and the run must stay small. The design still simulates: the inputs of the left-out parts are held at their idle level (for example the PS/2 clock high) and their outputs are not drawn on the board.
+fix: Nothing has to change for the parts that are simulated. To see the other parts, open the project in the desktop SIMILERA (File > Archive Project... saves it as a .zip), which simulates every part of the board.
+example: [WEB-002] Not simulated in the browser: accelerometer (acl_miso, acl_mosi, acl_sclk, acl_csn).
+hint: The browser simulates the LEDs, the RGB LEDs, the seven-segment display, the buttons, the switches, the serial lines and the VGA picture; the desktop SIMILERA simulates every part.
 
 ## WEB-003 live-not-in-this-page
 title: Live board simulation cannot run in this page
@@ -1454,3 +1497,148 @@ why: A browser makes a page cross-origin isolated only when its server sends two
 fix: Use Simulate: it runs the board for the run length in the Run settings, with the switch and button changes you recorded, and works in every page. For Live, open SIMILERA Web from its official address, or have the server that hosts your copy send the two headers. The desktop SIMILERA runs Live without this need: File > Archive Project... saves the project as a .zip to open there.
 example: [WEB-003] Live board simulation cannot run in this page: the page is not cross-origin isolated (the server must send the headers Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp).
 hint: Simulate works here; Live needs a cross-origin isolated page (or the desktop SIMILERA).
+
+## BB-001 end-not-there
+title: A wire or part points to a place that is not there
+what: A wire ends at a hole, a board pin or a module pin that this breadboard does not have, or two parts have the same name.
+why: This happens after a change of the breadboard's size or of the FPGA board, or after the file breadboard.json was changed by hand.
+fix: Drag the end of the wire to a hole that exists, or delete it. Give each part its own name in breadboard.json.
+hint: Move or delete the wire end that is marked.
+
+## BB-002 short-circuit
+title: Plus and ground are joined
+what: The wires join the supply (+3.3 V or +5 V) and ground directly, or a switch does so when it is closed.
+why: The five holes of a column are one piece of metal, and so is each rail. Two wires in the same column are joined even when they look apart. On the desk a short circuit makes the supply switch off or a wire and the USB port hot.
+fix: Follow the marked holes from + to ground and move one of the wires to another column. For a switch, one side goes to the supply and the other to the signal, with a resistor to the other level.
+see: BB-003
+hint: The holes of one column are joined: one of the marked wires belongs in another column.
+
+## BB-003 hole-taken
+title: Two things in one hole
+what: A hole of the breadboard holds one wire end or one leg, and here two are drawn in it.
+why: The spring inside a hole grips one wire. A second one does not fit, or it opens the contact so that neither is safe.
+fix: Use another hole of the same column: the five holes a to e, and the five holes f to j, are joined inside.
+hint: Use another hole of the same column.
+
+## BB-004 too-much-voltage
+title: Too much voltage at an FPGA pin
+what: A wire brings a higher voltage to a pin of the FPGA board than the pin takes. The inputs of the small Tang Nano boards take 3.3 V, and some pins only 2.5 V or 1.8 V.
+why: A 5 V supply and the 5 V chips of the 74LS family give up to 5 V. An FPGA pin is made of small transistors that this voltage damages for good.
+fix: Take the supply of the breadboard from the board's 3.3 V pin and use 74HC chips, which work at 3.3 V. If a part must run at 5 V, two resistors (for example 1 kOhm and 2 kOhm) bring its output down to 3.3 V.
+see: BB-011
+hint: Supply the breadboard from the 3.3 V pin of the board.
+
+## BB-005 outputs-joined
+title: Two outputs work against each other
+what: Two outputs are joined, or an output is joined to + or ground.
+why: An output pushes its wire to 1 or pulls it to 0. When two of them want different levels, a large current flows from one into the other and the level is not defined. In Verilog this is the error of two drivers on one net.
+fix: Give each output its own wire. To combine two outputs, use a gate (an OR chip, an AND chip) or a multiplexer.
+hint: Each net takes one output: combine two outputs with a gate.
+
+## BB-006 led-no-resistor
+title: An LED without a resistor
+what: An LED or a digit is joined between an output and the supply with nothing that limits the current.
+why: An LED keeps about 2 V and lets nearly any current through above that. Only the resistor sets the current. Without it, the LED and the output that drives it are overloaded.
+fix: Put a resistor of about 330 Ohm in series, on either side of the LED. At 3.3 V that gives about 4 mA ((3.3 V - 2 V) / 330 Ohm), at 5 V about 9 mA.
+hint: About 330 Ohm in series with the LED.
+
+## BB-007 led-reversed
+title: An LED the wrong way round
+what: The short leg of the LED (cathode) is on the side of + and the long leg (anode) on the side of ground, so the LED never lights.
+why: An LED conducts in one direction only.
+fix: Select the LED and press R: its two legs change places. On the desk the long leg goes to the + side; the flat edge of the case marks the cathode.
+hint: Select the LED and press R to turn it round.
+
+## BB-008 input-open
+title: An input without a level
+what: Nothing gives a level to an input of a chip or of the design. For gates that you do not use, this is only a hint.
+why: An open input is not 0. An open input of a 74LS chip usually acts like a 1, one of a 74HC chip picks up noise and changes at random, and the chip can use more current. SIMILERA shows an open input as not known, for both families.
+fix: Join the input to the signal it needs. Join inputs that are not used to ground or to +.
+see: BB-009
+hint: Join unused inputs to ground or +.
+
+## BB-009 no-pull-resistor
+title: A button or switch leaves the wire open
+what: The button or switch gives a level only when it is closed. When it is open, nothing holds the wire at the other level.
+why: A push button joins two wires while it is pressed and does nothing else. The input then has no level while the button is up.
+fix: Add a resistor of about 10 kOhm from the wire to the other level: to + if the button goes to ground, to ground if it goes to +. For a pin of a Tang Nano board, the pin's own pull-up does the same: the Pins page writes it into the pin file.
+example: IO_LOC "btn" 44;
+  IO_PORT "btn" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+see: BB-008
+hint: About 10 kOhm to the other level, or the FPGA pin's own pull-up.
+
+## BB-010 chip-no-supply
+title: A chip without supply or ground
+what: A chip or module has no + or no ground, so it cannot work. All its outputs are shown as not known.
+why: Each 74-series chip needs both pins joined. Most have ground at the last pin of the lower row and + at the last pin of the upper row (7 and 14, or 8 and 16). The 7483 is different: + is pin 5 and ground is pin 12.
+fix: Join the pin named in the message to the rail. If the rail itself has no level, join it to the supply first; the two rails at the top and at the bottom are not joined inside the breadboard.
+hint: Join both supply pins of each chip.
+
+## BB-011 wrong-supply
+title: The supply does not suit the chip family
+what: The chip gets a voltage outside the range of its family: 4.75 V to 5.25 V for 74LS, 2 V to 6 V for 74HC. A 74LS chip on 3.3 V does not work in the simulation either: its outputs are unknown.
+why: The two families have the same pins and the same functions but are made differently. The Pmod connectors of the Nexys A7 give 3.3 V only.
+fix: At 3.3 V use the 74HC type (right-click the chip to change it). With a 5 V supply and no FPGA board, both work.
+see: BB-004, BB-019
+hint: Use a 74HC chip at 3.3 V.
+
+## BB-012 pin-not-for-design
+title: This pin of the board cannot be used
+what: The wire goes to a pin that the board needs for itself, for example for loading the FPGA or for its flash memory, or to a pin that is already taken.
+why: Not every pin on the edge of a small board is free. A design that drives such a pin can stop the board from being loaded again.
+fix: Move the wire to another pin. Point at a pin to see its voltage and what else is on it.
+hint: Move the wire to a free pin.
+
+## BB-013 low-bank-voltage
+title: The pin's voltage is too low for an LED
+what: The pin belongs to a group (a bank) that runs at 1.8 V or 2.5 V. A 1 at this pin is only that high.
+why: An LED needs about 2 V before it lights, and a white or blue one about 3 V.
+fix: Use a pin of a 3.3 V bank. Point at a pin to see its voltage.
+hint: Use a 3.3 V pin for the LED.
+
+## BB-014 pin-shared
+title: The pin is also used on the board
+what: The pin on the edge is joined to a part on the board too, such as its own LED or button.
+why: Small boards have few pins and use some of them twice.
+fix: This is allowed. Remember that the board's part follows the same signal, and that a button on the board can change the level.
+hint: Allowed: the board's own part follows the same signal.
+
+## BB-015 pin-no-port
+title: The wired pin has no port of the design
+what: A wire goes to this pin, but the project's pin file does not join a port of the top module to it.
+why: The breadboard and the design meet in the pin file (.cst). Without a line there, the FPGA leaves the pin alone.
+fix: Open the Pins page beside the drawing: choose the port, or accept the proposal. SIMILERA writes the line into the pin file.
+example: IO_LOC "led[0]" 41;
+  IO_PORT "led[0]" IO_TYPE=LVCMOS33;
+see: BB-012
+hint: Choose the port on the Pins page.
+
+## BB-016 leg-loose
+title: A leg is not connected
+what: The part has a leg in a column where nothing else is, so no current can flow through it.
+why: A part works only when both of its sides are joined to something. Often the wire is one column off.
+fix: Move the wire or the part so that they share a column.
+hint: Is the wire one column off?
+
+## BB-017 wire-colour
+title: An unusual colour for a supply wire
+what: Red is usual for + and black for ground. The colour changes nothing for the circuit.
+why: People who look for a fault trust these two colours first.
+fix: Right-click the wire to choose another colour, or leave it as it is.
+hint: Red for +, black for ground.
+
+## BB-018 parts-overlap
+title: Two parts lie on each other
+what: The bodies of two parts overlap, or a part covers a hole that a wire uses. The holes are free, but the parts do not fit on a real breadboard.
+why: A chip, a display or a switch is wider than its legs.
+fix: Move one of them, or use another hole of the same column for the wire.
+see: BB-003
+hint: Leave room for the bodies of the parts.
+
+## BB-019 levels-differ
+title: Voltage levels that do not suit each other
+what: Parts that are joined mean different voltages by 0 and 1: 74LS and 74HC chips are mixed, a Pmod pin (3.3 V) goes to a 74LS chip (5 V), or a 3.3 V pin drives a 74HC chip that runs on 5 V.
+why: The 1 of a 74LS output may be as low as 2.5 V. A 74HC input wants about 0.7 times its supply: more than 3.15 V when the chip runs on 4.5 V, and still more on 5 V. Such a circuit may work on one desk and fail on the next. In the other direction, 5 V from a chip damages an FPGA pin made for 3.3 V.
+fix: Use one family for all chips (right-click a chip). Beside an FPGA board use 74HC chips on the board's 3.3 V.
+see: BB-011, BB-004
+hint: Use one chip family: 74HC on 3.3 V beside an FPGA board.

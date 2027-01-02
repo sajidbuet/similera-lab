@@ -1,0 +1,6 @@
+[package]
+name = "veryl-std"
+version = "0.23.0"
+edition = "2024"
+[dependencies]
+veryl-path = "0.23.0"

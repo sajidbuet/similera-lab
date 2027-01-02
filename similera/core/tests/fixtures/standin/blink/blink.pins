@@ -1,0 +1,4 @@
+# pins of the stand-in board
+clk 52
+led[0] 10
+led[1] 11

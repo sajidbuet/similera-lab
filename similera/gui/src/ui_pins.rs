@@ -2,6 +2,7 @@
 // Pin Assignment window (spec 4.4 GB-W2): the ports of the top module against the pins of the board, assigned by a dropdown or by name, checked
 // (`PIN-001` unassigned, `PIN-002` pin used twice, `PIN-003` direction), written as the project's constraints file. The table is read from the
 // constraints file, so the file stays the single source of truth; drag and drop is not implemented (dropdown only).
+use crate::icons::{self, Icon};
 use crate::theme::Palette;
 use crate::ui_board::Probe;
 use crate::wave;
@@ -10,6 +11,9 @@ use similera_core::board::{self, BoardPack, PinTable};
 use similera_core::messages::{Msg, Sev};
 use similera_core::project::Project;
 use std::path::PathBuf;
+
+/// The window with the board's picture.
+pub const PIC_TITLE: &str = "Pins on the Board";
 
 #[derive(Default)]
 pub struct State {
@@ -29,6 +33,10 @@ pub struct State {
     /// S8: the row whose BOARD PIN list is open (its filter gets the keyboard when it opens) and the table's scroll offsets, held while it is open
     pick_open: Option<usize>,
     lock: (f32, f32),
+    pic: crate::pin_picture::Pic,
+    /// the window with the board's picture is open; its last line of text
+    show_pic: bool,
+    pic_line: String,
 }
 
 /// What the window asks the shell to do.
@@ -117,7 +125,7 @@ fn panel_inner(ui: &mut Ui, p: &Palette, st: &mut State, proj: &mut Project, pro
         let (Some(board), Some(table)) = (brd.clone(), tbl.as_mut()) else {
             ui.add_space(8.0);
             ui.label(RichText::new(format!("No shipped board for the part {}.", proj.part)).color(p.err));
-            ui.label(RichText::new("Pin Assignment works with the shipped Nexys A7 boards (xc7a100tcsg324-1, xc7a50tcsg324-1).").color(p.dim));
+            ui.label(RichText::new(format!("Pin Assignment works with the boards SIMILERA knows: {}. Choose one in Project Settings.", similera_core::pack::installed(|r| r.boards().iter().map(|b| b.title.clone()).collect::<Vec<_>>()).unwrap_or_default().join(", "))).color(p.dim));
             st.table = tbl;
             return out;
         };
@@ -137,15 +145,16 @@ fn panel_inner(ui: &mut Ui, p: &Palette, st: &mut State, proj: &mut Project, pro
             if wave::chip_button(ui, p, "Clear all") { table.assign.clear(); st.dirty = true; st.status.clear(); }
             if wave::chip_button(ui, p, "Reload from file") { reload = true; }
             let can = !table.bits.is_empty();
-            if ui.add_enabled(can, egui::Button::new("Write constraints")).on_hover_text("Write the assignments as the project's constraints file (.xdc)").clicked() {
+            let write = if st.dirty && can { egui::Button::new(RichText::new("Write constraints").color(p.window)).fill(p.accent) } else { egui::Button::new("Write constraints") };
+            if ui.add_enabled(can, write).on_hover_text(format!("Write the assignments as the project's constraints file (.{})", proj.pin_file())).clicked() {
                 let msgs = table.check(&board);
-                let x = table.write_xdc(&board);
+                let x = table.write(&board, &proj.pin_file());
                 match board::apply_xdc(proj, &x) {
                     Ok(name) => { out.toast = Some(format!("Wrote {name}{}", if msgs.iter().any(|m| m.sev == Sev::Error) { " (the table still has errors)" } else { "" })); out.wrote = true; st.dirty = false; st.status = format!("wrote {name}"); }
                     Err(e) => { out.toast = Some(format!("Could not write the constraints: {e}")); }
                 }
             }
-            if st.dirty { ui.label(RichText::new("changed, not written").color(p.warn)); }
+            if st.dirty { ui.label(RichText::new("changed, not written yet").color(p.warn)); }
             if !st.status.is_empty() { ui.label(RichText::new(&st.status).color(p.dim)); }
         });
         ui.add_space(6.0);
@@ -164,6 +173,56 @@ fn panel_inner(ui: &mut Ui, p: &Palette, st: &mut State, proj: &mut Project, pro
         ui.add_space(4.0);
         // GS-20b: a click on a part of the Board pane selects its port bit here; a part with no port bit says so
         if probe.res.is_some() && !probe.text.is_empty() { ui.label(RichText::new(format!("Board: {}", probe.text)).color(if probe.bit.is_some() { p.accent } else { p.warn }).small()); }
+        // 9f: the board's picture, in a window of its own (the pane is too small for it); a click on a part gives it to the selected port bit and
+        // goes on to the next bit without a pin
+        if !table.bits.is_empty() && st.pic.load(&board) {
+            let free = |t: &PinTable, from: usize| (0..t.bits.len()).map(|k| (from + k) % t.bits.len()).find(|i| !t.assign.contains_key(&t.bits[*i].name));
+            if ui.selectable_label(st.show_pic, "Assign on the board picture").on_hover_text("Opens a picture of the board: click the LED, switch, button or pin for each port bit").clicked() {
+                st.show_pic = !st.show_pic;
+                if st.show_pic && probe.bit.is_none() { probe.select_bit(&table.bits[free(table, 0).unwrap_or(0)].name.clone()); }
+            }
+            if st.show_pic {
+                let mut open = !crate::esc_top(ui.ctx(), PIC_TITLE);
+                let screen = ui.ctx().content_rect().shrink(8.0);
+                let w = (screen.width() - 24.0).min(620.0);
+                egui::Window::new(PIC_TITLE).id(egui::Id::new(PIC_TITLE)).open(&mut open).collapsible(false).resizable(false).constrain_to(screen).default_pos(screen.center() - vec2(w, 640.0f32.min(screen.height())) * 0.5).show(ui.ctx(), |ui| {
+                    ui.set_width(w);
+                    let n = table.bits.len();
+                    let at = probe.bit.as_ref().and_then(|b| table.bits.iter().position(|x| x.name == *b));
+                    ui.horizontal(|ui| {
+                        let step = |ui: &mut Ui, ic: Icon, name: &str| { let r = ui.add_sized([26.0, 24.0], egui::Button::new("")); icons::paint(ui.painter(), r.rect.center(), 6.0, ic, p.text); crate::a11y::name(&r, name, true); r.on_hover_text(name).clicked() };
+                        if step(ui, Icon::StepPrev, "Previous port bit") { probe.select_bit(&table.bits[at.map_or(0, |i| (i + n - 1) % n)].name.clone()); probe.scroll = true; }
+                        if step(ui, Icon::StepNext, "Next port bit") { probe.select_bit(&table.bits[at.map_or(0, |i| (i + 1) % n)].name.clone()); probe.scroll = true; }
+                        if let Some(b) = at.map(|i| &table.bits[i]) {
+                            ui.label(RichText::new(&b.name).monospace().size(15.0).strong().color(p.accent));
+                            ui.label(RichText::new(if b.inout { "both directions" } else if b.input { "input" } else { "output" }).color(p.dim));
+                            ui.label(match table.assign.get(&b.name).and_then(|a| board.by_id(a)) { Some(r) => format!("on {}, pin {}", r.label, r.pin), None => "no pin yet: click its part".to_string() });
+                        }
+                    });
+                    ui.add_space(4.0);
+                    let bit = at.map(|i| table.bits[i].clone());
+                    let tall = (screen.height() - 120.0).max(120.0);
+                    match st.pic.show(ui, p, table, &board, bit.as_ref(), tall) {
+                        Some(Ok(id)) => if let (Some(b), Some(i)) = (bit, at) {
+                            let had = table.assign.contains_key(&b.name);
+                            st.pic_line = format!("{} is now on {}", b.name, board.by_id(&id).map_or(id.as_str(), |r| r.label.as_str()));
+                            table.assign.insert(b.name.clone(), id); st.dirty = true;
+                            // a bit that had a pin stays selected: a second click on the same part is for the next line of that part
+                            if let (false, Some(k)) = (had, free(table, i)) { probe.select_bit(&table.bits[k].name.clone()); probe.scroll = true; }
+                        },
+                        Some(Err(e)) => st.pic_line = e,
+                        None => {}
+                    }
+                    ui.add_space(4.0);
+                    // one line that is always there, so the picture does not move when its text changes
+                    let line = if st.pic_line.is_empty() { "Green: parts in use. Write constraints saves the pins." } else { st.pic_line.as_str() };
+                    ui.add(egui::Label::new(RichText::new(line).color(p.dim)).truncate());
+                });
+                st.show_pic &= open;
+                if !st.show_pic { st.pic_line.clear(); }
+            }
+            ui.add_space(4.0);
+        }
         ui.horizontal(|ui| { ui.add_sized([98.0, 14.0], egui::Label::new(RichText::new("PORT BIT").size(11.0).color(p.dim))); ui.add_sized([30.0, 14.0], egui::Label::new(RichText::new("DIR").size(11.0).color(p.dim))); ui.label(RichText::new("BOARD PIN   (standard: hover the pin)").size(11.0).color(p.dim)); });
         let h = ui.available_height() - 110.0;
         let mut now_open: Option<usize> = None;
@@ -320,6 +379,35 @@ mod tests {
         assert_eq!(st.table.as_ref().unwrap().assign.get("sw0"), Some(&j15));
         assert!(st.dirty);
         let _ = std::fs::remove_dir_all(proj.dir.parent().unwrap());
+    }
+
+    /// 9f: a click on the picture gives the part to the selected bit and goes on; a part that cannot take the bit says so; without a selected bit
+    /// nothing changes.
+    #[test]
+    fn a_click_on_the_picture_assigns_and_goes_on() {
+        let mut proj = led4("picture");
+        let mut w = Win::new();
+        w.st.show_pic = true;
+        for _ in 0..4 { w.frame(&mut proj, vec![]); }
+        let l = similera_core::boardlayout::Layout::for_board(w.st.board.as_ref().unwrap()).unwrap().unwrap();
+        let spot = |w: &Win, res: &str| { let (o, s) = w.st.pic.at.expect("drawn"); let b = crate::ui_board::hit_box(l.shapes_of(res)[0]).unwrap(); o + vec2(b.0 + b.2 * 0.5, b.1 + b.3 * 0.5) * s };
+        w.st.table.as_mut().unwrap().assign.clear();
+        let q = spot(&w, "led5");
+        w.click(&mut proj, q);
+        assert!(w.st.table.as_ref().unwrap().assign.is_empty() && w.st.pic_line.starts_with("Select a port bit"), "{}", w.st.pic_line);
+        w.probe.select_bit("led[0]");
+        w.click(&mut proj, q);
+        assert_eq!(w.st.table.as_ref().unwrap().assign.get("led[0]").map(String::as_str), Some("led5"));
+        assert!(w.st.dirty && w.probe.bit.as_deref() == Some("led[1]"), "{:?}", w.probe.bit);
+        let q = spot(&w, "sw3");
+        w.click(&mut proj, q);
+        assert!(!w.st.table.as_ref().unwrap().assign.contains_key("led[1]") && w.st.pic_line.contains("cannot take it"), "a switch cannot show an output: {}", w.st.pic_line);
+        // the buttons beside the name go through the bits, and the state is said in words
+        let o = w.frame(&mut proj, vec![]);
+        let prev = nodes(&o, Role::Button).into_iter().find(|n| n.0 == "Previous port bit").expect("a button").1.center();
+        w.click(&mut proj, prev);
+        assert_eq!(w.probe.bit.as_deref(), Some("led[0]"));
+        let _ = std::fs::remove_dir_all(&proj.dir);
     }
 
     /// S10: Assign by name says what it matched and names the ports it could not match.

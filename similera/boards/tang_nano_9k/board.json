@@ -1,0 +1,116 @@
+{
+  "pack_format": 1,
+  "kind": "board",
+  "revision": 1,
+  "id": "tang_nano_9k",
+  "title": "Tang Nano 9K",
+  "vendor": "Sipeed",
+  "device_pack": {
+    "id": "gowin",
+    "min_revision": 1,
+    "max_revision": 1
+  },
+  "part": {
+    "name": "GW1NR-LV9QN88PC6/I5",
+    "package": "QN88P",
+    "speed": "C6/I5"
+  },
+  "clock": {
+    "resource": "clk",
+    "port": "clk",
+    "pin": "52",
+    "mhz": 27.0,
+    "std": "LVCMOS33"
+  },
+  "constraints": {
+    "dialect": "gowin-cst"
+  },
+  "parts": [
+    {
+      "id": "uart",
+      "model": "uart",
+      "label": "USB serial port",
+      "roles": {
+        "to_fpga": "uart_rx",
+        "from_fpga": "uart_tx"
+      }
+    }
+  ],
+  "resources": [
+    {"id": "clk", "port": "clk", "base": "clk", "pin": "52", "group": "clock_signal", "dir": "in", "std": "LVCMOS33", "bank": 1, "label": "27 MHz clock", "pull": "UP"},
+    {"id": "led0", "port": "led[0]", "base": "led", "pin": "10", "group": "leds", "dir": "out", "std": "LVCMOS18", "bank": 3, "label": "LED 1", "active": "low", "pull": "UP", "drive": 8, "index": 0},
+    {"id": "led1", "port": "led[1]", "base": "led", "pin": "11", "group": "leds", "dir": "out", "std": "LVCMOS18", "bank": 3, "label": "LED 2", "active": "low", "pull": "UP", "drive": 8, "index": 1},
+    {"id": "led2", "port": "led[2]", "base": "led", "pin": "13", "group": "leds", "dir": "out", "std": "LVCMOS18", "bank": 3, "label": "LED 3", "active": "low", "pull": "UP", "drive": 8, "index": 2},
+    {"id": "led3", "port": "led[3]", "base": "led", "pin": "14", "group": "leds", "dir": "out", "std": "LVCMOS18", "bank": 3, "label": "LED 4", "active": "low", "pull": "UP", "drive": 8, "index": 3},
+    {"id": "led4", "port": "led[4]", "base": "led", "pin": "15", "group": "leds", "dir": "out", "std": "LVCMOS18", "bank": 3, "label": "LED 5", "active": "low", "pull": "UP", "drive": 8, "index": 4},
+    {"id": "led5", "port": "led[5]", "base": "led", "pin": "16", "group": "leds", "dir": "out", "std": "LVCMOS18", "bank": 3, "label": "LED 6", "active": "low", "pull": "UP", "drive": 8, "index": 5},
+    {"id": "btn_s1", "port": "btn_s1", "base": "btn_s1", "pin": "4", "group": "buttons", "dir": "in", "std": "LVCMOS18", "bank": 3, "label": "Button S1", "active": "low", "pull": "UP"},
+    {"id": "btn_s2", "port": "btn_s2", "base": "btn_s2", "pin": "3", "group": "buttons", "dir": "in", "std": "LVCMOS18", "bank": 3, "label": "Button S2", "active": "low", "pull": "UP"},
+    {"id": "uart_tx", "port": "uart_tx", "base": "uart_tx", "pin": "17", "group": "usb_uart", "dir": "out", "std": "LVCMOS33", "bank": 2, "label": "USB serial port, from the FPGA to the PC", "pull": "UP", "drive": 8},
+    {"id": "uart_rx", "port": "uart_rx", "base": "uart_rx", "pin": "18", "group": "usb_uart", "dir": "in", "std": "LVCMOS33", "bank": 2, "label": "USB serial port, from the PC to the FPGA", "pull": "UP"},
+    {"id": "p19", "port": "p19", "base": "p19", "pin": "19", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 19"},
+    {"id": "p20", "port": "p20", "base": "p20", "pin": "20", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 20"},
+    {"id": "p25", "port": "p25", "base": "p25", "pin": "25", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 25"},
+    {"id": "p26", "port": "p26", "base": "p26", "pin": "26", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 26"},
+    {"id": "p27", "port": "p27", "base": "p27", "pin": "27", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 27"},
+    {"id": "p28", "port": "p28", "base": "p28", "pin": "28", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 28"},
+    {"id": "p29", "port": "p29", "base": "p29", "pin": "29", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 29"},
+    {"id": "p30", "port": "p30", "base": "p30", "pin": "30", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 30"},
+    {"id": "p31", "port": "p31", "base": "p31", "pin": "31", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 31"},
+    {"id": "p32", "port": "p32", "base": "p32", "pin": "32", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 32"},
+    {"id": "p33", "port": "p33", "base": "p33", "pin": "33", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 33 (display DE)"},
+    {"id": "p34", "port": "p34", "base": "p34", "pin": "34", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 34 (display VS)"},
+    {"id": "p35", "port": "p35", "base": "p35", "pin": "35", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 35 (display clock)"},
+    {"id": "p36", "port": "p36", "base": "p36", "pin": "36", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 36 (memory card clock)"},
+    {"id": "p37", "port": "p37", "base": "p37", "pin": "37", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 37 (memory card CMD)"},
+    {"id": "p38", "port": "p38", "base": "p38", "pin": "38", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 38 (memory card DAT3)"},
+    {"id": "p39", "port": "p39", "base": "p39", "pin": "39", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 39 (memory card DAT0)"},
+    {"id": "p40", "port": "p40", "base": "p40", "pin": "40", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 40 (display HS)"},
+    {"id": "p41", "port": "p41", "base": "p41", "pin": "41", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 41 (display B7)"},
+    {"id": "p42", "port": "p42", "base": "p42", "pin": "42", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 42 (display B6)"},
+    {"id": "p47", "port": "p47", "base": "p47", "pin": "47", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 2, "label": "Pin 47 (small display enable)"},
+    {"id": "p48", "port": "p48", "base": "p48", "pin": "48", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 48 (small display CS)"},
+    {"id": "p49", "port": "p49", "base": "p49", "pin": "49", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 49 (small display RS)"},
+    {"id": "p50", "port": "p50", "base": "p50", "pin": "50", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 50"},
+    {"id": "p51", "port": "p51", "base": "p51", "pin": "51", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 51 (display B5)"},
+    {"id": "p53", "port": "p53", "base": "p53", "pin": "53", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 53 (display B4)"},
+    {"id": "p54", "port": "p54", "base": "p54", "pin": "54", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 54 (display B3)"},
+    {"id": "p55", "port": "p55", "base": "p55", "pin": "55", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 55 (display G7)"},
+    {"id": "p56", "port": "p56", "base": "p56", "pin": "56", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 56 (display G6)"},
+    {"id": "p57", "port": "p57", "base": "p57", "pin": "57", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 57 (display G5)"},
+    {"id": "p63", "port": "p63", "base": "p63", "pin": "63", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 63"},
+    {"id": "p68", "port": "p68", "base": "p68", "pin": "68", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 68 (display G4, HDMI)"},
+    {"id": "p69", "port": "p69", "base": "p69", "pin": "69", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 69 (display G3, HDMI)"},
+    {"id": "p70", "port": "p70", "base": "p70", "pin": "70", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 70 (display G2, HDMI)"},
+    {"id": "p71", "port": "p71", "base": "p71", "pin": "71", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 71 (display R7, HDMI)"},
+    {"id": "p72", "port": "p72", "base": "p72", "pin": "72", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 72 (display R6, HDMI)"},
+    {"id": "p73", "port": "p73", "base": "p73", "pin": "73", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 73 (display R5, HDMI)"},
+    {"id": "p74", "port": "p74", "base": "p74", "pin": "74", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 74 (display R4, HDMI)"},
+    {"id": "p75", "port": "p75", "base": "p75", "pin": "75", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 75 (display R3, HDMI)"},
+    {"id": "p76", "port": "p76", "base": "p76", "pin": "76", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 76 (small display clock)"},
+    {"id": "p77", "port": "p77", "base": "p77", "pin": "77", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 77 (small display data)"},
+    {"id": "p79", "port": "p79", "base": "p79", "pin": "79", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 79, 1.8 V"},
+    {"id": "p80", "port": "p80", "base": "p80", "pin": "80", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 80, 1.8 V"},
+    {"id": "p81", "port": "p81", "base": "p81", "pin": "81", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 81, 1.8 V"},
+    {"id": "p82", "port": "p82", "base": "p82", "pin": "82", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 82, 1.8 V"},
+    {"id": "p83", "port": "p83", "base": "p83", "pin": "83", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 83, 1.8 V"},
+    {"id": "p84", "port": "p84", "base": "p84", "pin": "84", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 84, 1.8 V"},
+    {"id": "p85", "port": "p85", "base": "p85", "pin": "85", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 85, 1.8 V"},
+    {"id": "p86", "port": "p86", "base": "p86", "pin": "86", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 86 (display backlight), 1.8 V"}
+  ],
+  "breadboard": true,
+  "reserved_pins": {
+    "59 60 61 62": "the board's flash memory",
+    "5 6 7 8": "the programming connection (JTAG)",
+    "9": "the chip's restart pin",
+    "87 88": "the chip's start-up mode"
+  },
+  "licence": {
+    "pin_data": "own table of pin numbers; sources in provenance.md"
+  },
+  "status": {
+    "tested_on_board": true,
+    "build_only": false,
+    "note": "Loaded and run on one board of the author on 2027-01-02 (LEDs, serial port, clock, block memory, multiplier); S1 and S2 were not pressed"
+  }
+}

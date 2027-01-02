@@ -24,7 +24,8 @@ parentPort.on('message', (m) => {
   calls.length = 0;
   const t0 = performance.now();
   const engine = m.fast && board ? { compile: board.compile, run: board.run, Refused: board.Refused, celox: board.celox, ...m.fast, info: (text) => parentPort.postMessage({ type: 'info', text }) } : null;
-  const resp = runLive(m.live, (chunk) => parentPort.postMessage({ type: 'live', chunk }, [chunk.buffer]), () => flow.flow_run(JSON.stringify(m.req), m.files), undefined, engine);
+  const resp = runLive(m.live, (chunk) => parentPort.postMessage({ type: 'live', chunk }, [chunk.buffer]), () => flow.flow_run(JSON.stringify(m.req), m.files), undefined, engine,
+    (path, bytes) => parentPort.postMessage({ type: 'file', path, bytes }, [bytes.buffer]));
   const files = flow.flow_take_files();
   parentPort.postMessage({ type: 'done', resp, files, ms: Math.round(performance.now() - t0), calls: [...calls] }, [files.buffer]);
 });

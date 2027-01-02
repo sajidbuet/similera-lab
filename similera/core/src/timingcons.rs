@@ -34,8 +34,9 @@ pub fn allow_fail(p: &crate::project::Project) -> bool {
 }
 
 /// What one clock that failed timing means for the build (S29). `default_clocks`: the clocks nextpnr timed at its default (`default_clocks`),
-/// `names`: create_clock `-name`s by target (`clock_names`). Returns the message and whether Implementation must stop.
-pub fn failed_clock_msg(clock: &str, mhz: f32, target: f32, default_clocks: &[String], names: &[(String, String)], allow: bool, t: &str) -> (Msg, bool) {
+/// `names`: create_clock `-name`s by target (`clock_names`). `board_clock`: the pin file holds no timing, the target is the clock of the board or of
+/// its PLL (Gowin). Returns the message and whether Implementation must stop.
+pub fn failed_clock_msg(clock: &str, mhz: f32, target: f32, default_clocks: &[String], names: &[(String, String)], allow: bool, board_clock: bool, t: &str) -> (Msg, bool) {
     let shown = clean_clock(clock);
     let row = |id: &str| TIM_ROWS.iter().find(|r| r.0 == id).map_or(("", Sev::Warning), |r| (r.1, r.2));
     if default_clocks.iter().any(|d| *d == shown) {
@@ -47,11 +48,13 @@ pub fn failed_clock_msg(clock: &str, mhz: f32, target: f32, default_clocks: &[St
     }
     let name = names.iter().find(|(tg, _)| *tg == shown).map_or(shown.clone(), |(_, n)| format!("{n} (port {shown})"));
     let (key, sev) = row("TIM-010");
+    let what = if board_clock { "target" } else { "create_clock target" };
+    let slower = if board_clock { "run the design slower (a clock enable, or a PLL with a lower output)" } else { "lower the clock (a larger -period)" };
     let (sev, text, stop) = if allow {
-        (Sev::Important, format!("clock {name} reaches {mhz:.2} MHz, below its create_clock target of {target:.2} MHz: the bitstream is still written because the project allows timing failures ({ALLOW_FAIL_KEY}=1); the design may misbehave on the board"), false)
+        (Sev::Important, format!("clock {name} reaches {mhz:.2} MHz, below its {what} of {target:.2} MHz: the bitstream is still written because the project allows timing failures ({ALLOW_FAIL_KEY}=1); the design may misbehave on the board"), false)
     } else {
-        (sev, format!("clock {name} reaches {mhz:.2} MHz, below its create_clock target of {target:.2} MHz: Implementation stops here. Make the slowest path shorter (see the timing report), \
-            lower the clock (a larger -period), or, to test on the board anyway, tick \"Write the bitstream even when a constrained clock fails timing\" in Settings > Project ({ALLOW_FAIL_KEY}=1)"), true)
+        (sev, format!("clock {name} reaches {mhz:.2} MHz, below its {what} of {target:.2} MHz: Implementation stops here. Make the slowest path shorter (see the timing report), \
+            {slower}, or, to test on the board anyway, tick \"Write the bitstream even when a constrained clock fails timing\" in Settings > Project ({ALLOW_FAIL_KEY}=1)"), true)
     };
     (Msg { id: "TIM-010".into(), key: key.into(), sev, tool: "timing".into(), text, t: t.into(), loc: None, col: None, log_ref: None }, stop)
 }
@@ -246,12 +249,15 @@ pub fn messages(items: &[Item], file: &str, t: &str) -> Vec<Msg> {
     }).collect()
 }
 
-/// The Xilinx 7-series primitives a student design may instantiate by name (clocking, I/O, memory, DSP and the slice cells).
+/// The primitives of the Xilinx 7-series and of Gowin a student design may instantiate by name (clocking, I/O, memory, DSP and the slice cells).
 pub const PRIMITIVES: &[&str] = &[
     "MMCME2_ADV", "MMCME2_BASE", "PLLE2_ADV", "PLLE2_BASE", "BUFG", "BUFGCE", "BUFGCTRL", "BUFGMUX", "BUFH", "BUFR", "BUFIO", "BUFMR",
     "IBUF", "IBUFG", "IBUFDS", "IBUFGDS", "OBUF", "OBUFDS", "OBUFT", "IOBUF", "IOBUFDS", "IDDR", "ODDR", "IDELAYE2", "ODELAYE2", "IDELAYCTRL",
     "ISERDESE2", "OSERDESE2", "XADC", "STARTUPE2", "DNA_PORT", "RAMB18E1", "RAMB36E1", "DSP48E1", "SRL16E", "SRLC32E", "CARRY4", "MUXF7", "MUXF8",
     "LUT1", "LUT2", "LUT3", "LUT4", "LUT5", "LUT6", "FDRE", "FDSE", "FDCE", "FDPE", "LDCE", "LDPE",
+    // Gowin (names of Yosys' cell library for the family)
+    "rPLL", "PLLVR", "CLKDIV", "CLKDIV2", "DQCE", "DCS", "OSC", "TLVDS_IBUF", "TLVDS_OBUF", "ELVDS_IBUF", "ELVDS_OBUF", "IDES8", "OSER8", "OSER10", "IODELAY",
+    "RAM16SDP4", "SDPB", "SPX9", "DPB", "DPX9B", "SDPX9B", "pROM", "pROMX9", "MULT9X9", "MULT18X18", "MULT36X36",
 ];
 
 /// The primitives a source text instantiates: (line, primitive), a scan of the first word of each line (comments skipped).
@@ -272,7 +278,7 @@ pub fn primitives_in(text: &str) -> Vec<(usize, &'static str)> {
 /// TIM-008: the primitives a `.sv` design file instantiates (the SystemVerilog reader of the open flow does not know them, and cannot pass
 /// real-valued parameters such as an MMCM's CLKIN1_PERIOD to a blackbox [M, n07-probe.md part C]): (line, primitive).
 pub fn real_param_primitives_in_sv(text: &str) -> Vec<(usize, &'static str)> {
-    const P: &[&str] = &["MMCME2_ADV", "MMCME2_BASE", "PLLE2_ADV", "PLLE2_BASE"];
+    const P: &[&str] = &["MMCME2_ADV", "MMCME2_BASE", "PLLE2_ADV", "PLLE2_BASE", "rPLL", "PLLVR"];
     let t = crate::simnet::strip_comments(text);
     let mut out = vec![];
     for (i, l) in t.lines().enumerate() {
@@ -293,12 +299,22 @@ pub fn default_clocks(pnr_log: &str) -> Vec<String> {
 /// A clock name as nextpnr writes it, as the student wrote it: `$iopadmap$clk` -> `clk`, `$auto$clkbufmap.cc:262:execute$2231` stays.
 pub fn clean_clock(n: &str) -> String { n.strip_prefix("$iopadmap$").unwrap_or(n).trim_start_matches('\\').to_string() }
 
+/// What stands in for timing constraints on a board whose pin file has none (Gowin).
+pub fn no_timing_text(part: &str) -> String {
+    let mhz = crate::board::BoardPack::for_part(part).map_or(String::new(), |b| format!(", {} MHz", b.clock.mhz));
+    format!("the pin file of this board holds no timing constraints. The target is the clock of the board{mhz}; a clock that a PLL makes gets its own target from the PLL's settings.")
+}
+
 /// `similera-cli timing <project-dir>`: what the open flow does with each command of the constraints file, and the clocks it uses. Exit 0, 1 when a
 /// command would stop the place-and-route tool, 2 usage or no constraints file.
 pub fn cli(a: &[String]) -> i32 {
     let Some(dir) = a.first().filter(|n| !n.starts_with("--")) else { eprintln!("usage: similera-cli timing <project-dir>"); return 2 };
     let p = match crate::project::Project::load(std::path::Path::new(dir)) { Ok(p) => p, Err(e) => { eprintln!("{e}"); return 2 } };
     let Some(x) = p.get("constraints").and_then(|c| p.docs.iter().find(|d| d.name == c)).or_else(|| p.docs.iter().find(|d| d.kind == crate::project::Kind::Constraint)) else { eprintln!("the project has no constraints file"); return 2 };
+    if crate::board::is_cst(&x.name) {
+        println!("{}: {}", x.name, no_timing_text(&p.part));
+        return 0;
+    }
     let ports: Vec<String> = p.top_ports().into_iter().map(|x| x.name).collect();
     let items = check(&x.text, &ports);
     println!("{}: timing commands and what the open-source flow does with them", x.name);
@@ -393,15 +409,15 @@ mod tests {
     fn failed_clocks_warn_or_stop() {
         let defaults = vec!["BTN_MIDDLE".to_string()];
         let names = vec![("CLK100MHZ".to_string(), "sys_clk_pin".to_string())];
-        let (m, stop) = failed_clock_msg("BTN_MIDDLE", 85.4, 100.0, &defaults, &names, false, "t");
+        let (m, stop) = failed_clock_msg("BTN_MIDDLE", 85.4, 100.0, &defaults, &names, false, false, "t");
         assert!(!stop);
         assert_eq!((m.id.as_str(), m.sev), ("TIM-009", Sev::Important));
         assert!(m.text.contains("no create_clock") && m.text.contains("made by logic") && m.text.contains("100.00 MHz") && m.text.contains("85.40 MHz") && m.text.contains("bitstream is written"), "{}", m.text);
-        let (m, stop) = failed_clock_msg("$iopadmap$CLK100MHZ", 90.0, 100.0, &defaults, &names, false, "t");
+        let (m, stop) = failed_clock_msg("$iopadmap$CLK100MHZ", 90.0, 100.0, &defaults, &names, false, false, "t");
         assert!(stop);
         assert_eq!((m.id.as_str(), m.sev), ("TIM-010", Sev::Error));
         assert!(m.text.contains("sys_clk_pin (port CLK100MHZ)") && m.text.contains(ALLOW_FAIL_KEY), "{}", m.text);
-        let (m, stop) = failed_clock_msg("CLK100MHZ", 90.0, 100.0, &defaults, &names, true, "t");
+        let (m, stop) = failed_clock_msg("CLK100MHZ", 90.0, 100.0, &defaults, &names, true, false, "t");
         assert!(!stop);
         assert_eq!((m.id.as_str(), m.sev), ("TIM-010", Sev::Important));
         let mk = |v: Option<&str>| crate::project::Project { name: "p".into(), dir: Default::default(), part: String::new(), top: String::new(), docs: vec![], format: 1, extra: v.map(|x| vec![(ALLOW_FAIL_KEY.to_string(), x.to_string())]).unwrap_or_default() };

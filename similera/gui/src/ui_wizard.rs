@@ -14,7 +14,8 @@ use similera_core::templates::{self, Template};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-const PAGES: [&str; 6] = ["Name and location", "Project type", "Sources", "Board", "Constraints", "Summary"];
+/// The board comes before the project type (author 2027-01-02): the examples of the next step are those of the chosen board.
+const PAGES: [&str; 6] = ["Name and location", "Board", "Project type", "Sources", "Constraints", "Summary"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind { Rtl, Example }
@@ -80,6 +81,7 @@ impl State {
         self.keys = d.limits.iter().map(|(k, v)| (k.clone(), v.to_string())).collect();
         self.open = true; self.page = 0; self.reached = 0; self.err = None; self.dirty = true; self.files.clear(); self.vals_for.clear(); self.focus_first = true; self.confirm = false;
         self.tpls = templates::all(bundle, templates::user_dir().as_deref()).into_iter().filter(|t| t.test == "elab").collect();
+        if d.example.is_empty() { self.fix_example(); } else { self.fix_board(); }
         if !self.tpls.iter().any(|t| t.id == self.templ) { self.templ = self.tpls.first().map(|t| t.id.clone()).unwrap_or_default(); }
         self.base = self.fingerprint();
     }
@@ -94,6 +96,9 @@ impl State {
             self.free_location();
             self.fix_board();
             self.base = self.fingerprint();
+            // 9f: a sample needs no answers, so it opens on the summary (one click on Create); the steps before it can still be opened at the left
+            self.reached = PAGES.len() - 1;
+            if self.blocker(0).is_none() { self.page = PAGES.len() - 1; }
         }
     }
 
@@ -109,16 +114,34 @@ impl State {
 
     fn chosen_example(&self) -> Option<&'static np::Example> { if self.kind == Kind::Example { np::EXAMPLES.get(self.example) } else { None } }
 
-    /// An example written for one board (the samples) selects that board.
+    /// An example has files for certain boards only: when the chosen board is not one of them, its usual board is selected.
     fn fix_board(&mut self) {
-        if let Some(b) = self.chosen_example().and_then(|e| e.board) { if let Some(i) = np::boards().iter().position(|x| x.id == b) { self.board = i; } }
+        let Some(e) = self.chosen_example() else { return };
+        let bl = np::boards();
+        let now = bl.get(self.board).map_or("", |b| b.id.as_str());
+        if !e.fits(now) { if let Some(i) = bl.iter().position(|x| x.id == e.boards[0]) { self.board = i; } }
     }
+    /// The examples of the chosen board, as indices of the list.
+    fn examples_here(&self) -> Vec<usize> {
+        let bl = np::boards();
+        let now = bl.get(self.board).map_or("", |b| b.id.as_str());
+        (0..np::EXAMPLES.len()).filter(|i| np::EXAMPLES[*i].fits(now)).collect()
+    }
+    /// The board was chosen: an example that is not written for it gives way to the first one that is.
+    fn fix_example(&mut self) {
+        if self.kind != Kind::Example { return; }
+        let v = self.examples_here();
+        if !v.contains(&self.example) { if let Some(i) = v.first() { self.example = *i; } }
+    }
+    /// The ending of the chosen board's pin file (`xdc`, `cst`).
+    fn pin_ending(&self) -> String { np::boards().get(self.board).map_or("xdc".into(), |b| similera_core::pack::pin_file(&b.part, None)) }
 
     /// The project type. A constraints choice made for the other type does not carry over: an example starts with its own constraint file, an RTL
     /// project with the automatic choice.
     fn set_kind(&mut self, k: Kind) {
         if self.kind != k { self.cons = 0; self.cons_auto = true; }
         self.kind = k;
+        self.fix_example();
     }
 
     fn fingerprint(&self) -> String {
@@ -146,7 +169,7 @@ impl State {
         if self.kind == Kind::Rtl && !self.top.trim().is_empty() { s.top = Some(self.top.trim().to_string()); }
         s.keys = self.keys.clone();
         s.samples = self.samples.clone();
-        if let Some(b) = self.chosen_example().and_then(|e| e.board) { s.board = b.into(); }
+        if let Some(e) = self.chosen_example() { s.board = e.board_for(&s.board).to_string(); }
         s
     }
 
@@ -171,8 +194,9 @@ impl State {
                 .or_else(|| if self.parent.trim().is_empty() { Some("choose a location".into()) } else { None })
                 .or_else(|| nearest_existing(Path::new(self.parent.trim())).filter(|a| !a.fs_is_dir()).map(|a| format!("{} is a file, a project cannot be created below it", a.display())))
                 .or_else(|| destination_note(&self.dir()).filter(|d| d.0 == Dest::Bad).map(|d| d.1)),
-            2 => match &self.plan { Some(Err(e)) if e.id == "TPL-001" || (e.id == "PRJ-005" && !self.cons_err) => Some(e.to_string()), _ => if self.kind == Kind::Rtl && self.src == Src::Files && self.files.is_empty() { Some("add at least one file".into()) } else { None } },
-            4 => if self.cons == 3 && self.import.trim().is_empty() { Some("choose an .xdc file".into()) } else { match &self.plan { Some(Err(e)) if self.cons_err => Some(e.to_string()), _ => None } },
+            2 => if self.kind == Kind::Example && !self.examples_here().contains(&self.example) { Some("there is no example for this board: choose RTL project".into()) } else { None },
+            3 => match &self.plan { Some(Err(e)) if e.id == "TPL-001" || (e.id == "PRJ-005" && !self.cons_err) => Some(e.to_string()), _ => if self.kind == Kind::Rtl && self.src == Src::Files && self.files.is_empty() { Some("add at least one file".into()) } else { None } },
+            4 => if self.cons == 3 && self.import.trim().is_empty() { Some(format!("choose a .{} file", self.pin_ending())) } else { match &self.plan { Some(Err(e)) if self.cons_err => Some(e.to_string()), _ => None } },
             5 => match &self.plan { Some(Ok(_)) => None, Some(Err(e)) => Some(e.to_string()), None => Some("planning".into()) },
             _ => None,
         }
@@ -347,9 +371,9 @@ pub fn show(ctx: &egui::Context, st: &mut State, p: &Palette, logo: Option<&[Tex
                     ui.add_space(6.0);
                     match st.page {
                         0 => page_name(ui, st, p, pick_folder),
-                        1 => page_type(ui, st, p),
-                        2 => page_sources(ui, st, p),
-                        3 => page_board(ui, st, p),
+                        1 => page_board(ui, st, p),
+                        2 => page_type(ui, st, p),
+                        3 => page_sources(ui, st, p),
                         4 => page_constraints(ui, st, p),
                         _ => page_summary(ui, st, p),
                     }
@@ -460,10 +484,14 @@ fn page_type(ui: &mut Ui, st: &mut State, p: &Palette) {
     });
     if st.kind == Kind::Example {
         ui.add_space(10.0);
-        caps(ui, p, "Example");
-        for (i, ex) in np::EXAMPLES.iter().enumerate() {
+        let list = st.examples_here();
+        let board = np::boards().get(st.board).map_or(String::new(), |b| b.name.clone());
+        caps(ui, p, &format!("Examples for the {board}"));
+        if list.is_empty() { note(ui, p, Some(false), "There is no example for this board yet. Choose RTL project, or another board in the step before."); }
+        for i in list {
+            let ex = &np::EXAMPLES[i];
             let resp = text_card(ui, p, ui.available_width(), st.example == i, &format!("{} [{}]", ex.title, ex.id), "", &[(ex.title, FontId::proportional(14.0), p.text), (ex.text, FontId::proportional(12.5), p.dim)], Some((ex.lang, p.accent, "")));
-            if resp.clicked() { st.example = i; st.fix_board(); }
+            if resp.clicked() { st.example = i; }
         }
     }
 }
@@ -480,7 +508,7 @@ fn page_sources(ui: &mut Ui, st: &mut State, p: &Palette) {
         let cols = if aw >= 560.0 { 3.0 } else if aw >= 380.0 { 2.0 } else { 1.0 };
         let w = ((aw - 8.0 * (cols - 1.0) - 4.0) / cols).max(120.0);
         ui.horizontal_wrapped(|ui| {
-            for (s, title, text) in [(Src::Template, "From a template", "A module to start from"), (Src::Files, "Add existing files", ".v .sv .vh .svh .xdc"), (Src::Empty, "Empty project", "Add sources later")] {
+            for (s, title, text) in [(Src::Template, "From a template", "A module to start from"), (Src::Files, "Add existing files", "Verilog and SystemVerilog, and the board's pin file"), (Src::Empty, "Empty project", "Add sources later")] {
                 let resp = text_card(ui, p, w, st.src == s, title, "", &[(title, FontId::proportional(13.5), p.text), (text, FontId::proportional(12.0), p.dim)], None);
                 if resp.clicked() { st.src = s; }
             }
@@ -491,7 +519,7 @@ fn page_sources(ui: &mut Ui, st: &mut State, p: &Palette) {
             Src::Files => {
                 if wave::chip_button(ui, p, "Add files...") {
                     // S20, S28: the dialog is owned by the main window (it opens on its monitor, centred on it)
-                    if let Some(f) = crate::dlgutil::file_dialog().add_filter("HDL and constraints", &["v", "sv", "vh", "svh", "xdc"]).set_title("Add source files").pick_files() { for x in f { if !st.files.contains(&x) { st.files.push(x); } } }
+                    if let Some(f) = crate::dlgutil::file_dialog().add_filter("HDL and constraints", &["v", "sv", "vh", "svh", "xdc", "cst"]).set_title("Add source files").pick_files() { for x in f { if !st.files.contains(&x) { st.files.push(x); } } }
                 }
                 // S28: a typed path; forward slashes are accepted (the Windows dialog refuses them)
                 let mut add_typed = false;
@@ -570,39 +598,31 @@ fn template_picker(ui: &mut Ui, st: &mut State, p: &Palette) {
 
 fn page_board(ui: &mut Ui, st: &mut State, p: &Palette) {
     let boards = np::boards();
-    // U-6: a sample is written for one board (its pins, clock and parts): only that board is offered
-    if let Some(b) = st.chosen_example().and_then(|e| e.board) {
-        st.fix_board();
-        if let Some(bi) = boards.iter().find(|x| x.id == b) {
-            let facts = format!("package {}, speed {}, clock pin {} at {:.0} MHz ({})", bi.package, bi.speed, bi.clock_pin, bi.clock_mhz, bi.clock_std);
-            let _ = text_card(ui, p, ui.available_width(), true, &bi.name, "", &[(&bi.name, FontId::proportional(15.0), p.text), (&bi.part, FontId::monospace(12.5), p.text), (&facts, FontId::proportional(12.5), p.dim)], None);
-        }
-        ui.add_space(8.0);
-        note(ui, p, None, "This sample is written for this board (its pins, clock and the parts it uses), so the board cannot be changed here.");
-        return;
-    }
     let aw = ui.available_width();
     let w = if aw >= 520.0 { ((aw - 12.0) / 2.0).max(220.0) } else { aw };
     ui.horizontal_wrapped(|ui| {
         for (i, b) in boards.iter().enumerate() {
-            let label = format!("{}, {}, {}", b.name, b.part, if b.build_only { "build only" } else { "tested" });
+            let label = format!("{}, {}, {}", b.name, b.part, if b.build_only { "build only" } else if b.tested { "tested" } else { "not tested" });
             let facts = format!("package {}, speed {}, clock pin {} at {:.0} MHz ({})", b.package, b.speed, b.clock_pin, b.clock_mhz, b.clock_std);
             let resp = text_card(ui, p, w, st.board == i, &label, "", &[(&b.name, FontId::proportional(15.0), p.text), (&b.part, FontId::monospace(12.5), p.text), (&facts, FontId::proportional(12.5), p.dim)],
-                Some((if b.build_only { "Build only" } else { "Tested board" }, if b.build_only { p.warn } else { p.ok }, if b.build_only { "no 50T board to test on" } else { "SRAM load" })));
-            if resp.clicked() { st.board = i; }
+                Some(if b.build_only { ("Build only", p.warn, if similera_core::pack::can_load(&b.part) { "no such board to test on" } else { "loading comes later" }) } else if b.tested { ("Tested board", p.ok, "SRAM load") } else { ("Not tested", p.warn, "not on a board yet") }));
+            if resp.clicked() { st.board = i; st.fix_example(); }
         }
     });
     ui.add_space(8.0);
-    if let Some(b) = boards.get(st.board) { if b.build_only { note(ui, p, Some(false), &b.note); } }
-    note(ui, p, None, "Board facts come from the shipped board packs (pin data from Digilent's MIT-licensed constraints).");
+    if let Some(e) = st.chosen_example() { note(ui, p, None, &format!("Example: {}. Another board may have other examples; they are in the next step.", e.title.split(':').next().unwrap_or(e.title))); }
+    if let Some(b) = boards.get(st.board) { if b.build_only || !b.tested { note(ui, p, Some(false), &b.note); } }
+    note(ui, p, None, "Board facts come from the shipped board packs; the source of the pin data is named in the Pin Assignment pane.");
 }
 
 fn page_constraints(ui: &mut Ui, st: &mut State, p: &Palette) {
+    let end = st.pin_ending();
+    let import = format!("Import a .{end} file");
     let mut opts: Vec<(usize, &str, &str)> = vec![];
-    if st.kind == Kind::Example { opts.push((0, "The example's own constraint file", "Pin assignments for the example's ports on the Nexys A7.")); } else if st.cons == 0 { st.cons = 1; }
-    opts.push((1, "The board's clock only", "Writes the clock pin and period for the top module's clock port; assign the other ports in the Pin Assignment pane."));
+    if st.kind == Kind::Example { opts.push((0, "The example's own constraint file", "Pin assignments for the example's ports on the chosen board.")); } else if st.cons == 0 { st.cons = 1; }
+    opts.push((1, "The board's clock only", "Writes the clock pin for the top module's clock port; assign the other ports in the Pin Assignment pane."));
     opts.push((2, "None", "Add a constraint file later."));
-    opts.push((3, "Import an .xdc file", "Copy a constraint file you already have into the project."));
+    opts.push((3, import.as_str(), "Copy a constraint file you already have into the project."));
     for (v, title, text) in opts {
         let resp = text_card(ui, p, ui.available_width(), st.cons == v, title, "", &[(title, FontId::proportional(13.5), p.text), (text, FontId::proportional(12.0), p.dim)], None);
         if resp.clicked() { st.cons = v; st.cons_auto = false; }
@@ -616,14 +636,25 @@ fn page_constraints(ui: &mut Ui, st: &mut State, p: &Palette) {
     if st.cons == 3 {
         ui.add_space(6.0);
         field(ui, "File", |ui| {
-            ui.add(egui::TextEdit::singleline(&mut st.import).desired_width((ui.available_width() - 110.0).clamp(140.0, 380.0)).hint_text("Path of an .xdc file"));
-            if ui.add(egui::Button::new("Browse...")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { if let Some(f) = crate::dlgutil::file_dialog().add_filter("Constraints", &["xdc"]).pick_file() { st.import = f.display().to_string(); } }
+            ui.add(egui::TextEdit::singleline(&mut st.import).desired_width((ui.available_width() - 110.0).clamp(140.0, 380.0)).hint_text(format!("Path of a .{end} file")));
+            if ui.add(egui::Button::new("Browse...")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { if let Some(f) = crate::dlgutil::file_dialog().add_filter("Constraints", &[end.as_str()]).pick_file() { st.import = f.display().to_string(); } }
         });
-        if st.import.trim().is_empty() { note(ui, p, Some(true), "choose an .xdc file"); }
+        if st.import.trim().is_empty() { note(ui, p, Some(true), &format!("choose a .{end} file")); }
     }
 }
 
 fn page_summary(ui: &mut Ui, st: &mut State, p: &Palette) {
+    // 9f: a sample opens here: its board can be changed at once, the rest through the steps at the left
+    if let Some(e) = st.chosen_example() {
+        ui.label(RichText::new(format!("{}. Create makes this project; the name, the folder and the rest can be changed in the steps before.", e.title.trim_end_matches('.'))).color(p.dim));
+        let bl = np::boards();
+        let fit: Vec<usize> = (0..bl.len()).filter(|i| e.fits(&bl[*i].id)).collect();
+        if fit.len() > 1 {
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| for i in fit { if ui.selectable_label(st.board == i, &bl[i].name).clicked() && st.board != i { st.board = i; st.dirty = true; } });
+        }
+        ui.add_space(6.0);
+    }
     match &st.plan {
         Some(Ok(pl)) => {
             egui::Grid::new("wiz_sum").num_columns(2).spacing([16.0, 6.0]).min_col_width(110.0).show(ui, |ui| {
@@ -703,8 +734,8 @@ mod tests {
         s.name = "ok".into(); s.parent = "  ".into(); assert!(s.blocker(0).unwrap().contains("location"));
         s.parent = base.display().to_string();
         s.kind = Kind::Rtl; s.src = Src::Files; s.dirty = true; s.refresh();
-        assert_eq!(s.blocker(2).as_deref(), Some("add at least one file"));
-        s.cons = 3; assert_eq!(s.blocker(4).as_deref(), Some("choose an .xdc file"));
+        assert_eq!((s.blocker(2), s.blocker(3).as_deref()), (None, Some("add at least one file")));
+        s.cons = 3; assert_eq!(s.blocker(4).as_deref(), Some("choose a .xdc file"));
         s.cons = 1; assert!(s.blocker(4).is_none());
         let busy = base.join("busy"); similera_core::fsx::create_dir_all(&busy).unwrap(); similera_core::fsx::write(busy.join("x"), "x").unwrap();
         s.name = "busy".into(); assert!(s.blocker(0).unwrap().contains("not empty"));
@@ -716,16 +747,16 @@ mod tests {
     #[test]
     fn switching_to_an_example_uses_its_own_constraints() {
         for picked in [false, true] {
-            for (i, e) in np::EXAMPLES.iter().enumerate().filter(|(_, e)| !e.folder) {
+            for (i, e, b) in np::EXAMPLES.iter().enumerate().filter(|(_, e)| !e.folder).flat_map(|(i, e)| e.boards.iter().map(move |b| (i, e, *b))) {
                 let mut s = State::new("C:\\tmp\\similera-wiz-switch");
-                s.open_dialog(None); s.name = "my_design1".into(); s.refresh();
+                s.open_dialog(None); s.name = "my_design1".into(); s.board = np::boards().iter().position(|x| x.id == b).unwrap(); s.refresh();
                 assert_eq!(s.cons, 1, "the counter template has a clock port");
                 if picked { s.cons_auto = false; }
                 s.set_kind(Kind::Example); s.example = i; s.dirty = true; s.refresh();
-                assert_eq!(s.blocker(2), None, "{}", e.id);
+                assert_eq!((s.blocker(2), s.blocker(3), s.spec().board.as_str()), (None, None, b), "{}", e.id);
                 assert_eq!(s.spec().constraints, Constraints::Example, "{}", e.id);
                 let Some(Ok(pl)) = &s.plan else { panic!("{}: plan failed", e.id) };
-                assert_eq!(pl.files.iter().filter(|f| f.0.ends_with(".xdc")).count(), 1, "{}", e.id);
+                assert_eq!(pl.files.iter().filter(|f| f.0.ends_with(".xdc") || f.0.ends_with(".cst")).count(), 1, "{}", e.id);
                 // and back: the template gets the board clock again
                 s.set_kind(Kind::Rtl); s.dirty = true; s.refresh();
                 assert_eq!(s.spec().constraints, Constraints::BoardClock);
@@ -734,12 +765,72 @@ mod tests {
         }
     }
 
+    /// Phase 4: the Tang Nano 9K. An example without files for it goes to its usual board, one with files stays; the pin file has the board's ending.
+    #[test]
+    fn the_tang_nano_can_be_chosen() {
+        let tang = np::boards().iter().position(|b| b.id == "tang_nano_9k").unwrap();
+        let mut s = State::new("C:\\tmp\\similera-wiz-tang");
+        s.open_dialog(None); s.name = "t9".into(); s.board = tang; s.dirty = true; s.refresh();
+        let Some(Ok(pl)) = &s.plan else { panic!("{:?}", s.plan.as_ref().map(|p| p.is_ok())) };
+        assert!(pl.files.iter().any(|f| f.0 == "t9.cst") && pl.part.starts_with("GW1NR"));
+        s.cons = 3; assert_eq!(s.blocker(4).as_deref(), Some("choose a .cst file"));
+        s.set_kind(Kind::Example);
+        for (id, board) in [("mini-cpu", "tang_nano_9k"), ("led6", "tang_nano_9k"), ("led4", "nexys_a7_100"), ("lab-station", "nexys_a7_100")] {
+            s.board = tang; s.example = np::EXAMPLES.iter().position(|e| e.id == id).unwrap();
+            assert_eq!(s.spec().board, board, "{id}");
+            s.fix_board();
+            assert_eq!((np::boards()[s.board].id.as_str(), s.spec().board.as_str()), (board, board), "{id}: the page shows what is created");
+        }
+    }
+
+    /// Phase 8: each new example goes to its own board, MINI-CPU stays on the 20K and leaves the 4K and 1K, which have no files for it.
+    #[test]
+    fn the_other_tang_nano_boards_can_be_chosen() {
+        let at = |id: &str| np::boards().iter().position(|b| b.id == id).unwrap();
+        let mut s = State::new("C:\\tmp\\similera-wiz-tang8");
+        for (id, part) in [("tang_nano_20k", "GW2AR"), ("tang_nano_4k", "GW1NSR"), ("tang_nano_1k", "GW1NZ")] {
+            s.open_dialog(None); s.name = "t8".into(); s.board = at(id); s.dirty = true; s.refresh();
+            let Some(Ok(pl)) = &s.plan else { panic!("{id}") };
+            assert!(pl.files.iter().any(|f| f.0 == "t8.cst") && pl.part.starts_with(part), "{id}: {}", pl.part);
+        }
+        s.set_kind(Kind::Example);
+        for (ex, chosen, board) in [("mini-cpu", "tang_nano_20k", "tang_nano_20k"), ("led6", "tang_nano_20k", "tang_nano_20k"), ("mini-cpu", "tang_nano_1k", "nexys_a7_100"), ("led6", "tang_nano_4k", "tang_nano_9k"), ("blink", "nexys_a7_100", "tang_nano_4k"), ("rgb3", "tang_nano_4k", "tang_nano_1k")] {
+            s.board = at(chosen); s.example = np::EXAMPLES.iter().position(|e| e.id == ex).unwrap(); s.fix_board();
+            assert_eq!((np::boards()[s.board].id.as_str(), s.spec().board.as_str()), (board, board), "{ex} on {chosen}");
+        }
+    }
+
+    /// Author 2027-01-02: the board is chosen first, and the next step offers the examples written for it, and only those.
+    #[test]
+    fn the_examples_follow_the_board() {
+        assert_eq!((PAGES[1], PAGES[2]), ("Board", "Project type"));
+        let bl = np::boards();
+        let mut s = State::new("C:\\tmp\\similera-wiz-follow");
+        s.open_dialog(None); s.set_kind(Kind::Example);
+        for (i, b) in bl.iter().enumerate() {
+            s.board = i; s.fix_example();
+            let v = s.examples_here();
+            assert!(!v.is_empty() && v.iter().all(|k| np::EXAMPLES[*k].fits(&b.id)) && v.contains(&s.example), "{}", b.id);
+            assert_eq!((s.spec().board.as_str(), s.blocker(2)), (b.id.as_str(), None), "the board stays the chosen one");
+        }
+        let at = |id: &str| bl.iter().position(|b| b.id == id).unwrap();
+        s.board = at("tang_nano_4k"); s.fix_example();
+        assert_eq!(s.examples_here().iter().map(|i| np::EXAMPLES[*i].id).collect::<Vec<_>>(), ["blink", "count3"]);
+        // an example that fits the new board too is kept
+        s.board = at("nexys_a7_50"); s.example = np::EXAMPLES.iter().position(|e| e.id == "mini-cpu").unwrap();
+        s.board = at("tang_nano_9k"); s.fix_example();
+        assert_eq!(np::EXAMPLES[s.example].id, "mini-cpu");
+        // the board chosen first decides when the type is chosen
+        s.open_dialog(None); s.board = at("tang_nano_1k"); s.set_kind(Kind::Example);
+        assert_eq!((np::EXAMPLES[s.example].id, s.spec().board.as_str()), ("rgb3", "tang_nano_1k"));
+    }
+
     /// A clash caused by the constraints choice is shown on the Constraints page, where it can be changed, not on the Sources page.
     #[test]
     fn a_constraints_clash_blocks_the_constraints_page() {
         let mut s = State::new("C:\\tmp\\similera-wiz-clash");
         s.open_dialog(None); s.set_kind(Kind::Example); s.cons = 1; s.cons_auto = false; s.dirty = true; s.refresh();
-        assert_eq!(s.blocker(2), None);
+        assert_eq!((s.blocker(2), s.blocker(3)), (None, None));
         assert!(s.blocker(4).unwrap().contains("PRJ-005"));
     }
 
@@ -757,6 +848,7 @@ mod tests {
             let want = if k == 0 { home.join("led4") } else { home.join(format!("led4_{}", k + 1)).join("led4") };
             assert_eq!(s.dir(), want);
             assert_eq!((s.blocker(0), s.edited()), (None, false));
+            assert_eq!((s.page, s.blocker(s.page)), (PAGES.len() - 1, None), "a sample is one click on Create away");
             let c = np::create(&s.spec()).unwrap();
             assert_eq!(c.project.top, "led4");
             assert!(want.join("led4.v").is_file() && want.join("tb_led4.sv").is_file());
@@ -786,7 +878,7 @@ mod tests {
             let sp = s.spec();
             assert!(matches!(sp.starter, Starter::Example(ref e) if e == ex.id) && sp.constraints == Constraints::Example);
             assert_eq!(sp.dir, base.join("projects").join(ex.id.replace('-', "_")));
-            assert_eq!(sp.board, ex.board.unwrap_or("nexys_a7_50"), "{}: a sample keeps its board, the others take the default", ex.id);
+            assert_eq!(sp.board, ex.board_for("nexys_a7_50"), "{}: a sample keeps its board, the others take the default", ex.id);
             if ex.folder { let src = np::sample_dir(None, ex.id).unwrap(); assert!(!sp.dir.starts_with(&src) && !src.starts_with(&sp.dir)); }
         }
         // a bundle with its samples folder: the card copies from there

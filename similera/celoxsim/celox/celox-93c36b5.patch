@@ -1,0 +1,49 @@
+diff --git a/crates/celox-frontend-sv/src/lib.rs b/crates/celox-frontend-sv/src/lib.rs
+index ab06db0..e03c37a 100644
+--- a/crates/celox-frontend-sv/src/lib.rs
++++ b/crates/celox-frontend-sv/src/lib.rs
+@@ -291,3 +291,8 @@ pub use lowering::{
+     schedule_sources_with_parameter_expressions,
+     schedule_sources_with_parameter_expressions_and_latch_policy,
+ };
++
++/// Size test only: no clock in a plain browser module.
++#[derive(Clone, Copy)]
++pub(crate) struct NoClock;
++impl NoClock { pub(crate) fn elapsed(&self) -> std::time::Duration { std::time::Duration::ZERO } }
+diff --git a/crates/celox-frontend-sv/src/lowering/schedule.rs b/crates/celox-frontend-sv/src/lowering/schedule.rs
+index b475228..824ea08 100644
+--- a/crates/celox-frontend-sv/src/lowering/schedule.rs
++++ b/crates/celox-frontend-sv/src/lowering/schedule.rs
+@@ -638,12 +638,12 @@ fn schedule_sources_collecting(
+ ) -> Result<Option<Lowered<ScheduledRtlOutput>>, FrontendError> {
+     let mut interpretation = execution.unwrap_or(Interpretation::Disabled);
+     let frontend_timing = trace_options.phase_timing;
+-    let mut checkpoint = std::time::Instant::now();
++    let mut checkpoint = crate::NoClock;
+     macro_rules! checkpoint {
+         ($label:expr) => {
+             if frontend_timing {
+                 tracing::debug!("[sv-frontend] {}: {:?}", $label, checkpoint.elapsed());
+-                checkpoint = std::time::Instant::now();
++                checkpoint = crate::NoClock;
+             }
+         };
+     }
+diff --git a/crates/celox-frontend-sv/src/lowering/sources.rs b/crates/celox-frontend-sv/src/lowering/sources.rs
+index b56baf1..6faf18e 100644
+--- a/crates/celox-frontend-sv/src/lowering/sources.rs
++++ b/crates/celox-frontend-sv/src/lowering/sources.rs
+@@ -88,10 +88,10 @@ pub(super) fn analyze_sources_with_requests(
+         .collect::<Vec<_>>();
+     // Each step reports its time as a `[analysis]` event, which applications
+     // print when they ask for phase timing.
+-    let mut checkpoint = std::time::Instant::now();
++    let mut checkpoint = crate::NoClock;
+     let mut step = |label: &str| {
+         tracing::debug!("[analysis] {label}: {:?}", checkpoint.elapsed());
+-        checkpoint = std::time::Instant::now();
++        checkpoint = crate::NoClock;
+     };
+     // The wrapper's instances represent the explicitly named design tops,
+     // not authored instances to which cell selection applies (33.4.1.1).

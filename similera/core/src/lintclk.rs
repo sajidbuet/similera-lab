@@ -193,6 +193,11 @@ pub fn analyse(json: &str, top: &str, xdc: Option<(&str, &str)>) -> Vec<Msg> {
                         hit = Some((ci, if direct { "direct" } else { "logic" }));
                         break 'bits;
                     }
+                    // an inverter alone (a button that reads 0 while pressed) makes no glitches: the signal is still the input itself
+                    if direct && matches!(c.ty.as_str(), "$not" | "$_NOT_") {
+                        if let Some(nb) = c.conns.iter().find(|x| x.2).and_then(|x| x.1.get(k).copied().flatten()) { q.push_back((nb, true)); }
+                        continue;
+                    }
                     for (_, bs, o) in c.conns.iter().filter(|x| x.2) { if *o { for nb in bs.iter().flatten() { q.push_back((*nb, false)); } } }
                 }
             }
@@ -234,6 +239,13 @@ pub fn analyse(json: &str, top: &str, xdc: Option<(&str, &str)>) -> Vec<Msg> {
 fn clock_prim(ty: &str) -> Option<(&'static [&'static str], &'static str)> {
     let t = ty.trim_start_matches('\\');
     if t.starts_with("MMCME2") || t.starts_with("PLLE2") { return Some((&["CLKOUT0", "CLKOUT1", "CLKOUT2", "CLKOUT3", "CLKOUT4", "CLKOUT5", "CLKOUT6", "CLKFBOUT", "CLKOUT0B", "CLKOUT1B", "CLKOUT2B", "CLKOUT3B"], "CLKIN1")); }
+    // Gowin: the PLL and the clock divider and gate
+    match t {
+        "rPLL" | "PLLVR" => return Some((&["CLKOUT", "CLKOUTP", "CLKOUTD", "CLKOUTD3"], "CLKIN")),
+        "CLKDIV" | "CLKDIV2" => return Some((&["CLKOUT"], "HCLKIN")),
+        "DQCE" => return Some((&["CLKOUT"], "CLKIN")),
+        _ => {}
+    }
     if matches!(t, "BUFG" | "BUFGCE" | "BUFH" | "BUFR" | "BUFIO" | "IBUF" | "IBUFG" | "BUFGCTRL" | "BUFGMUX") { return Some((&["O"], if t == "BUFGCTRL" || t == "BUFGMUX" { "I0" } else { "I" })); }
     None
 }
@@ -357,6 +369,19 @@ mod tests {
         assert_eq!(t, vec![("LNT-010", "input btnc is used directly in clocked logic at in_async.v line 5"), ("LNT-010", "input sw passes through only one flip-flop before it is used at in_async.v line 6")], "{a:?}");
         // a synchroniser in a sub-module with a synchronous reset; the reset input is not reported
         assert!(run("sync_top", "sync_top", Some(CLK_XDC)).is_empty());
+    }
+
+    /// A button that reads 0 while pressed: an inverter before the two flip-flops is no fault; an inverter before one flip-flop still is.
+    #[test]
+    fn an_inverter_before_the_synchroniser_is_no_fault() {
+        let cell = |ty: &str, dirs: &str, conns: &str| format!(r#"{{"type":"{ty}","parameters":{{}},"attributes":{{"src":"t.v:4.3-4.9"}},"port_directions":{{{dirs}}},"connections":{{{conns}}}}}"#);
+        let ff = |d: u32, q: u32| cell("$dff", r#""CLK":"input","D":"input","Q":"output""#, &format!(r#""CLK":[2],"D":[{d}],"Q":[{q}]"#));
+        let json = |cells: &str| format!(r#"{{"modules":{{"t":{{"attributes":{{"top":"00000000000000000000000000000001"}},"ports":{{"clk":{{"direction":"input","bits":[2]}},"btn":{{"direction":"input","bits":[3]}},"q":{{"direction":"output","bits":[6]}}}},"netnames":{{}},"cells":{{{cells}}}}}}}}}"#);
+        let inv = cell("$not", r#""A":"input","Y":"output""#, r#""A":[3],"Y":[4]"#);
+        let n = |j: &str| analyse(j, "t", None).into_iter().filter(|m| m.id == "LNT-010").count();
+        assert_eq!(n(&json(&format!(r#""i":{inv},"a":{},"b":{},"c":{}"#, ff(4, 5), ff(5, 6), ff(6, 7)))), 0);
+        let and = cell("$and", r#""A":"input","B":"input","Y":"output""#, r#""A":[5],"B":[6],"Y":[8]"#);
+        assert_eq!(n(&json(&format!(r#""i":{inv},"a":{},"g":{and},"b":{}"#, ff(4, 5), ff(8, 6)))), 1);
     }
 
     /// LNT-012: a 640-bit register is reported once, with its name and place; a 64-bit one and a memory are not.

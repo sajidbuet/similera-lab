@@ -18,7 +18,7 @@ pub struct Synth {
     pub cells: Vec<(String, u32)>,
     /// the number printed on the `N cells` line (it includes the internal cells that `cells` leaves out)
     pub total: u32,
-    /// count of latch cells (`LDCE`, `LDPE`, `$_DLATCH_...`): a latch in a design meant to be clocked logic is usually a mistake
+    /// count of latch cells (see `is_latch`): a latch in a design meant to be clocked logic is usually a mistake
     pub latches: u32,
 }
 
@@ -127,8 +127,10 @@ pub fn derived_clocks(log: &str, clocks: &[ClockTiming]) -> Vec<(String, f64)> {
 }
 
 impl RunReport {
-    /// `(used, available)` of the `PAD` row of nextpnr's utilisation: pads it placed, and the pad sites of the whole device (not of the package).
-    pub fn pads(&self) -> Option<(u32, u32)> { self.util.iter().find(|u| u.kind == "PAD").map(|u| (u.used, u.available)) }
+    /// `(used, available)` of the `PAD` row (Gowin: `IOB`) of nextpnr's utilisation: pads it placed, and the pad sites of the whole device (not of the package).
+    pub fn pads(&self) -> Option<(u32, u32)> { self.util.iter().find(|u| u.kind == "PAD" || u.kind == "IOB").map(|u| (u.used, u.available)) }
+    /// What derives clocks in the part of this run: Gowin parts (their pads are `IOB`) have rPLL blocks only.
+    pub fn pll_name(&self) -> &'static str { if self.util.iter().any(|u| u.kind == "IOB") { "rPLL" } else { "MMCM/PLL" } }
 }
 
 // ------------------------------------------------------------------------------------------------------------------- I/O banks (GS-8)
@@ -188,6 +190,8 @@ impl IoBank {
 pub struct IoUse {
     /// the part and package the pins were looked up for (for example `xc7a100tcsg324-1`)
     pub part: String,
+    /// what the banks were read from ("X-Ray package file", "chip data (Apicula)")
+    pub source: &'static str,
     pub banks: Vec<IoBank>,
     /// pins the constraints file assigns (found or not)
     pub constrained: u32,
@@ -202,13 +206,16 @@ fn bank_order(a: &str, b: &str) -> std::cmp::Ordering {
 }
 
 /// Groups the `PACKAGE_PIN` assignments of an XDC text by bank. `pkg` is the parsed package file of the part.
-pub fn io_use(xdc: &str, pkg: &[PkgPin], part: &str) -> IoUse {
-    let mut out = IoUse { part: part.to_string(), ..Default::default() };
+pub fn io_use(xdc: &str, pkg: &[PkgPin], part: &str) -> IoUse { io_use_of(crate::board::read_xdc(xdc), pkg, part, "X-Ray package file") }
+
+/// The same for the pins of any constraints file.
+fn io_use_of(assigned: Vec<crate::board::XdcPin>, pkg: &[PkgPin], part: &str, source: &'static str) -> IoUse {
+    let mut out = IoUse { part: part.to_string(), source, ..Default::default() };
     let mut banks: std::collections::BTreeMap<String, IoBank> = std::collections::BTreeMap::new();
     for p in pkg.iter().filter(|p| p.is_user_io()) {
         banks.entry(p.bank.clone()).or_insert_with(|| IoBank { bank: p.bank.clone(), used: 0, user_io: 0, stds: vec![], pins: vec![] }).user_io += 1;
     }
-    for x in crate::board::read_xdc(xdc) {
+    for x in assigned {
         let Some(pin) = x.pin else { continue };
         out.constrained += 1;
         if x.std.is_none() { out.no_std += 1; }
@@ -227,6 +234,21 @@ pub fn io_use(xdc: &str, pkg: &[PkgPin], part: &str) -> IoUse {
 
 // ------------------------------------------------------------------------------------------------------------------ parsers
 
+/// A latch cell: of Yosys (`$_DLATCH_...`), Xilinx (`LDCE`, `LDPE`, `LDCPE`) or Gowin (`DL`, `DLN`, with E, C and P for enable, clear and preset).
+pub fn is_latch(cell: &str) -> bool {
+    cell.starts_with("$_DLATCH") || cell.starts_with("$dlatch")
+        || matches!(cell, "LDCE" | "LDPE" | "LDCPE" | "DL" | "DLN" | "DLE" | "DLNE" | "DLC" | "DLCE" | "DLNC" | "DLNCE" | "DLP" | "DLPE" | "DLNP" | "DLNPE")
+}
+
+/// A row of the utilisation table that says something about the design: not the ground, supply and reset drivers of the tool, and not a kind the
+/// chip has none of (`DUMMY_CELL` 4 of 0).
+pub fn is_resource(u: &UtilRow) -> bool { u.available > 0 && !u.kind.starts_with("PSEUDO") && !matches!(u.kind.as_str(), "GND" | "VCC" | "GSR" | "BANDGAP") }
+
+/// The resources of the Summary: logic, flip-flops, carry, memory, multipliers, PLLs (7-series and Gowin names).
+pub fn is_key_resource(kind: &str) -> bool {
+    matches!(kind, "SLICE_LUTX" | "SLICE_FFX" | "CARRY4" | "RAMB36E1" | "RAMB18E1" | "DSP48E1" | "LUT4" | "DFF" | "ALU" | "RAM16SDP4" | "BSRAM" | "MULT9X9" | "MULT18X18" | "MULT36X36" | "rPLL" | "PLLVR")
+}
+
 /// Yosys `stat` text (the file `build/stat.txt`, or a log containing the statistics block).
 pub fn parse_stat(text: &str) -> Synth {
     let mut s = Synth::default();
@@ -241,7 +263,7 @@ pub fn parse_stat(text: &str) -> Synth {
         let mut it = t.split_whitespace();
         if let (Some(n), Some(name)) = (it.next(), it.next()) {
             if let Ok(n) = n.parse::<u32>() {
-                if name.starts_with("$_DLATCH") || name.starts_with("$dlatch") || name == "LDCE" || name == "LDPE" || name == "LDCPE" { s.latches += n; }
+                if is_latch(name) { s.latches += n; }
                 if !name.starts_with('$') { s.cells.push((name.to_string(), n)); }
             }
         }
@@ -376,7 +398,7 @@ pub fn locate(path: &Path) -> Inputs {
     Inputs {
         stat: Some(build.join("stat.txt")).filter(|p| p.fs_exists()),
         json: first(&build, &|n| n.ends_with("report.json")),
-        bit: first(&build, &|n| n.ends_with(".bit")),
+        bit: crate::project::Project::load(&project).ok().map(|p| crate::pack::bit_file(&p)).filter(|f| f.fs_is_file()).or_else(|| first(&build, &|n| n.ends_with(".bit"))),
         pnr_log, run, project,
     }
 }
@@ -427,6 +449,18 @@ fn fill_timing(r: &mut RunReport, inp: &Inputs) {
     // nextpnr also "derives" the constraint of an input clock through its input buffer: a clock that has a create_clock line of its own is not derived
     for p in r.paths.iter().filter(|p| p.from_clock != p.to_clock) { ti.crossings.push((p.from_clock.clone(), p.to_clock.clone(), p.total_ns)); }
     if let Ok(p) = crate::project::Project::load(&inp.project) {
+        // Gowin: names and PLL clocks come from the netlist (the pin file holds no timing)
+        if p.pin_file() == crate::cst::CST {
+            let mhz = p.get("board").and_then(crate::board::BoardPack::builtin).or_else(|| crate::board::BoardPack::for_part(&p.part)).map_or(0.0, |b| b.clock.mhz as f64);
+            let c = crate::fsx::read_to_string(inp.project.join("build").join(format!("{}.json", p.top))).ok().filter(|_| mhz > 0.0).and_then(|j| crate::gowinclk::read(&j, mhz)).unwrap_or_default();
+            for k in r.clocks.iter_mut() { k.clock = c.name(&k.clock); }
+            for q in r.paths.iter_mut() { q.from_clock = c.name(&q.from_clock); q.to_clock = c.name(&q.to_clock); }
+            for x in ti.crossings.iter_mut() { x.0 = c.name(&x.0); x.1 = c.name(&x.1); }
+            ti.crossings.retain(|x| x.0 != x.1);
+            ti.derived = c.made.iter().filter(|m| r.clocks.iter().any(|k| k.clock == m.net)).map(|m| (m.net.clone(), m.mhz)).collect();
+            r.timing = Some(ti);
+            return;
+        }
         if let Some(x) = p.get("constraints").and_then(|c| p.docs.iter().find(|d| d.name == c)).or_else(|| p.docs.iter().find(|d| d.kind == crate::project::Kind::Constraint)) {
             let ports: Vec<String> = p.top_ports().into_iter().map(|x| x.name).collect();
             let items = crate::timingcons::check(&x.text, &ports);
@@ -454,6 +488,13 @@ fn fill_io(r: &mut RunReport, project: &Path, prjxray: Option<&Path>) {
     let Ok(p) = crate::project::Project::load(project) else { return };
     let xdc = p.get("constraints").and_then(|c| p.docs.iter().find(|d| d.name == c)).or_else(|| p.docs.iter().find(|d| d.kind == crate::project::Kind::Constraint));
     let Some(xdc) = xdc else { r.notes.push("I/O banks: the project has no constraints file".into()); return };
+    if crate::board::is_cst(&xdc.name) {
+        let Some((m, package)) = crate::floorplan::tile_map(&p.part) else { r.notes.push(format!("I/O banks: the pins of {} are not known to SIMILERA", p.part)); return };
+        let pkg: Vec<PkgPin> = m.packages.get(&package).into_iter().flatten().map(|(pin, (bank, tile, bel))| PkgPin { pin: pin.clone(), bank: bank.clone(), function: format!("IO_{tile}_{bel}") }).collect();
+        let io = io_use_of(crate::cst::read(&xdc.text), &pkg, &p.part, "chip data (Apicula)");
+        put_io(r, io, &p.part);
+        return;
+    }
     let Some(xr) = prjxray else { r.notes.push("I/O banks: no tool bundle found, so the X-Ray package file of the part cannot be read".into()); return };
     let csv_path = xr.join(&p.part).join("package_pins.csv");
     let Ok(csv) = crate::fsx::read_to_string(&csv_path) else { r.notes.push(format!("I/O banks: {} not found (the X-Ray data of part {} is not installed)", csv_path.display(), p.part)); return };
@@ -461,10 +502,14 @@ fn fill_io(r: &mut RunReport, project: &Path, prjxray: Option<&Path>) {
     if pkg.is_empty() { r.notes.push(format!("I/O banks: {} has no pin rows", csv_path.display())); return; }
     let io = io_use(&xdc.text, &pkg, &p.part);
     r.inputs.push(format!("X-Ray package file: {}", csv_path.display()));
+    put_io(r, io, &p.part);
+}
+
+fn put_io(r: &mut RunReport, io: IoUse, part: &str) {
     if let Some((used, _)) = r.pads() {
         if used != io.constrained { r.notes.push(format!("I/O banks: the constraints file assigns {} pins and nextpnr placed {} pads (a constraint for a port the design does not have, or a port without a pin)", io.constrained, used)); }
     }
-    if !io.unknown.is_empty() { r.notes.push(format!("I/O banks: pins not in the package file of {}: {}", p.part, io.unknown.join(", "))); }
+    if !io.unknown.is_empty() { r.notes.push(format!("I/O banks: pins not in the package file of {}: {}", part, io.unknown.join(", "))); }
     r.io = Some(io);
 }
 
@@ -496,17 +541,17 @@ pub fn to_text(r: &RunReport) -> String {
     }
     if !r.util.is_empty() {
         o.push_str("\nImplementation (utilisation):\n");
-        for u in r.util.iter().filter(|u| !u.kind.starts_with("PSEUDO")) { o.push_str(&format!("  {:<14} {:>6} / {:<7} {:>6.2} %\n", u.kind, u.used, u.available, u.pct())); }
+        for u in r.util.iter().filter(|u| is_resource(u)) { o.push_str(&format!("  {:<14} {:>6} / {:<7} {:>6.2} %\n", u.kind, u.used, u.available, u.pct())); }
     }
     if let Some(io) = &r.io {
-        o.push_str(&format!("\nI/O banks (constraints file and the X-Ray package file of {}):\n", io.part));
+        o.push_str(&format!("\nI/O banks (constraints file and the {} of {}):\n", io.source, io.part));
         for b in &io.banks { o.push_str(&format!("  bank {:<4} {:>3} / {:<3} pins  {}{}\n", b.bank, b.used, b.user_io, if b.stds.is_empty() { "no IOSTANDARD".to_string() } else { b.stds.join(" ") }, if b.mixed_voltage() { "  (more than one supply voltage in one bank)" } else { "" })); }
         o.push_str(&format!("  {} pins assigned{}\n", io.constrained, r.pads().map_or(String::new(), |(u, a)| format!("; nextpnr placed {u} of {a} pads (pad sites of the device)"))));
     }
     if !r.clocks.is_empty() {
         o.push_str("\nTiming (path timing report):\n");
         for c in &r.clocks {
-            let from = r.timing.as_ref().and_then(|t| t.derived.iter().find(|d| d.0 == c.clock)).map_or(String::new(), |_| "  (derived by an MMCM/PLL)".to_string());
+            let from = r.timing.as_ref().and_then(|t| t.derived.iter().find(|d| d.0 == c.clock)).map_or(String::new(), |_| format!("  (derived by an {})", r.pll_name()));
             let dflt = if r.timing.as_ref().map_or(false, |t| t.default_clocks.contains(&c.clock)) { "  (no create_clock: default target)" } else { "" };
             o.push_str(&format!("  {}: {:.2} MHz vs {:.2} MHz target  slack {:+.3} ns  {}{from}{dflt}\n", c.clock, c.achieved_mhz, c.target_mhz, c.slack_ns(), if c.pass { "MET" } else { "NOT MET" }));
         }
@@ -542,11 +587,11 @@ pub fn to_markdown(r: &RunReport) -> String {
     }
     if !r.util.is_empty() {
         o.push_str("## Implementation\n\n| Resource | Used | Available | % |\n|---|---:|---:|---:|\n");
-        for u in r.util.iter().filter(|u| !u.kind.starts_with("PSEUDO")) { o.push_str(&format!("| {} | {} | {} | {:.2} |\n", u.kind, u.used, u.available, u.pct())); }
+        for u in r.util.iter().filter(|u| is_resource(u)) { o.push_str(&format!("| {} | {} | {} | {:.2} |\n", u.kind, u.used, u.available, u.pct())); }
         o.push('\n');
     }
     if let Some(io) = &r.io {
-        o.push_str(&format!("### I/O banks\n\nFrom the constraints file and the X-Ray package file of `{}`.\n\n| Bank | Pins used | I/O pins in package | I/O standards | Note |\n|---|---:|---:|---|---|\n", io.part));
+        o.push_str(&format!("### I/O banks\n\nFrom the constraints file and the {} of `{}`.\n\n| Bank | Pins used | I/O pins in package | I/O standards | Note |\n|---|---:|---:|---|---|\n", io.source, io.part));
         for b in &io.banks { o.push_str(&format!("| {} | {} | {} | {} | {} |\n", b.bank, b.used, b.user_io, if b.stds.is_empty() { "none".to_string() } else { b.stds.join(", ") }, if b.mixed_voltage() { "more than one supply voltage in this bank" } else { "" })); }
         o.push_str(&format!("\n{} pins assigned{}.\n\n", io.constrained, r.pads().map_or(String::new(), |(u, a)| format!("; nextpnr placed {u} of {a} pads (pad sites of the whole device, not of the package)"))));
     }
@@ -554,7 +599,7 @@ pub fn to_markdown(r: &RunReport) -> String {
         o.push_str("## Timing (path timing report)\n\n| Clock | Achieved MHz | Target MHz | Slack ns | Result |\n|---|---:|---:|---:|---|\n");
         for c in &r.clocks { o.push_str(&format!("| {} | {:.2} | {:.2} | {:+.3} | {} |\n", c.clock, c.achieved_mhz, c.target_mhz, c.slack_ns(), if c.pass { "MET" } else { "NOT MET" })); }
         if let Some(t) = &r.timing {
-            if !t.derived.is_empty() { o.push_str(&format!("\nDerived by an MMCM/PLL: {}.\n", t.derived.iter().map(|d| format!("{} ({:.2} MHz)", d.0, d.1)).collect::<Vec<_>>().join(", "))); }
+            if !t.derived.is_empty() { o.push_str(&format!("\nDerived by an {}: {}.\n", r.pll_name(), t.derived.iter().map(|d| format!("{} ({:.2} MHz)", d.0, d.1)).collect::<Vec<_>>().join(", "))); }
             if !t.default_clocks.is_empty() { o.push_str(&format!("\nNo create_clock (timed at the default 100 MHz): {}.\n", t.default_clocks.join(", "))); }
             if !t.crossings.is_empty() { o.push_str("\n| Path between clocks | Delay ns |\n|---|---:|\n"); for (a, b, ns) in &t.crossings { o.push_str(&format!("| {a} -> {b} | {ns:.3} |\n")); } }
             if !t.not_applied.is_empty() { o.push_str("\nConstraint lines the open flow does not apply in full:\n\n"); for (l, c, w) in &t.not_applied { o.push_str(&format!("- line {l}: `{c}`: {w}\n")); } }
@@ -718,6 +763,15 @@ mod tests {
         let (c, u) = parse_pnr_log(H3_PNR);
         assert!(!c.is_empty(), "Hazard3 log has a Max frequency line");
         assert!(u.iter().any(|x| x.kind == "SLICE_LUTX" && x.used > 1000));
+    }
+
+    #[test]
+    fn gowin_latches_and_resources() {
+        let s = parse_stat("       63 cells\n       24   ALU\n        6   DL\n        2   DLNPE\n        1   DFF\n");
+        assert_eq!(s.latches, 8);
+        assert!(!is_latch("DLLDLY") && !is_latch("DL_"), "a delay cell is no latch");
+        let u = |k: &str, a: u32| is_resource(&UtilRow { kind: k.into(), used: 1, available: a });
+        assert!(u("LUT4", 8640) && u("rPLL", 2) && !u("GND", 1) && !u("DUMMY_CELL", 0) && !u("PSEUDO_VCC", 9));
     }
 
     #[test]

@@ -28,12 +28,11 @@ pub enum Fresh { NotBuilt, UpToDate, Stale(String) }
 pub struct StepStat { pub step: Step, pub last: Option<LastRun>, pub fresh: Fresh, pub output: PathBuf, /** the build run before `last` that has this step (Compare Last Two) */ pub prev: Option<String> }
 
 /// The tool name a step's log has in run.json.
-pub fn tool_of(s: Step) -> &'static str { match s { Step::Synth => "yosys", Step::Impl => "nextpnr-himbaechel", Step::Bit => "fpga-as", _ => "" } }
+pub fn tool_of(p: &Project, s: Step) -> String { match s { Step::Synth => "yosys".into(), Step::Impl => "nextpnr-himbaechel".into(), Step::Bit => similera_core::pack::bit_tool(p), _ => String::new() } }
 
 /// The step's output file.
 pub fn output_of(p: &Project, s: Step) -> PathBuf {
-    let ext = match s { Step::Synth => "json", Step::Impl => "fasm", _ => "bit" };
-    p.dir.join("build").join(format!("{}.{ext}", p.top))
+    match s { Step::Synth => p.dir.join("build").join(format!("{}.json", p.top)), Step::Impl => similera_core::pack::impl_file(p), _ => similera_core::pack::bit_file(p) }
 }
 
 /// The targets of build runs (`flow::Step::title` of the last step); other runs (simulation, lint, netlist simulation) also use yosys and
@@ -62,7 +61,8 @@ pub fn name_of(s: Step) -> &'static str { match s { Step::Synth => "synthesis", 
 /// The state of the three steps. `runs`: the project's run folders, newest first (`runlog::list_runs`).
 pub fn status(p: &Project, runs: &[RunSummary]) -> [StepStat; 3] {
     STEPS.map(|s| {
-        let mut with = runs.iter().filter(|r| is_build_target(&r.target)).filter_map(|r| r.steps.iter().find(|x| x.tool == tool_of(s)).map(|x| (r, x)));
+        let tool = tool_of(p, s);
+        let mut with = runs.iter().filter(|r| is_build_target(&r.target)).filter_map(|r| r.steps.iter().find(|x| x.tool == tool).map(|x| (r, x)));
         let last = with.next().map(|(r, x)| LastRun { run: r.id.clone(), step_n: x.n, ok: x.rc.map(|c| c == 0), started: r.started.clone(), secs: x.secs });
         let prev = with.next().map(|(r, _)| r.id.clone());
         let output = output_of(p, s);
@@ -75,6 +75,34 @@ pub fn status(p: &Project, runs: &[RunSummary]) -> [StepStat; 3] {
         };
         StepStat { step: s, last, fresh, output, prev }
     })
+}
+
+/// A4: how long the step usually takes in this project: the time of its last good run with the same top module. None before the first one.
+pub fn usual_secs(p: &Project, runs: &[RunSummary], s: Step) -> Option<f32> {
+    let tool = tool_of(p, s);
+    if tool.is_empty() { return None; }
+    runs.iter().filter(|r| is_build_target(&r.target) && r.top == p.top).filter_map(|r| r.steps.iter().find(|x| x.tool == tool && x.rc == Some(0))).map(|x| x.secs).next()
+}
+fn secs_text(s: f32) -> String { if s < 1.0 { "1 s".into() } else if s < 90.0 { format!("{s:.0} s") } else { format!("{:.1} min", s / 60.0) } }
+/// "12 s of about 160 s"; without an estimate, or past it by more than a tenth, only the time so far.
+pub fn clock_text(now: f32, est: Option<f32>) -> String {
+    match est { Some(e) if now <= e.max(1.0) * 1.1 => format!("{now:.0} s of about {}", secs_text(e)), Some(e) => format!("{now:.0} s (last time {})", secs_text(e)), None => format!("{now:.0} s") }
+}
+/// The part of the step that is done, for the progress bar: never more than 95 % while the step runs; half without an estimate.
+pub fn part_done(now: f32, est: Option<f32>) -> f32 { est.map_or(0.5, |e| (now / e.max(0.5)).clamp(0.02, 0.95)) }
+pub fn estimate_tip(step: Option<f32>, rest: Option<f32>) -> String {
+    match (step, rest) {
+        (None, _) => "No estimate: this step has no earlier good run in this project's runs folder.".into(),
+        (Some(s), r) => format!("The last good run of this step took {}.{} A changed design can take more or less time.", secs_text(s), match r { Some(r) if r > 0.0 => format!(" The steps after it took {}.", secs_text(r)), _ => String::new() }),
+    }
+}
+/// The phase of the place and route that a line of nextpnr starts.
+pub fn phase_of(tool: &str, line: &str) -> Option<&'static str> {
+    if !tool.starts_with("nextpnr") { return None; }
+    let t = line.trim_start_matches("Info: ").trim_start();
+    if t.starts_with("Creating initial analytic placement") || t.starts_with("Running main analytical placer") { Some("placing") }
+    else if t.starts_with("Routing global") || t.starts_with("Routing..") || t.starts_with("Running router") || t.starts_with("Setting up routing") { Some("routing") }
+    else { None }
 }
 
 impl StepStat {
@@ -118,6 +146,20 @@ mod tests {
     fn set_old(p: &Path, secs_ago: u64) {
         let f = similera_core::fsx::File::options().write(true).open(p).unwrap();
         f.set_modified(SystemTime::now() - std::time::Duration::from_secs(secs_ago)).unwrap();
+    }
+
+    #[test]
+    fn a4_the_usual_time_is_that_of_the_last_good_run() {
+        let mut p = Project { name: "demo".into(), dir: PathBuf::new(), part: "xc7a100tcsg324-1".into(), top: "demo".into(), format: 1, extra: vec![], docs: vec![] };
+        let t = Step::Impl.title();
+        let mut runs = vec![run("4", t, &[("yosys", Some(0)), ("nextpnr-himbaechel", None)]), run("3", t, &[("yosys", Some(0)), ("nextpnr-himbaechel", Some(1))]), run("2", t, &[("yosys", Some(0)), ("nextpnr-himbaechel", Some(0))])];
+        runs[1].steps[1].secs = 1.0; runs[2].steps[1].secs = 159.0;
+        assert_eq!(usual_secs(&p, &runs, Step::Impl), Some(159.0), "the running and the failed run do not count");
+        assert_eq!(usual_secs(&p, &runs, Step::Bit), None);
+        p.top = "other".into(); assert_eq!(usual_secs(&p, &runs, Step::Impl), None);
+        assert_eq!((clock_text(12.0, Some(159.0)), clock_text(12.0, None), clock_text(9.0, Some(4.0))), ("12 s of about 2.7 min".into(), "12 s".into(), "9 s (last time 4 s)".into()));
+        assert_eq!((part_done(1000.0, Some(10.0)), part_done(5.0, Some(10.0)), part_done(5.0, None)), (0.95, 0.5, 0.5));
+        assert_eq!((phase_of("nextpnr-himbaechel", "Info: Routing global clocks..."), phase_of("nextpnr-himbaechel", "Info: Creating initial analytic placement for 173 cells"), phase_of("yosys", "Routing..")), (Some("routing"), Some("placing"), None));
     }
 
     #[test]
@@ -165,6 +207,26 @@ mod tests {
         // a failed last run
         let s = status(&p, &[run("130000", "Run Synthesis", &[("yosys", Some(1))])]);
         assert_eq!((s[0].label(), s[0].nav_state()), ("Last run failed", Some(false)));
+        let _ = similera_core::fsx::remove_dir_all(&d);
+    }
+
+    /// Phase 4: a Tang Nano project has other file and tool names; the state of its steps is read from those.
+    #[test]
+    fn step_status_of_a_tang_nano_project() {
+        let d = std::env::temp_dir().join(format!("similera-stepstat-tang-{}", std::process::id()));
+        let _ = similera_core::fsx::remove_dir_all(&d);
+        let mut s = similera_core::newproject::NewSpec::new(d.join("t"), "t");
+        s.board = "tang_nano_9k".into(); s.starter = similera_core::newproject::Starter::Example("led6".into());
+        let p = similera_core::newproject::create(&s).unwrap().project;
+        let names: Vec<String> = STEPS.iter().map(|s| output_of(&p, *s).file_name().unwrap().to_string_lossy().to_string()).collect();
+        assert_eq!(names, ["t.json", "t_routed.json", "t.fs"]);
+        for x in &p.docs { set_old(&x.path, 600); }
+        set_old(&p.dir.join("similera.proj"), 600);
+        similera_core::fsx::create_dir_all(p.dir.join("build")).unwrap();
+        for s in STEPS { similera_core::fsx::write(output_of(&p, s), "x").unwrap(); }
+        set_old(&output_of(&p, Step::Synth), 300); set_old(&output_of(&p, Step::Impl), 200);
+        let st = status(&p, &[run("110000", "Generate Bitstream", &[("yosys", Some(0)), ("nextpnr-himbaechel", Some(0)), ("gowin_pack", Some(0))])]);
+        assert!(st.iter().all(|x| x.nav_state() == Some(true)), "{st:?}");
         let _ = similera_core::fsx::remove_dir_all(&d);
     }
 }

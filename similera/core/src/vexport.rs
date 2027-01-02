@@ -43,6 +43,7 @@ fn is_hdl(name: &str) -> bool {
 /// The files of the export, from the project as the flow sees it.
 pub fn plan(p: &Project) -> Result<Plan, String> {
     if p.top.is_empty() { return Err("the project has no top module".into()); }
+    if p.pin_file() != crate::pack::XDC { return Err(format!("Vivado is for AMD parts: a project for the {} cannot be exported to it", p.part)); }
     let mut pl = Plan { top: p.top.clone(), part: p.part.clone(), name: crate::project::ident(&p.name), ..Default::default() };
     for d in &p.docs {
         let Some(r) = rel(p, &d.path) else { continue };

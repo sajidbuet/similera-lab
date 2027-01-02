@@ -1,0 +1,643 @@
+{
+ "name": "breadboard-any: a breadboard is added to projects whose example has none, beside a Tang Nano 9K and at the Pmod connectors of the Nexys A7: parts and wires are placed, saved, there again after a reload, and simulated with the design (needs a dist folder with Icarus)",
+ "comment": "Copyright (c) 2026 Sajid Muhaimin Choudhury. Licensed under the Apache License, Version 2.0. Coordinates: CSS px of 2.0.0-alpha.3 (2027-01-02) at 1440x900.",
+ "allow": [],
+ "viewports": [
+  {
+   "name": "k9-1440x900",
+   "width": 1440,
+   "height": 900,
+   "steps": [
+    {
+     "click": [
+      180,
+      133
+     ],
+     "note": "Home ribbon > Welcome"
+    },
+    {
+     "wait": 500
+    },
+    {
+     "scroll": [
+      760,
+      450,
+      100
+     ]
+    },
+    {
+     "wait": 400
+    },
+    {
+     "click": [
+      1172,
+      460
+     ],
+     "note": "Six LEDs card (Tang Nano 9K)"
+    },
+    {
+     "wait": 800
+    },
+    {
+     "click": [
+      1054,
+      700
+     ],
+     "note": "Create"
+    },
+    {
+     "wait": 4000,
+     "note": "the files are stored 1.5 s after the last change"
+    },
+    {
+     "click": [
+      360,
+      110
+     ],
+     "note": "Home > Board Simulation"
+    },
+    {
+     "wait": 1200
+    },
+    {
+     "click": [
+      1400,
+      178
+     ],
+     "note": "maximize the centre pane"
+    },
+    {
+     "wait": 1200
+    },
+    {
+     "click": [
+      80,
+      246
+     ],
+     "note": "Show breadboard: this example has none of its own"
+    },
+    {
+     "wait": 1200
+    },
+    {
+     "screenshot": "empty"
+    },
+    {
+     "screenshot": "empty-part",
+     "region": [
+      480,
+      690,
+      100,
+      80
+     ]
+    },
+    {
+     "click": [
+      1227,
+      349
+     ],
+     "note": "Parts: LED"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "click": [
+      494,
+      729
+     ],
+     "note": "on c10"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "key": "Escape"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "drag": [
+      412,
+      460,
+      494,
+      757
+     ]
+    },
+    {
+     "wait": 300
+    },
+    {
+     "wait": 3000,
+     "note": "saved"
+    },
+    {
+     "screenshot": "wired"
+    },
+    {
+     "screenshot": "part",
+     "region": [
+      480,
+      690,
+      100,
+      80
+     ],
+     "unlike": "empty-part",
+     "minChange": 10
+    },
+    {
+     "expectStore": "^/home/similera/projects/led6/breadboard\\.json$",
+     "contains": "\"led\""
+    },
+    {
+     "expectStore": "^/home/similera/projects/led6/breadboard\\.json$",
+     "contains": "\"from\": \"board\\.[0-9JA]+\""
+    },
+    {
+     "reload": true
+    },
+    {
+     "wait": 3000
+    },
+    {
+     "click": [
+      360,
+      110
+     ],
+     "note": "Home > Board Simulation: the breadboard is there at once"
+    },
+    {
+     "wait": 1500
+    },
+    {
+     "click": [
+      1400,
+      178
+     ],
+     "note": "maximize"
+    },
+    {
+     "wait": 1500
+    },
+    {
+     "screenshot": "again"
+    },
+    {
+     "screenshot": "part-again",
+     "region": [
+      480,
+      690,
+      100,
+      80
+     ],
+     "unlike": "empty-part",
+     "minChange": 10
+    },
+    {
+     "click": [
+      254,
+      211
+     ],
+     "note": "Simulate (Icarus): the design runs with the parts"
+    },
+    {
+     "expectFlow": "board",
+     "timeout": 120000
+    },
+    {
+     "wait": 2500
+    },
+    {
+     "screenshot": "run"
+    },
+    {
+     "expectNoError": true
+    }
+   ]
+  },
+  {
+   "name": "nexys-1440x900",
+   "width": 1440,
+   "height": 900,
+   "steps": [
+    {
+     "click": [
+      180,
+      133
+     ],
+     "note": "Home ribbon > Welcome"
+    },
+    {
+     "wait": 500
+    },
+    {
+     "scroll": [
+      760,
+      450,
+      100
+     ]
+    },
+    {
+     "wait": 400
+    },
+    {
+     "click": [
+      398,
+      460
+     ],
+     "note": "Four LEDs card (Nexys A7)"
+    },
+    {
+     "wait": 800
+    },
+    {
+     "click": [
+      1054,
+      700
+     ],
+     "note": "Create"
+    },
+    {
+     "wait": 4000,
+     "note": "the files are stored 1.5 s after the last change"
+    },
+    {
+     "click": [
+      360,
+      110
+     ],
+     "note": "Home > Board Simulation"
+    },
+    {
+     "wait": 1200
+    },
+    {
+     "click": [
+      1400,
+      178
+     ],
+     "note": "maximize the centre pane"
+    },
+    {
+     "wait": 1200
+    },
+    {
+     "click": [
+      80,
+      246
+     ],
+     "note": "Show breadboard: this example has none of its own"
+    },
+    {
+     "wait": 1200
+    },
+    {
+     "screenshot": "empty"
+    },
+    {
+     "screenshot": "empty-part",
+     "region": [
+      800,
+      540,
+      90,
+      90
+     ]
+    },
+    {
+     "click": [
+      1227,
+      349
+     ],
+     "note": "Parts: LED"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "click": [
+      816.3,
+      595.5
+     ],
+     "note": "on c10"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "key": "Escape"
+    },
+    {
+     "click": [
+      1240,
+      388
+     ],
+     "note": "Parts: Resistor"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "click": [
+      828.2,
+      607.5
+     ],
+     "note": "on b11"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "key": "Escape"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "drag": [
+      597.3,
+      538.9,
+      816.3,
+      619
+     ],
+     "note": "a wire from JA pin 1 to a10"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "drag": [
+      597.3,
+      586.4,
+      875.7,
+      619
+     ],
+     "note": "and from JA pin 5 (GND) to a15"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "wait": 3000,
+     "note": "saved"
+    },
+    {
+     "screenshot": "wired"
+    },
+    {
+     "screenshot": "part",
+     "region": [
+      800,
+      540,
+      90,
+      90
+     ],
+     "unlike": "empty-part",
+     "minChange": 10
+    },
+    {
+     "expectStore": "^/home/similera/projects/led4/breadboard\\.json$",
+     "contains": "\"led\""
+    },
+    {
+     "expectStore": "^/home/similera/projects/led4/breadboard\\.json$",
+     "contains": "\"from\": \"board\\.[0-9JA]+\""
+    },
+    {
+     "reload": true
+    },
+    {
+     "wait": 3000
+    },
+    {
+     "click": [
+      360,
+      110
+     ],
+     "note": "Home > Board Simulation: the breadboard is there at once"
+    },
+    {
+     "wait": 1500
+    },
+    {
+     "click": [
+      1400,
+      178
+     ],
+     "note": "maximize"
+    },
+    {
+     "wait": 1500
+    },
+    {
+     "screenshot": "again"
+    },
+    {
+     "screenshot": "part-again",
+     "region": [
+      800,
+      540,
+      90,
+      90
+     ],
+     "unlike": "empty-part",
+     "minChange": 10
+    },
+    {
+     "click": [
+      254,
+      211
+     ],
+     "note": "Simulate (Icarus): the design runs with the parts"
+    },
+    {
+     "expectFlow": "board",
+     "timeout": 120000
+    },
+    {
+     "wait": 2500
+    },
+    {
+     "screenshot": "run"
+    },
+    {
+     "expectNoError": true
+    }
+   ]
+  },
+  {
+   "name": "pmod-1440x900",
+   "width": 1440,
+   "height": 900,
+   "steps": [
+    {
+     "seedFiles": "core/tests/fixtures/pmod-breadboard",
+     "to": "/home/similera/projects/pmod_led"
+    },
+    {
+     "reload": true
+    },
+    {
+     "wait": 3000
+    },
+    {
+     "click": [
+      360,
+      110
+     ],
+     "note": "Home > Board Simulation"
+    },
+    {
+     "wait": 1500
+    },
+    {
+     "click": [
+      1400,
+      178
+     ],
+     "note": "maximize"
+    },
+    {
+     "wait": 1500
+    },
+    {
+     "screenshot": "wired"
+    },
+    {
+     "screenshot": "dark",
+     "region": [
+      800,
+      545,
+      45,
+      45
+     ]
+    },
+    {
+     "click": [
+      254,
+      211
+     ],
+     "note": "Simulate (Icarus)"
+    },
+    {
+     "expectFlow": "board",
+     "timeout": 120000
+    },
+    {
+     "wait": 2500
+    },
+    {
+     "click": [
+      801,
+      211
+     ],
+     "note": "to the end of the run: at 0 ns the first clock edge has not come"
+    },
+    {
+     "wait": 600
+    },
+    {
+     "screenshot": "run"
+    },
+    {
+     "screenshot": "lit",
+     "region": [
+      800,
+      545,
+      45,
+      45
+     ],
+     "unlike": "dark",
+     "minChange": 5
+    },
+    {
+     "click": [
+      115,
+      760
+     ],
+     "note": "the Nexys' own switch SW15: no port is on it, it moves on the drawing"
+    },
+    {
+     "wait": 600
+    },
+    {
+     "screenshot": "switch"
+    },
+    {
+     "eval": "new Promise((ok) => { const t = Date.now(), f = () => { const s = globalThis.simileraFlow ? simileraFlow.fastStatus() : ''; if (s === 'ready' || Date.now() - t > 60000) ok(s); else setTimeout(f, 100); }; f(); })",
+     "expect": "^\"?ready\"?$",
+     "label": "Celox has arrived"
+    },
+    {
+     "click": [
+      207,
+      61
+     ],
+     "note": "ribbon tab Board Sim"
+    },
+    {
+     "wait": 400
+    },
+    {
+     "click": [
+      520,
+      112
+     ],
+     "note": "Celox"
+    },
+    {
+     "wait": 500
+    },
+    {
+     "click": [
+      100,
+      102
+     ],
+     "note": "ribbon > Live"
+    },
+    {
+     "expectLive": 3,
+     "timeout": 120000
+    },
+    {
+     "expectInfo": "^on\\|",
+     "note": "the design and the parts run in Celox"
+    },
+    {
+     "wait": 1000
+    },
+    {
+     "screenshot": "live"
+    },
+    {
+     "screenshot": "live-lit",
+     "region": [
+      800,
+      545,
+      45,
+      45
+     ],
+     "unlike": "dark",
+     "minChange": 5
+    },
+    {
+     "click": [
+      180,
+      102
+     ],
+     "note": "ribbon > Stop Board Run"
+    },
+    {
+     "expectFlow": "\"stopped\":\"cancelled\"",
+     "timeout": 30000
+    },
+    {
+     "wait": 500
+    },
+    {
+     "expectNoError": true
+    }
+   ]
+  }
+ ]
+}

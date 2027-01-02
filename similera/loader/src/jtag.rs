@@ -14,8 +14,23 @@ pub const PINS_LOW: (u8, u8) = (0xE8, 0xEB);
 pub const PINS_HIGH: (u8, u8) = (0x00, 0x60);
 /// Largest data block per MPSSE command and per write.
 pub const CHUNK: usize = 16384;
+/// The same for a Tang Nano. Its USB chip loses data of a larger block without a word: measured on the author's 9K on 2027-01-02, blocks of 256 to 1024
+/// bytes gave a running design 20 times of 20, blocks of 2045 bytes and more 0 times of 18.
+pub const CHUNK_SIPEED: usize = 512;
+
+/// Which USB chip is on the other side of the transport.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cable {
+    /// an FT2232H wired as on Digilent's boards
+    Digilent,
+    /// the USB chip of the Tang Nano boards with Sipeed's firmware, which answers as an FT2232 but knows fewer commands (openFPGALoader has
+    /// special cases for it, `ftdiJtagMPSSE.cpp`): only plain shifts, the clock divisor and the pin set-up are sent; no self-test with a wrong
+    /// command, no clock-only commands (0x8E, 0x8F)
+    Sipeed,
+}
 
 pub struct Jtag<T: Transport> {
+    pub cable: Cable,
     pub t: T,
     pub state: Tap,
     /// real TCK after the divisor rounding
@@ -23,7 +38,8 @@ pub struct Jtag<T: Transport> {
 }
 
 impl<T: Transport> Jtag<T> {
-    pub fn new(t: T) -> Jtag<T> { Jtag { t, state: Tap::TestLogicReset, tck_hz: 0 } }
+    pub fn new(t: T) -> Jtag<T> { Jtag::with_cable(t, Cable::Digilent) }
+    pub fn with_cable(t: T, cable: Cable) -> Jtag<T> { Jtag { cable, t, state: Tap::TestLogicReset, tck_hz: 0 } }
 
     fn xfer(&mut self, c: &Cmd, read: usize) -> Result<Vec<u8>, LdrError> {
         if c.is_empty() && read == 0 { return Ok(vec![]); }
@@ -36,6 +52,19 @@ impl<T: Transport> Jtag<T> {
     /// Sync check, clock set-up and pin set-up. `freq_hz` is the TCK asked for.
     pub fn init(&mut self, freq_hz: u32) -> Result<(), LdrError> {
         self.t.purge()?;
+        if self.cable == Cable::Sipeed {
+            // a program that was ended in the middle of a block leaves the USB chip waiting for the rest of it, and it swallows the next commands
+            // (measured 2027-01-02): fill the block up with a one-byte command that changes nothing
+            for _ in 0..2 { self.t.write(&[LOOPBACK_END; CHUNK_SIPEED / 2 + 8])?; }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            self.t.purge()?;
+            let (div, real) = divisor_for(freq_hz);
+            self.tck_hz = real;
+            let mut c = Cmd::new();
+            c.set_low(0x08, 0x0B).divisor(div).raw(&[LOOPBACK_END]);
+            self.xfer(&c, 0)?;
+            return self.go_tlr();
+        }
         // sync check (AN_135): a command the chip does not know is echoed as FA <cmd>
         self.t.write(&[BAD_COMMAND, SEND_IMMEDIATE])?;
         let got = self.t.read(2).map_err(|_| LdrError::MpsseSync { got: vec![] })?;
@@ -77,6 +106,11 @@ impl<T: Transport> Jtag<T> {
         assert!(matches!(self.state, Tap::RunTestIdle | Tap::TestLogicReset), "idle clocks only in RTI or TLR, not in {:?}", self.state);
         let mut left = n;
         let mut c = Cmd::new();
+        if self.cable == Cable::Sipeed {
+            let level = if self.state == Tap::TestLogicReset { 0x7F } else { 0 };
+            while left > 0 { let k = left.min(6); c.tms(level, k as u8, true, false); left -= k; if c.buf.len() > 4096 { self.xfer(&c, 0)?; c.clear(); } }
+            return self.xfer(&c, 0).map(|_| ());
+        }
         while left >= 8 { let by = (left / 8).min(65536); c.clk_bytes(by); left -= by * 8; if c.buf.len() > 4096 { self.xfer(&c, 0)?; c.clear(); } }
         if left > 0 { c.clk_bits(left as u8); }
         self.xfer(&c, 0).map(|_| ())
@@ -100,8 +134,9 @@ impl<T: Transport> Jtag<T> {
         let mut expect = 0usize; // reply bytes owed by `c`
         let mut layout: Vec<(usize, usize)> = vec![]; // (reply bytes, bits) per command in `c`, bulk byte commands count as 8 bits per byte
         let mut done = 0usize;
+        let most = if self.cable == Cable::Sipeed { CHUNK_SIPEED } else { CHUNK };
         while done < nbytes {
-            let n = CHUNK.min(nbytes - done);
+            let n = most.min(nbytes - done);
             c.bytes(&data[done..done + n], lsb, read);
             if read { expect += n; layout.push((n, n * 8)); } else { self.xfer(&c, 0)?; c.clear(); }
             done += n;

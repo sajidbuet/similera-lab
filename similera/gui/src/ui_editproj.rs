@@ -10,7 +10,7 @@ use similera_core::fsx::PathExt as _;   // SIMILERA Web: exists/is_dir/is_file/c
 use crate::icons::{self, Icon};
 use crate::theme::Palette;
 use crate::ui_wizard::{button, caps, field, note};
-use eframe::egui::{self, pos2, vec2, Align2, CornerRadius, FontId, RichText, Sense, Stroke, StrokeKind, Ui};
+use eframe::egui::{self, pos2, vec2, CornerRadius, FontId, RichText, Sense, Stroke, StrokeKind, Ui};
 use similera_core::board::{self, BoardPack, PinTable};
 use similera_core::clockcfg::{self, Unit};
 use similera_core::newproject as np;
@@ -108,8 +108,8 @@ impl Draft {
 
 /// The files of the draft's project: the classified files of the folder (with `exclude=` applied) and the ones to be added, sorted by name.
 pub fn files(p: &Project, d: &Draft) -> Vec<Entry> {
-    let mut v: Vec<Entry> = project::candidates(&p.dir, &d.exclude).into_iter().map(|(name, kind, x)| Entry { name, kind, inp: !x, new: None }).collect();
-    for a in &d.add { if let Some(n) = file_name(a) { if let Some((_, k)) = project::classify_file(a) { v.push(Entry { name: n, kind: k, inp: true, new: Some(a.clone()) }); } } }
+    let mut v: Vec<Entry> = project::candidates(&p.dir, &d.exclude, &p.pin_file()).into_iter().map(|(name, kind, x)| Entry { name, kind, inp: !x, new: None }).collect();
+    for a in &d.add { if let Some(n) = file_name(a) { if let Some((_, k)) = project::classify_file(a, &p.pin_file()) { v.push(Entry { name: n, kind: k, inp: true, new: Some(a.clone()) }); } } }
     v.sort_by(|a, b| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()));
     v
 }
@@ -169,10 +169,13 @@ pub fn plan(p: &Project, base: &Draft, d: &Draft) -> Result<Plan, String> {
     if name.is_empty() { return Err("the project needs a name".into()); }
     if name.contains(['\r', '\n']) { return Err("the name is one line".into()); }
     let mut pl = Plan::default();
+    // the ending of the pin file of the chosen part
+    let end = similera_core::pack::pin_file(&d.part, Some(d.pack.as_str()).filter(|x| !x.is_empty()));
+    let classify = |f: &str| project::classify_for(f, &end);
     // files to copy in
     for a in &d.add {
         let Some(n) = file_name(a) else { return Err(format!("`{}` is not a file", a.display())) };
-        if project::classify(&n).is_none() { return Err(format!("`{n}`: only .v, .sv, .vh, .svh, .simsch and .xdc files can be added")); }
+        if classify(&n).is_none() { return Err(format!("`{n}`: only .v, .sv, .vh, .svh, .simsch and .{end} files can be added")); }
         if p.dir.join(&n).fs_exists() { return Err(format!("`{n}` is already in the project folder")); }
         if pl.copies.iter().any(|c| c.1.eq_ignore_ascii_case(&n)) { return Err(format!("`{n}` is added twice")); }
         pl.copies.push((a.clone(), n));
@@ -195,7 +198,7 @@ pub fn plan(p: &Project, base: &Draft, d: &Draft) -> Result<Plan, String> {
     if base.pack != d.pack { line(&mut pl, "Device pack", &base.pack, &d.pack, "automatic"); q.set("pack", &d.pack); proj_changed = true; }
     let (mut design_set, mut sim_set) = (false, false);
     if sorted(&base.exclude) != sorted(&d.exclude) {
-        for e in project::candidates(&p.dir, &[]) {
+        for e in project::candidates(&p.dir, &[], &p.pin_file()) {
             let (was, now) = (project::is_excluded(&base.exclude, &e.0), project::is_excluded(&d.exclude, &e.0));
             if was == now { continue; }
             pl.changes.push(format!("{}: {}", if now { "Left out of the project" } else { "Back in the project" }, e.0));
@@ -204,7 +207,7 @@ pub fn plan(p: &Project, base: &Draft, d: &Draft) -> Result<Plan, String> {
         q.set("exclude", &d.exclude.join(","));
         proj_changed = true;
     }
-    for (from, n) in &pl.copies { pl.changes.push(format!("Added: {n}")); match project::classify_file(from).map(|x| x.1) { Some(Kind::Sim) => sim_set = true, Some(Kind::Design) | Some(Kind::Schematic) => design_set = true, _ => {} } }
+    for (from, n) in &pl.copies { pl.changes.push(format!("Added: {n}")); match project::classify_file(from, &end).map(|x| x.1) { Some(Kind::Sim) => sim_set = true, Some(Kind::Design) | Some(Kind::Schematic) => design_set = true, _ => {} } }
     // the constraints file
     let import = d.import.trim();
     let mut target = xdc_target(p, d);
@@ -212,9 +215,9 @@ pub fn plan(p: &Project, base: &Draft, d: &Draft) -> Result<Plan, String> {
     let mut orig = String::new();
     if !import.is_empty() {
         let Some(n) = target.clone() else { return Err("the file to import has no name".into()) };
-        if !n.to_ascii_lowercase().ends_with(".xdc") { return Err(format!("`{n}` is not an .xdc file")); }
+        if classify(&n).map(|x| x.1) != Some(Kind::Constraint) { return Err(format!("`{n}` is not a .{end} file, the pin file of the chosen board")); }
         if p.dir.join(&n).fs_exists() { return Err(format!("`{n}` is already in the project folder: choose it in the list instead of importing it")); }
-        if pl.copies.iter().any(|c| c.1.eq_ignore_ascii_case(&n)) { return Err(format!("`{n}` is also added on the Sources page")); }
+        if pl.copies.iter().any(|c| c.1.eq_ignore_ascii_case(&n)) { return Err(format!("`{n}` is also added on the Sources tab")); }
         orig = similera_core::fsx::read_to_string(import).map_err(|e| format!("cannot read {import}: {e}"))?;
         xdc_new = true;
         pl.changes.push(format!("Imported: {n} (from {import})"));
@@ -224,7 +227,7 @@ pub fn plan(p: &Project, base: &Draft, d: &Draft) -> Result<Plan, String> {
         // a constraints file added on the Sources page is written as the constraints file (once)
         if let Some(k) = pl.copies.iter().position(|c| &c.1 == n) { pl.copies.remove(k); xdc_new = true; }
     } else if d.add_clock {
-        let n = format!("{}.xdc", project::ident(top));
+        let n = format!("{}.{end}", project::ident(top));
         if p.dir.join(&n).fs_exists() { return Err(format!("`{n}` is already in the project folder")); }
         target = Some(n);
         xdc_new = true;
@@ -234,14 +237,14 @@ pub fn plan(p: &Project, base: &Draft, d: &Draft) -> Result<Plan, String> {
         let eol = if t.contains("\r\n") { "\r\n" } else { "\n" };
         if d.add_clock {
             let Some(port) = clock_port(p, d) else { return Err(format!("no clock port (clk, clock ...) in `{top}`: the board clock cannot be added")) };
-            let Some(b) = clock_board(d) else { return Err("the board clock needs a board: choose one on the Board page".into()) };
-            if board::read_xdc(&t).iter().any(|x| x.port == port && x.pin.is_some()) { return Err(format!("`{port}` already has a pin in {n}")); }
+            let Some(b) = clock_board(d) else { return Err("the board clock needs a board: choose one on the Board tab".into()) };
+            if board::read_pins(n, &t).iter().any(|x| x.port == port && x.pin.is_some()) { return Err(format!("`{port}` already has a pin in {n}")); }
             let has_clock = clockcfg::parse_clocks(&t).iter().any(|c| c.port.as_deref() == Some(port.as_str()));
             if !t.is_empty() && !t.ends_with('\n') { t.push_str(eol); }
-            for l in np::clock_xdc(&b, &port, n).lines() { if has_clock && l.trim_start().starts_with("create_clock") { continue; } t.push_str(l); t.push_str(eol); }
+            for l in np::clock_text(&b, &port, n).lines() { if has_clock && l.trim_start().starts_with("create_clock") { continue; } t.push_str(l); t.push_str(eol); }
             pl.changes.push(format!("Board clock: pin {} of the {} for `{port}`, in {n}", b.clock_pin, b.name));
         }
-        if let Some(ns) = (!d.period.trim().is_empty()).then(|| clockcfg::parse_input(&d.period, if d.mhz { Unit::Mhz } else { Unit::Ns })) {
+        if let Some(ns) = (!d.period.trim().is_empty() && !board::is_cst(n)).then(|| clockcfg::parse_input(&d.period, if d.mhz { Unit::Mhz } else { Unit::Ns })) {
             let ns = ns.map_err(|e| { let (id, s) = e.id_text(); format!("{id}: {s}") })?;
             let now = clockcfg::single_period(&t);
             if now.map_or(true, |x| (x - ns).abs() > 1e-9) {
@@ -256,7 +259,7 @@ pub fn plan(p: &Project, base: &Draft, d: &Draft) -> Result<Plan, String> {
         // `constraints=` names the file in use when it is not the plain first one (or the key already exists)
         let key = if !import.is_empty() || xdc_new || !base.constraints.is_empty() || !d.constraints.is_empty() { n.clone() } else { String::new() };
         if key != base.constraints {
-            line(&mut pl, "Constraints file", &base.constraints, &key, "the first .xdc");
+            line(&mut pl, "Constraints file", &base.constraints, &key, &format!("the first .{end}"));
             q.set("constraints", &key);
             proj_changed = true;
         }
@@ -359,7 +362,7 @@ impl State {
 /// U-8b: Maximize / Restore for the wizard, the same icons as the panes' button (U-8a). Returns true when clicked.
 fn max_button(ui: &mut Ui, p: &Palette, maxed: bool) -> bool {
     let (r, resp) = ui.allocate_exact_size(vec2(26.0, 22.0), Sense::click());
-    let tip = if maxed { "Restore: the wizard back to its own size" } else { "Maximize: the wizard fills the main window" };
+    let tip = if maxed { "Restore: the window back to its own size" } else { "Maximize: the window fills the main window" };
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip);
     crate::a11y::name(&resp, if maxed { "Restore" } else { "Maximize" }, true);
     if resp.hovered() { ui.painter().rect_filled(r, CornerRadius::same(4), p.hover); }
@@ -392,32 +395,29 @@ pub fn show(ctx: &egui::Context, st: &mut State, p: &Palette, proj: &Project, re
             });
         });
         ui.separator();
+        // 9f: tabs in place of the step list and Next / Back; a dot marks a page whose choices differ from the project
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for (i, n) in PAGES.iter().enumerate() {
+                let (cur, changed) = (i == st.page, st.page_changed(i));
+                let g = ui.painter().layout_no_wrap(n.to_string(), FontId::proportional(14.0), if cur || changed { p.text } else { p.dim });
+                let (rr, r) = ui.allocate_exact_size(vec2(g.size().x + if changed { 34.0 } else { 20.0 }, 30.0), Sense::click());
+                let r = r.on_hover_cursor(egui::CursorIcon::PointingHand);
+                crate::a11y::name(&r, &if changed { format!("{n}, changed") } else { n.to_string() }, true);
+                if cur { ui.painter().rect_filled(rr, CornerRadius::same(4), p.accent_soft); } else if r.hovered() { ui.painter().rect_filled(rr, CornerRadius::same(4), p.hover); }
+                if r.has_focus() { ui.painter().rect_stroke(rr, CornerRadius::same(4), Stroke::new(2.0, p.accent), StrokeKind::Inside); }
+                ui.painter().galley(pos2(rr.left() + 10.0, rr.center().y - g.size().y * 0.5), g, p.text);
+                if changed { ui.painter().circle_filled(pos2(rr.right() - 12.0, rr.center().y), 4.0, p.accent); }
+                if r.clicked() { st.page = i; st.confirm = false; }
+                if changed { r.on_hover_text("Changed: Save writes it"); }
+            }
+        });
+        ui.separator();
         let body_h = (ui.available_height() - 58.0).max(80.0);
-        let compact = ui.available_width() < 560.0;
         ui.horizontal_top(|ui| {
-            if !compact { ui.allocate_ui_with_layout(vec2(176.0, body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
-                for (i, n) in PAGES.iter().enumerate() {
-                    let cur = i == st.page;
-                    let changed = st.page_changed(i);
-                    let (rr, r) = ui.allocate_exact_size(vec2(166.0, 30.0), Sense::click());
-                    let r = r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if changed { "Changed: Apply writes it" } else { "" });
-                    let label = if changed { format!("{n}, changed") } else { n.to_string() };
-                    crate::a11y::name(&r, &label, true);
-                    if cur { ui.painter().rect_filled(rr, CornerRadius::same(4), p.accent_soft); } else if r.hovered() { ui.painter().rect_filled(rr, CornerRadius::same(4), p.hover); }
-                    if r.has_focus() { ui.painter().rect_stroke(rr, CornerRadius::same(4), Stroke::new(2.0, p.accent), StrokeKind::Inside); }
-                    let m = pos2(rr.left() + 14.0, rr.center().y);
-                    if changed { ui.painter().circle_filled(m, 4.0, p.accent); } else { ui.painter().circle_stroke(m, 4.0, Stroke::new(1.0, p.dim)); }
-                    ui.painter().text(pos2(rr.left() + 30.0, rr.center().y), Align2::LEFT_CENTER, *n, FontId::proportional(14.0), if cur || changed { p.text } else { p.dim });
-                    if changed { ui.painter().text(pos2(rr.right() - 6.0, rr.center().y), Align2::RIGHT_CENTER, "changed", FontId::proportional(11.0), p.accent); }
-                    if r.clicked() { st.page = i; st.confirm = false; }
-                }
-            }); }
-            if !compact { let (r, _) = ui.allocate_exact_size(vec2(10.0, body_h), Sense::hover()); ui.painter().vline(r.center().x, r.y_range(), Stroke::new(1.0, p.border)); }
             ui.allocate_ui(vec2(ui.available_width(), body_h), |ui| {
                 egui::ScrollArea::vertical().id_salt("ep_body").auto_shrink([false, false]).show(ui, |ui| { ui.vertical(|ui| {
                     ui.set_min_width(ui.available_width());
-                    caps(ui, p, PAGES[st.page]);
-                    ui.add_space(6.0);
                     match st.page {
                         0 => page_name(ui, st, p, proj),
                         1 => { if let Some(o) = page_sources(ui, st, p, proj) { out = o; } }
@@ -434,8 +434,8 @@ pub fn show(ctx: &egui::Context, st: &mut State, p: &Palette, proj: &Project, re
             ui.horizontal(|ui| {
                 note(ui, p, Some(false), "Discard the changes? Nothing has been written.");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if button(ui, p, "Keep editing", true, true, "Go back to the wizard (Esc)") { st.confirm = false; }
-                    if button(ui, p, "Discard", false, true, "Close the wizard and forget the changes") { cancel = true; }
+                    if button(ui, p, "Keep editing", true, true, "Go back to the changes (Esc)") { st.confirm = false; }
+                    if button(ui, p, "Discard", false, true, "Close the window and forget the changes") { cancel = true; }
                 });
             });
         } else {
@@ -447,10 +447,8 @@ pub fn show(ctx: &egui::Context, st: &mut State, p: &Palette, proj: &Project, re
                     ui.allocate_ui(vec2(room, 30.0), |ui| { ui.add(egui::Label::new(RichText::new(b).size(12.0).color(p.err)).truncate()).on_hover_text(b); });
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let tip = blocker.clone().unwrap_or_else(|| if can_apply { "Write the changes (the Summary page lists them)".into() } else { "Nothing changed".into() });
-                    if button(ui, p, "Apply", true, can_apply, &tip) { go_apply = true; }
-                    if button(ui, p, "Next ›", false, st.page + 1 < PAGES.len(), "Go to the next page") { st.page += 1; }
-                    if button(ui, p, "‹ Back", false, st.page > 0, "Go to the previous page") { st.page -= 1; }
+                    let tip = blocker.clone().unwrap_or_else(|| if can_apply { "Write the changes (the Summary tab lists them)".into() } else { "Nothing changed".into() });
+                    if button(ui, p, "Save", true, can_apply, &tip) { go_apply = true; }
                 });
             });
         }
@@ -501,7 +499,7 @@ fn page_sources(ui: &mut Ui, st: &mut State, p: &Palette, proj: &Project) -> Opt
                 }
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&e.name).monospace().size(12.5).color(if e.inp { p.text } else { p.dim }));
-                    if e.new.is_some() { ui.label(RichText::new("added on Apply").size(11.5).color(p.accent)); }
+                    if e.new.is_some() { ui.label(RichText::new("added on Save").size(11.5).color(p.accent)); }
                     else if !e.inp { ui.label(RichText::new("left out").size(11.5).color(p.warn)); }
                 });
                 ui.label(RichText::new(kind_label(e.kind)).size(12.5).color(p.dim));
@@ -511,15 +509,15 @@ fn page_sources(ui: &mut Ui, st: &mut State, p: &Palette, proj: &Project) -> Opt
     });
     ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
-        if ui.button("Add existing files...").on_hover_text("Copy files into the project folder on Apply").clicked() {
-            if let Some(f) = crate::dlgutil::file_dialog().add_filter("HDL and constraints", &["v", "sv", "vh", "svh", "xdc", "simsch"]).set_title("Add existing files").pick_files() { // S20: owned by the main window
+        if ui.button("Add existing files...").on_hover_text("Copy files into the project folder on Save").clicked() {
+            if let Some(f) = crate::dlgutil::file_dialog().add_filter("HDL and constraints", &["v", "sv", "vh", "svh", "xdc", "cst", "simsch"]).set_title("Add existing files").pick_files() { // S20: owned by the main window
                 for x in f { if !st.cur.add.contains(&x) { st.cur.add.push(x); } }
             }
         }
         let free = !st.edited();
         let r = ui.add_enabled(free, egui::Button::new("New from a template..."));
-        if free { if r.on_hover_text("Close this wizard and open Add Sources (it asks for the file's name and type)").clicked() { out = Some(Out::AddSource); } }
-        else { r.on_disabled_hover_text("Apply or cancel the changes first: this wizard closes when Add Sources opens"); }
+        if free { if r.on_hover_text("Close this window and open Add Sources (it asks for the file's name and type)").clicked() { out = Some(Out::AddSource); } }
+        else { r.on_disabled_hover_text("Save or cancel the changes first: this window closes when Add Sources opens"); }
     });
     ui.add_space(10.0);
     let mods = modules(proj, &st.cur, Kind::Design);
@@ -584,7 +582,7 @@ fn page_board(ui: &mut Ui, st: &mut State, p: &Palette, proj: &Project, reg: Opt
                 if bad.is_empty() { note(ui, p, None, "Every pin of the constraints file is a pin of the new board."); st.open_pins = false; }
                 else {
                     for m in &bad { note(ui, p, Some(true), &format!("PIN-004: {m}")); }
-                    ui.checkbox(&mut st.open_pins, "Open Pin Assignment after Apply (Assign by name there, then Write constraints)");
+                    ui.checkbox(&mut st.open_pins, "Open Pin Assignment after Save (Assign by name there, then Write constraints)");
                 }
             }
             None => note(ui, p, Some(false), "The board's pin list could not be read: the pins are not checked."),
@@ -596,6 +594,7 @@ fn page_constraints(ui: &mut Ui, st: &mut State, p: &Palette, proj: &Project) ->
     let mut out = None;
     let fl = files(proj, &st.cur);
     let target = xdc_target(proj, &st.cur);
+    let end = similera_core::pack::pin_file(&st.cur.part, Some(st.cur.pack.as_str()).filter(|x| !x.is_empty()));
     caps(ui, p, "Constraints file in use");
     let xs: Vec<&Entry> = fl.iter().filter(|e| e.inp && e.kind == Kind::Constraint).collect();
     if xs.is_empty() { note(ui, p, None, "The project has no constraints file. Import one, or add the board clock (it writes a new file)."); }
@@ -604,22 +603,24 @@ fn page_constraints(ui: &mut Ui, st: &mut State, p: &Palette, proj: &Project) ->
         if ui.radio(on, RichText::new(&e.name).monospace()).clicked() && !on { st.cur.constraints = e.name.clone(); st.cur.import.clear(); }
     }
     ui.add_space(6.0);
-    field(ui, "Import an .xdc", |ui| {
+    field(ui, &format!("Import a .{end}"), |ui| {
         ui.add(egui::TextEdit::singleline(&mut st.cur.import).desired_width((ui.available_width() - 110.0).clamp(140.0, 360.0)).hint_text("a vendor or board file (optional)"));
-        if ui.button("Browse...").clicked() { if let Some(f) = crate::dlgutil::FileDialog::new().add_filter("Constraints", &["xdc"]).pick_file() { st.cur.import = f.display().to_string(); } }
+        if ui.button("Browse...").clicked() { if let Some(f) = crate::dlgutil::FileDialog::new().add_filter("Constraints", &[end.as_str()]).pick_file() { st.cur.import = f.display().to_string(); } }
     });
-    if !st.cur.import.trim().is_empty() { note(ui, p, None, "Copied into the project folder on Apply and used as the constraints file."); }
+    if !st.cur.import.trim().is_empty() { note(ui, p, None, "Copied into the project folder on Save and used as the constraints file."); }
     ui.add_space(6.0);
     let port = clock_port(proj, &st.cur);
     let b = clock_board(&st.cur);
-    let has_pin = port.as_ref().map_or(false, |pt| xdc_text(proj, &st.cur).map_or(false, |t| board::read_xdc(&t).iter().any(|x| &x.port == pt && x.pin.is_some())));
-    let why = if port.is_none() { Some(format!("`{}` has no clock port (clk, clock ...)", st.cur.top.trim())) } else if b.is_none() { Some("choose a board on the Board page".into()) } else if has_pin { Some(format!("`{}` already has a pin in the constraints file", port.clone().unwrap_or_default())) } else { None };
+    let has_pin = port.as_ref().map_or(false, |pt| xdc_text(proj, &st.cur).map_or(false, |t| board::read_pins(target.as_deref().unwrap_or(""), &t).iter().any(|x| &x.port == pt && x.pin.is_some())));
+    let why = if port.is_none() { Some(format!("`{}` has no clock port (clk, clock ...)", st.cur.top.trim())) } else if b.is_none() { Some("choose a board on the Board tab".into()) } else if has_pin { Some(format!("`{}` already has a pin in the constraints file", port.clone().unwrap_or_default())) } else { None };
     if why.is_some() { st.cur.add_clock = false; }
     let label = match (&port, &b) { (Some(pt), Some(b)) => format!("Add the board clock: pin {} of the {} for `{pt}`", b.clock_pin, b.name), _ => "Add the board clock".to_string() };
     let r = ui.add_enabled(why.is_none(), egui::Checkbox::new(&mut st.cur.add_clock, label));
     if let Some(w) = &why { r.on_disabled_hover_text(w); }
     ui.add_space(8.0);
     caps(ui, p, "Clock");
+    // the pin file of the Gowin boards names no clock: the tools aim at the clock of the board
+    if end == "cst" { note(ui, p, None, &b.as_ref().map_or("The clock is the one of the board.".to_string(), |b| format!("The clock is the one of the board: {} MHz.", b.clock_mhz))); return out; }
     ui.horizontal(|ui| {
         ui.add_sized([110.0, 22.0], egui::Label::new(RichText::new("Clock period").color(p.dim)));
         let r = ui.add(egui::TextEdit::singleline(&mut st.cur.period).desired_width(78.0).hint_text("100"));
@@ -637,7 +638,7 @@ fn page_constraints(ui: &mut Ui, st: &mut State, p: &Palette, proj: &Project) ->
         let free = !st.edited();
         let r = ui.add_enabled(free, egui::Button::new("Open Timing Constraints"));
         if free { if r.on_hover_text("The other clocks and timing commands of the constraints file, and what the open-source flow does with them").clicked() { out = Some(Out::Timing); } }
-        else { r.on_disabled_hover_text("Apply or cancel the changes first"); }
+        else { r.on_disabled_hover_text("Save or cancel the changes first"); }
         ui.label(RichText::new("for several clocks and the other timing commands").size(12.0).color(p.dim));
     });
     out
@@ -645,19 +646,19 @@ fn page_constraints(ui: &mut Ui, st: &mut State, p: &Palette, proj: &Project) ->
 
 fn page_summary(ui: &mut Ui, st: &mut State, p: &Palette) {
     match &st.plan {
-        Some(Ok(pl)) if pl.is_empty() => note(ui, p, None, "Nothing changed: Apply has nothing to write."),
+        Some(Ok(pl)) if pl.is_empty() => note(ui, p, None, "Nothing changed: Save has nothing to write."),
         Some(Ok(pl)) => {
             caps(ui, p, "Changes");
             for c in &pl.changes { ui.horizontal_wrapped(|ui| { let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover()); icons::paint(ui.painter(), r.center(), 4.5, Icon::Play, p.accent); ui.label(RichText::new(c).color(p.text)); }); }
             ui.add_space(8.0);
-            caps(ui, p, "Written on Apply");
+            caps(ui, p, "Written on Save");
             ui.label(RichText::new(pl.files().join(", ")).monospace().size(12.5).color(p.text));
             note(ui, p, None, "No other open file is saved.");
             ui.add_space(8.0);
-            caps(ui, p, "Out of date after Apply");
+            caps(ui, p, "Out of date after Save");
             ui.label(RichText::new(if pl.stale.is_empty() { "nothing".to_string() } else { pl.stale.join(", ") }).color(if pl.stale.is_empty() { p.dim } else { p.warn }));
             for n in &pl.notes { ui.add_space(4.0); note(ui, p, Some(false), n); }
-            if st.open_pins { ui.add_space(4.0); note(ui, p, None, "Pin Assignment opens after Apply."); }
+            if st.open_pins { ui.add_space(4.0); note(ui, p, None, "Pin Assignment opens after Save."); }
         }
         Some(Err(e)) => note(ui, p, Some(true), e),
         None => {}
@@ -744,6 +745,17 @@ mod tests {
             }
         };
         for pg in 0..PAGES.len() { st.page = pg; frame(&mut st, vec![]); }
+        // 9f: every page has a tab, also in a narrow window, and a changed one says so
+        let c2 = egui::Context::default(); c2.enable_accesskit();
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(pos2(0.0, 0.0), vec2(390.0, 700.0)));
+        let mut names: Vec<String> = vec![];
+        for _ in 0..3 {
+            let mut o = c2.run_ui(input.clone(), |ui| { let _ = show(ui.ctx(), &mut st, &pal, &p, None); });
+            o.textures_delta.clear();
+            names = o.platform_output.accesskit_update.map(|u| u.nodes.iter().filter_map(|(_, n)| n.label().map(str::to_string)).collect()).unwrap_or(names);
+        }
+        for n in ["Name, changed", "Sources", "Board, changed", "Constraints, changed", "Summary", "Save"] { assert!(names.iter().any(|x| x == n), "{n} not in {names:?}"); }
         assert!(st.edited() && st.page_changed(0) && st.page_changed(2) && st.page_changed(3) && !st.page_changed(1));
         frame(&mut st, key(egui::Key::Escape));
         assert!(st.open && st.confirm, "edited: Esc asks first");
@@ -844,7 +856,7 @@ mod tests {
             texts = o.shapes.iter().filter_map(|c| if let egui::Shape::Text(t) = &c.shape { Some(t.galley.text().to_string()) } else { None }).collect();
         }
         assert!(texts.iter().any(|t| t.starts_with("PIN-004")), "{texts:?}");
-        assert!(texts.iter().any(|t| t.starts_with("Open Pin Assignment after Apply")));
+        assert!(texts.iter().any(|t| t.starts_with("Open Pin Assignment after Save")));
         let _ = similera_core::fsx::remove_dir_all(&p.dir);
     }
 

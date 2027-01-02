@@ -10,7 +10,7 @@
 #   licenses/GPL-2.0.txt                    (repository licenses/GPL-2.0.txt)
 #   sources/icarus/                         the corresponding source of the Icarus Verilog wasm files: the tarball (-IcarusTarball, SHA-256
 #                                            checked), icarus-wasi.patch and the build scripts of docs/research/measurements/web-plan/s1-icarus/
-#   with -CeloxFrom <dist>/flow/fast also (the engine of the simulator SimileraWeb):
+#   with -CeloxFrom <dist>/flow/fast also (the simulator Celox of the live board runs):
 #   licenses/celox-LICENSES.txt, sources/celox/   the files gen-fast-licenses.mjs put beside celox.wasm (its SHA-256 is checked against SOURCE.txt)
 # The crate list comes from `cargo metadata --offline` (features are resolved for the whole workspace, so the list may name a crate that the
 # wasm build does not link: it errs on the side of listing). Not a legal review.
@@ -56,6 +56,10 @@ $rows = ($crates | ForEach-Object {
 $digilent = (Select-String -Path (Join-Path $repo "NOTICES.md") -Pattern '^\*\*MIT License, Copyright \(c\) 2017 Digilent\.\*\*').Line
 if (-not $digilent) { throw "Digilent MIT notice not found in NOTICES.md" }
 $digilent = Get-HtmlText (($digilent -replace '\*\*', '') -replace '\s*\(The standard MIT text.*$', '')
+# Project Apicula MIT notice (the Gowin tile map compiled into the GUI module), verbatim from NOTICES.md
+$apicula = (Select-String -Path (Join-Path $repo "NOTICES.md") -Pattern '^\*\*MIT License, Copyright \(c\) 2019 Pepijn de Vos').Line
+if (-not $apicula) { throw "Project Apicula MIT notice not found in NOTICES.md" }
+$apicula = Get-HtmlText (($apicula -replace '\*\*', '') -replace '\s*\(The standard MIT text.*$', '')
 
 $icarus = ""
 if ($WithIcarus) {
@@ -129,7 +133,7 @@ if ($CeloxFrom) {
     $links = ($files | ForEach-Object { "<a href=""sources/celox/source/$($_.Name)"">$($_.Name)</a>" }) -join ",`n"
     $celox = @"
 <!-- celox:begin -->
-<h2 id="celox">Celox (the engine of the simulator SimileraWeb)</h2>
+<h2 id="celox">Celox (a simulator of the live board runs)</h2>
 <p>The file <code>flow/fast/celox.wasm</code> is <a href="https://github.com/celox-sim/celox">Celox</a> 0.19.0 (commit <code>93c36b5</code>),
 <strong>modified</strong>, with a small wrapper written for SIMILERA.</p>
 <ul>
@@ -201,6 +205,9 @@ Texts: <a href="licenses/egui-fonts/Hack-Regular.txt">Hack</a>, <a href="license
 <a href="https://github.com/Digilent/digilent-xdc">digilent-xdc</a> repository (commit <code>c8644a9fe31cc803789643124545d56b3bef4600</code>).
 SIMILERA is not affiliated with or endorsed by Digilent.</p>
 <p>$digilent</p>
+<p>The maps of the Gowin GW1N-9C, GW2A-18C, GW1NS-4 and GW1NZ-1 chips in the Device View come from the chip data of <a href="https://github.com/YosysHQ/apicula">Project Apicula</a>.
+SIMILERA is not affiliated with or endorsed by Gowin Semiconductor.</p>
+<p>$apicula</p>
 </main>
 </body>
 </html>

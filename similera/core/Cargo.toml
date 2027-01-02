@@ -1,6 +1,6 @@
 [package]
 name = "similera-core"
-version = "1.0.5"   # DEC-118: SemVer; one version for every crate of the workspace
+version = "2.0.0-alpha.4"   # DEC-118: SemVer; one version for every crate of the workspace
 edition = "2021"
 publish = false
 license = "Apache-2.0"
@@ -19,6 +19,11 @@ path = "src/lib.rs"
 [[bin]]
 name = "similera-cli"
 path = "src/bin/similera-cli.rs"
+
+# the programs of the stand-in family are copies of this test: it has its own main
+[[test]]
+name = "standin_family"
+harness = false
 
 [dependencies]
 serde = { version = "1.0.229", features = ["derive"] }

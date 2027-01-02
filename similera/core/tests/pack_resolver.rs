@@ -165,4 +165,12 @@ fn fifty_t_uses_its_own_chip_database() {
     assert_eq!(r.chipdb, tools.chipdb_dir.join("chipdb-xc7a50t.bin"));
     assert!(r.place_route.args.contains(&"xc7a50tcsg324-1".to_string()));
     assert!(r.idcodes.iter().any(|(i, p)| i == "Could not verify" && p == "xc7a50t"), "the 50T IDCODE stays the sentinel");
+    // every step resolves, and differs from the 100T's only in the part and the chip database (phase 3 of 2.0.0-alpha; the pack of the Basys 3 of 1.2)
+    let r100 = BuiltinArtix7Resolver::new(tools.clone()).resolve(&Project::load(&fixtures().join("led4")).unwrap()).unwrap();
+    let as50 = |a: &[String]| -> Vec<String> { a.iter().map(|x| x.replace("xc7a100t", "xc7a50t")).collect() };
+    for (a, b) in [(&r.synth, &r100.synth), (&r.place_route, &r100.place_route), (&r.bitstream, &r100.bitstream)] {
+        assert_eq!((a.args.clone(), &a.tool_id, &a.program, &a.stdin, &a.stdout), (as50(&b.args), &b.tool_id, &None, &b.stdin, &b.stdout));
+    }
+    assert_eq!((&r.synth_script, &r.routed, &r.bit), (&r100.synth_script, &r100.routed, &r100.bit));
+    assert!(r.needs_xray && r.pin_file == "xdc" && r.freq_mhz == 100.0);
 }

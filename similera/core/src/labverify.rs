@@ -569,8 +569,7 @@ pub fn spotcheck_cli(a: &[String]) -> i32 {
     if let Some(x) = opt("--bundle") { b.push("--bundle".into()); b.push(x); }
     let rc = crate::cli::cmd_flow(&b, true);
     if rc != 0 || !a.iter().any(|x| x == "--program") { return rc; }
-    let top = crate::project::Project::load(&dir).map(|p| p.top).unwrap_or_default();
-    let bit = dir.join("build").join(format!("{top}.bit"));
+    let bit = match crate::project::Project::load(&dir) { Ok(p) => crate::pack::bit_file(&p), Err(e) => { eprintln!("Error: {e}"); return 2 } };
     let mut p = vec![bit.display().to_string(), "--project".into(), dir.display().to_string()];
     if let Some(x) = opt("--bundle") { p.push("--bundle".into()); p.push(x); }
     crate::cli::cmd_program(&p)

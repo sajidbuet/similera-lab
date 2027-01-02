@@ -18,7 +18,7 @@ fn fail(text: String) -> String {
         similera_core::flow::Event::Line { tool: "flow".into(), sev: similera_core::flow::Sev::Error, text, promote: true, loc: None },
         similera_core::flow::Event::Done { ok: false },
     ];
-    serde_json::to_string(&FlowResp { ok: false, events, removed: vec![], board: None }).unwrap_or_default()
+    serde_json::to_string(&FlowResp { ok: false, events, removed: vec![], board: None, breadboard: None, truth: None }).unwrap_or_default()
 }
 
 /// One flow run: `req_json` is a `webproto::FlowReq`, `files` a `webproto::pack` of the project folder. Returns a `webproto::FlowResp`

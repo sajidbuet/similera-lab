@@ -93,8 +93,8 @@ pub fn load_dir(dir: &Path) -> Vec<Template> {
     v
 }
 
-/// The per-user template folder: `%APPDATA%\similera\templates`.
-pub fn user_dir() -> Option<PathBuf> { std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("similera").join("templates")) }
+/// The per-user template folder: `templates` in the settings folder (`%APPDATA%\similera`, for a pre-release `similera-alpha`). None in a browser.
+pub fn user_dir() -> Option<PathBuf> { if cfg!(target_arch = "wasm32") { None } else { Some(crate::datapack::settings_dir().join("templates")) } }
 
 /// All templates: the built-in ones, overridden by id by `<bundle>/templates/` and then by the user folder (spec 4.6 loader path).
 pub fn all(bundle: Option<&Path>, user: Option<&Path>) -> Vec<Template> {

@@ -8,8 +8,9 @@
 //! as the 1 MHz example), plus 20 % margin, never fewer than 10,000 cycles. (3) JSTART is followed by 2,000 TCK cycles in Run-Test/Idle (step 24)
 //! and then Test-Logic-Reset (step 25); DONE is read afterwards from the captured IR (Table 10-3, bit 5).
 use crate::bitfile::BitFile;
+use crate::gowin::{self, FsFile};
 use crate::idcode;
-use crate::jtag::Jtag;
+use crate::jtag::{Cable, Jtag};
 use crate::tap::Tap;
 use crate::transport::{LdrError, Transport};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -45,12 +46,15 @@ pub trait Programmer {
     fn backend(&self) -> &'static str;
     fn detect(&mut self) -> Result<DetectInfo, LdrError>;
     fn load(&mut self, bit: &BitFile, progress: &mut dyn FnMut(Progress), cancel: &AtomicBool) -> Result<LoadReport, LdrError>;
+    /// A Gowin chip and its `.fs` file; `ir_status` of the report is the chip's status register.
+    fn load_gowin(&mut self, fs: &FsFile, progress: &mut dyn FnMut(Progress), cancel: &AtomicBool) -> Result<LoadReport, LdrError>;
 }
 
 pub struct JtagProgrammer<T: Transport> { pub j: Jtag<T>, pub tck_hz: u32, ready: bool, name: &'static str }
 
 impl<T: Transport> JtagProgrammer<T> {
-    pub fn new(t: T, tck_hz: u32, name: &'static str) -> JtagProgrammer<T> { JtagProgrammer { j: Jtag::new(t), tck_hz, ready: false, name } }
+    pub fn new(t: T, tck_hz: u32, name: &'static str) -> JtagProgrammer<T> { JtagProgrammer::with_cable(t, Cable::Digilent, tck_hz, name) }
+    pub fn with_cable(t: T, cable: Cable, tck_hz: u32, name: &'static str) -> JtagProgrammer<T> { JtagProgrammer { j: Jtag::with_cable(t, cable), tck_hz, ready: false, name } }
 
     fn ensure_init(&mut self) -> Result<(), LdrError> { if !self.ready { self.j.init(self.tck_hz)?; self.ready = true; } Ok(()) }
 
@@ -66,8 +70,9 @@ impl<T: Transport> Programmer for JtagProgrammer<T> {
     fn detect(&mut self) -> Result<DetectInfo, LdrError> {
         self.ensure_init()?;
         self.j.go_tlr()?;
-        // explicit IDCODE instruction (also right when the TLR default was left)
-        self.j.shift_ir(IDCODE, IR_LEN, false, Tap::RunTestIdle)?;
+        // explicit IDCODE instruction (also right when the TLR default was left); on a Tang board the reset alone selects it, whatever the
+        // length of the chip's instructions
+        if self.j.cable == Cable::Digilent { self.j.shift_ir(IDCODE, IR_LEN, false, Tap::RunTestIdle)?; }
         let r = self.j.shift_dr(&[0xFF; 4], 32, true, true, Tap::RunTestIdle)?;
         let raw = u32::from_le_bytes([r[0], r[1], r[2], r[3]]);
         self.j.go_tlr()?;
@@ -119,5 +124,11 @@ impl<T: Transport> Programmer for JtagProgrammer<T> {
         if ir & IR_DONE == 0 { return Err(LdrError::ConfigNotDone { stage: "after JSTART".into(), ir_capture: ir as u8 }); }
         prog(Phase::Done, total);
         Ok(LoadReport { bytes: total, secs: t0.elapsed().as_secs_f32(), ir_status: ir, init_polls: polls, tck_hz: self.j.tck_hz })
+    }
+
+    fn load_gowin(&mut self, fs: &FsFile, progress: &mut dyn FnMut(Progress), cancel: &AtomicBool) -> Result<LoadReport, LdrError> {
+        let d = self.detect()?;
+        if !gowin::is_gowin(d.raw_idcode) { return Err(LdrError::BitfileInvalid(format!("the bitstream is for a Gowin chip but the board has another one (IDCODE 0x{:07x}): nothing was sent", d.idcode))); }
+        gowin::load(&mut self.j, d.raw_idcode, fs, progress, cancel)
     }
 }

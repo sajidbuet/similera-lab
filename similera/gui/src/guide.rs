@@ -34,12 +34,12 @@ pub fn routes_for(d: &Do) -> Vec<Vec<String>> {
     match d {
         Do::NewExample(_) => vec![v(&["ribtab:Home", "rib:New"])],
         Do::Open(f) => vec![vec![format!("src:{f}")]],
-        Do::Sim => vec![v(&["nav:Run Simulation"]), v(&["ribtab:Simulation", "rib:Testbench"]), v(&["tool:Run Simulation"])],
+        Do::Sim => vec![v(&["nav:Run Simulation"]), v(&["ribtab:Simulation", "rib:Run Simulation"]), v(&["tool:Run Simulation"])],
         // the result of Run Simulation is in the Simulation tab (the Waveform tab is the editor of input waveforms)
-        Do::Wave => vec![v(&["tab:Simulation"]), v(&["ribtab:Simulation", "rib:Results"])],
+        Do::Wave => vec![v(&["tab:Simulation"]), v(&["ribtab:Simulation", "rib:Simulation Results"])],
         Do::Pins => vec![v(&["nav:Pin Assignment"]), v(&["tab:Pin Assignment"])],
         Do::Board => vec![v(&["nav:Board Simulation"]), v(&["tool:Board Simulation"])],
-        Do::Bit => vec![v(&["nav:Generate Bitstream"]), v(&["ribtab:Home", "rib:Bitstream"]), v(&["tool:Generate Bitstream"])],
+        Do::Bit => vec![v(&["nav:Generate Bitstream"]), v(&["ribtab:Home", "rib:Generate Bitstream"]), v(&["tool:Generate Bitstream"])],
         Do::Detect => vec![v(&["ribtab:Program and Debug", "rib:Detect Board"])],
         Do::Program => vec![v(&["ribtab:Program and Debug", "rib:Program Device"]), v(&["nav:Program Device"])],
     }

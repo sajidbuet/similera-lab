@@ -1,0 +1,61 @@
+{
+  "pack_format": 2,
+  "kind": "device",
+  "revision": 1,
+  "id": "gowin",
+  "title": "Gowin LittleBee and Arora (Tang Nano 9K, 20K, 4K, 1K), open-source flow",
+  "family": "gowin",
+  "parts": [
+    { "name": "GW1NR-LV9QN88PC6/I5", "package": "QN88P", "speed": "C6/I5", "chipdb": "chipdb-GW1N-9C", "build_only": false, "settings": { "family": "GW1N-9C", "synth": "-family gw1n", "pins": "--sspi_as_gpio" } },
+    { "name": "GW2AR-LV18QN88C8/I7", "package": "QN88", "speed": "C8/I7", "chipdb": "chipdb-GW2A-18C", "build_only": true, "no_load": true, "settings": { "family": "GW2A-18C", "synth": "-family gw2a", "pins": "--sspi_as_gpio" } },
+    { "name": "GW1NSR-LV4CQN48PC6/I5", "package": "QN48P", "speed": "C6/I5", "chipdb": "chipdb-GW1NS-4", "build_only": true, "no_load": true, "settings": { "family": "GW1NS-4", "synth": "-family gw1n -nolutram", "pins": "" } },
+    { "name": "GW1NZ-LV1QN48C6/I5", "package": "QN48", "speed": "C6/I5", "chipdb": "chipdb-GW1NZ-1", "build_only": true, "no_load": true, "settings": { "family": "GW1NZ-1", "synth": "-family gw1n -nodsp", "pins": "--sspi_as_gpio --mspi_as_gpio" } }
+  ],
+  "chipdbs": [
+    { "id": "chipdb-GW1N-9C", "file": "chipdb/chipdb-GW1N-9C.bin", "bytes": 12841877, "sha256": "4d8a157e0c19fe45f22e3b11a552f676522879075b4d9e0e8e8e0ae6e2cfb488" },
+    { "id": "chipdb-GW2A-18C", "file": "chipdb/chipdb-GW2A-18C.bin", "bytes": 17493550, "sha256": "032641ab280bae654410cd991b4ed4947187af039594f976f6398952b27bacf9", "optional": true },
+    { "id": "chipdb-GW1NS-4", "file": "chipdb/chipdb-GW1NS-4.bin", "bytes": 10191846, "sha256": "da54f537258a9125057bbbeeb5fa2cf95c83719ff23e3925b2f1f6fa799e4722", "optional": true },
+    { "id": "chipdb-GW1NZ-1", "file": "chipdb/chipdb-GW1NZ-1.bin", "bytes": 5921704, "sha256": "4bfa14706a883aa4455568728ee388749a915cd06df2613344ba08471d978b76", "optional": true }
+  ],
+  "files": { "bit": "{top}.fs", "routed": "{top}_routed.json" },
+  "flow": {
+    "synth": {
+      "tool": "yosys",
+      "script": "synth.ys.tpl",
+      "args": ["{verbosity_args}", "-l", "{build}/yosys.log", "{build}/synth.ys"],
+      "note": "abc -lut 4 instead of the abc9 of synth_gowin, which fails natively on Windows [M gowin-probe]; -nolutram: the chip of the Tang Nano 4K has no memory made of look-up tables; -nodsp: the chip of the Tang Nano 1K has no multiplier blocks"
+    },
+    "netlist": {
+      "tool": "yosys",
+      "script": "netlist.ys.tpl",
+      "args": ["{verbosity_args}", "{build}/netlist.ys"],
+      "output": "{mapped}",
+      "sim_models": "{bundle}/oss/share/yosys/gowin/cells_sim.v"
+    },
+    "place_route": {
+      "tool": "nextpnr-himbaechel",
+      "program": "gowin/nextpnr-himbaechel.exe",
+      "args": ["{verbosity_args}", "--device", "{part}", "--chipdb", "{chipdb}", "--vopt", "family={settings.family}", "--vopt", "cst={pins}", "--json", "{json}", "--write", "{routed}", "--freq", "{freq_mhz}", "--timing-allow-fail", "--report", "{report}", "-l", "{build}/pnr.log"],
+      "output": "{routed}"
+    },
+    "bitstream": {
+      "tool": "gowin_pack",
+      "program": "gowin/python3.exe",
+      "args": ["-I", "-B", "-W", "ignore", "{bundle}/gowin/gowin_pack.py", "-d", "{settings.family}", "{settings.pins}", "-o", "{bit}", "{routed}"],
+      "output": "{bit}",
+      "note": "settings.pins: pins that could also serve the start-up of the chip are freed for the design (one configuration bit each); without it they build, but are not the design's after the start"
+    }
+  },
+  "programmer": {
+    "tool": "openfpgaloader",
+    "modes": ["sram"],
+    "idcodes": [ { "idcode": "0x100481b", "part": "GW1N-9C" }, { "idcode": "0x81b", "part": "GW2A-18" }, { "idcode": "0x100981b", "part": "GW1NSR-4C" }, { "idcode": "0x100681b", "part": "GW1NZ-1" } ]
+  },
+  "constraints": { "dialect": "gowin-cst", "file": "cst" },
+  "requires": { "tools": { "yosys": "0.69+212", "nextpnr-himbaechel": "0.11.1-53-gf7f1c877 (gowin)" } },
+  "needs_release": [],
+  "licences": [
+    { "component": "nextpnr (tool and generator)", "licence": "ISC", "source": "packs/gowin/NOTICES.md" },
+    { "component": "Project Apicula (gowin_pack and chip data)", "licence": "MIT", "source": "packs/gowin/NOTICES.md" }
+  ]
+}

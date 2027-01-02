@@ -20,7 +20,28 @@
   #error Edition is not defined
 #endif
 
-#if Edition == "Lab"
+; A pre-release (a version with "-", e.g. 2.0.0-alpha.1) is a program of its own: other AppId, folder, shortcut name and icon, so that it never
+; replaces the released program (docs/release/2.0.0-alpha-phases.md, phase 0). The beta takes the place of the alpha: same AppId, folder and settings. Its settings folder is separate too (core/src/datapack.rs, PRERELEASE).
+#define Alpha Pos("-", AppVersion) > 0
+#if Pos("-alpha", AppVersion) > 0
+  #define Stage "Alpha"
+#else
+  #define Stage "Beta"
+#endif
+
+#if Edition == "Lab" && Alpha
+  #define AppName "SIMILERA Lab " + Stage
+  #define AppIdGuid "{{6B0C7E52-3D1A-4C55-9E0B-2F8B4C1A7D03}"
+  #define FullVersion AppVersion + "+lab"
+  #define DirName "similera-lab-alpha"
+  #define IconFile "similera-lab-" + LowerCase(Stage) + ".ico"
+#elif Alpha
+  #define AppName "SIMILERA " + Stage
+  #define AppIdGuid "{{6B0C7E52-3D1A-4C55-9E0B-2F8B4C1A7D04}"
+  #define FullVersion AppVersion
+  #define DirName "SIMILERA-alpha"
+  #define IconFile "similera-" + LowerCase(Stage) + ".ico"
+#elif Edition == "Lab"
   #define AppName "SIMILERA Lab"
   #define AppIdGuid "{{6B0C7E52-3D1A-4C55-9E0B-2F8B4C1A7D01}"
   #define FullVersion AppVersion + "+lab"
@@ -70,6 +91,13 @@ RestartApplications=no
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoDir}\licenses\LICENSE.innosetup.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
+
+#if Alpha && Stage == "Beta"
+; the shortcuts of the alpha that this beta replaces
+[InstallDelete]
+Type: files; Name: "{autoprograms}\{#StringChange(AppName, 'Beta', 'Alpha')}.lnk"
+Type: files; Name: "{autodesktop}\{#StringChange(AppName, 'Beta', 'Alpha')}.lnk"
+#endif
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\similera.exe"; WorkingDir: "{app}"

@@ -1,0 +1,5 @@
+format=1
+name=web-rgb
+top=web_rgb
+part=xc7a100tcsg324-1
+constraints=web_rgb.xdc

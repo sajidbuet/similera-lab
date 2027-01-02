@@ -106,6 +106,8 @@ struct Rubber { wire: usize, pts: Vec<(i32, i32)>, start: bool, end: bool, ancho
 enum Drag { Move { from: (i32, i32), orig: Vec<(Item, Vec<(i32, i32)>)>, rubber: Vec<Rubber>, moved: (i32, i32) }, Boxed { from: Pos2, to: Pos2 } }
 
 pub const LIB_W: f32 = 236.0;
+/// The library folded to its pictures: two in a row.
+const LIB_W_ICONS: f32 = 92.0;
 
 pub struct State {
     pub doc: Doc,
@@ -160,6 +162,10 @@ pub struct State {
     open_req: Option<String>,
     /// the text of the Find net box
     pub find_text: String,
+    /// A narrow pane: the row behind "More" is shown.
+    more: bool,
+    /// the library shows pictures only: chosen by the user, else in a narrow pane
+    lib_icons: Option<bool>,
     /// where the Find net box was drawn last frame (tests)
     find_rect: Option<Rect>,
     /// a part's id for the RTL viewer (Show in RTL viewer, or a selection made here while the viewer shows this module)
@@ -342,6 +348,17 @@ fn lib_icon_of(pt: &egui::Painter, r: Rect, part: Option<Part>, port: Option<Dir
     if let Some(port) = port { sym::draw_port(&pt, &xf, &port, ink); }
 }
 
+/// The button that folds the library to its pictures, or unfolds it.
+fn fold_button(ui: &mut Ui, p: &Palette, folded: bool) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
+    // drawn and named here: the program simsch_view uses this file without the modules a11y and docks
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, if folded { "Show the names of the symbols" } else { "Show pictures only" }));
+    if resp.hovered() || resp.has_focus() { ui.painter().rect_filled(r, CornerRadius::same(4), p.hover); }
+    let d = if folded { 2.0 } else { -2.0 };
+    for dx in [-3.0, 3.0] { let c = r.center() + vec2(dx, 0.0); for y in [-4.0, 4.0] { ui.painter().line_segment([c + vec2(-d, y), c + vec2(d, 0.0)], Stroke::new(1.6, p.dim)); } }
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if folded { "Show the names of the symbols, the search and the project's modules" } else { "Show pictures only: more room for the drawing" })
+}
+
 /// A library entry for a module: its block drawn small and the module name (dim when it cannot be a block); the accessible name is "Module <name>".
 fn block_entry(ui: &mut Ui, p: &Palette, e: &ModuleEntry, on: bool, w: f32) -> egui::Response {
     let font = FontId::proportional(13.0);
@@ -414,7 +431,7 @@ impl State {
             doc, analysis, sel: BTreeSet::new(), tool: Tool::Select, ghost_rot: 0, ghost_flip: false, ghost_inputs: 2, zoom: 1.6, pan: vec2(40.0, 40.0), fit: true, drag: None,
             filter: String::new(), edits: 0, canvas: None, hover: None, prop_key: None, prop_buf: String::new(), toast: None,
             wire: vec![], wire_vfirst: false, label_name: "n1".into(), undo: vec![], redo: vec![], last, clip: None, center: None, show_simulate: false, clip_read: None, sim: None,
-            modules: vec![], modules_key: 0, lib_modules: false, refocus: false, prop_label: None, open_req: None, find_text: String::new(), find_rect: None, viewer_req: None,
+            modules: vec![], modules_key: 0, lib_modules: false, refocus: false, prop_label: None, open_req: None, more: false, lib_icons: None, find_text: String::new(), find_rect: None, viewer_req: None,
         }
     }
 
@@ -967,10 +984,73 @@ impl State {
 
     // ---- the view
 
+    /// Rotate, Flip and Delete for the selection, and Find net.
+    fn edit_items(&mut self, ui: &mut Ui) {
+        use crate::icons::Icon;
+        let some = !self.sel.is_empty();
+        if icon_button(ui, Icon::Rotate, None, "Rotate", some).on_hover_text("a quarter turn clockwise (R)").clicked() { self.rotate_selected(); self.refocus = true; }
+        if icon_button(ui, Icon::Flip, None, "Flip", some).on_hover_text("mirror left to right (F)").clicked() { self.flip_selected(); self.refocus = true; }
+        if ui.add_enabled(some, egui::Button::new("Delete")).on_hover_text("remove the selection (Delete)").clicked() { self.delete_selected(); self.refocus = true; }
+        ui.separator();
+        // Find net (GS-18b): Enter selects the net's wires, ports and labels and brings them into view
+        let cap = ui.label("Find net");
+        let te = ui.add(egui::TextEdit::singleline(&mut self.find_text).id(egui::Id::new(("simsch_find_net", self.doc.module.as_str()))).desired_width(110.0).hint_text("name, d or d[3:0]")).labelled_by(cap.id);
+        self.find_rect = Some(te.rect);
+        let te = te.on_hover_text("select a net by name (a bus name finds its taps and branches too) and show it");
+        if te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            let q = self.find_text.clone();
+            let f = self.find_net(&q);
+            self.toast = Some(if f.is_empty() { format!("no net named `{}`", q.trim()) } else { format!("net {} selected", f.join(", ")) });
+            self.refocus = true;
+        }
+    }
+
+    /// The library as pictures, two in a row; the name is in the tooltip. The input counts of a chosen gate are under it.
+    fn icon_library(&mut self, ui: &mut Ui, p: &Palette) {
+        ui.horizontal(|ui| {
+            ui.add_space(4.0);
+            if fold_button(ui, p, true).clicked() { self.lib_icons = Some(false); }
+            if !self.modules.is_empty() && ui.small_button("Mod.").on_hover_text("The project's modules, placed as blocks").clicked() { self.lib_icons = Some(false); self.lib_modules = true; }
+        });
+        if self.tool == Tool::Label {
+            ui.label(RichText::new("Net name").size(12.0));
+            ui.add(egui::TextEdit::singleline(&mut self.label_name).desired_width(LIB_W_ICONS - 12.0).hint_text("d[7:0]"));
+        }
+        if matches!(self.tool, Tool::Place(pr) if pr.multi_input()) {
+            let name = self.tool.title();
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                ui.add_space(4.0);
+                for n in simsch::MIN_INPUTS..=simsch::MAX_INPUTS {
+                    let b = ui.add(egui::Button::new(n.to_string()).selected(self.ghost_inputs == n).min_size(vec2(24.0, 22.0)));
+                    b.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{name} with {n} inputs")));
+                    if b.on_hover_text(format!("{name} with {n} inputs")).clicked() { self.ghost_inputs = n; self.refocus = true; }
+                }
+            });
+        }
+        egui::ScrollArea::vertical().id_salt("simsch_icons").show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+            for pair in library().chunks(2) {
+                ui.horizontal(|ui| {
+                    ui.add_space(3.0);
+                    for t in pair {
+                        let on = self.tool == *t;
+                        let (r, resp) = ui.allocate_exact_size(vec2(38.0, 30.0), Sense::click());
+                        resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, t.title()));
+                        if on { ui.painter().rect_filled(r, CornerRadius::same(4), p.accent_soft); } else if resp.hovered() || resp.has_focus() { ui.painter().rect_filled(r, CornerRadius::same(4), p.hover); }
+                        lib_icon(ui.painter(), Rect::from_center_size(r.center(), LIB_ICON), *t, self.ghost_inputs, &Ink { stroke: if on { p.accent } else { p.text }, fill: p.raised, text: p.dim, width: 1.2 });
+                        if resp.on_hover_text(t.title()).clicked() { self.set_tool(if on { Tool::Select } else { *t }); self.refocus = true; }
+                    }
+                });
+            }
+        });
+    }
+
     pub fn ui(&mut self, ui: &mut Ui, p: &Palette) -> Out {
         let mut out = Out::default();
         let edits0 = self.edits;
         // ---- toolbar
+        let compact = ui.available_width() < 700.0;
         ui.horizontal_wrapped(|ui| {
             if ui.selectable_label(self.tool == Tool::Select, "Select").on_hover_text("select, move and box-select (Esc)").clicked() { self.set_tool(Tool::Select); }
             if ui.selectable_label(self.tool == Tool::Wire, "Wire").on_hover_text("draw a wire: click, click for each corner, end on a pin or wire, Enter or a second click (W). A wire that ends on a bus takes one line of it: its label says which (D[1])").clicked() { self.set_tool(Tool::Wire); self.refocus = true; }
@@ -997,11 +1077,6 @@ impl State {
                 }
                 if ui.button("Hide values").on_hover_text("stop showing simulated values on the drawing").clicked() { self.sim = None; }
             }
-            let some = !self.sel.is_empty();
-            if icon_button(ui, Icon::Rotate, None, "Rotate", some).on_hover_text("a quarter turn clockwise (R)").clicked() { self.rotate_selected(); self.refocus = true; }
-            if icon_button(ui, Icon::Flip, None, "Flip", some).on_hover_text("mirror left to right (F)").clicked() { self.flip_selected(); self.refocus = true; }
-            if ui.add_enabled(some, egui::Button::new("Delete")).on_hover_text("remove the selection (Delete)").clicked() { self.delete_selected(); self.refocus = true; }
-            ui.separator();
             let (e, w) = (self.analysis.errors(), self.analysis.erc.len() - self.analysis.errors());
             let col = if e > 0 { p.err } else if w > 0 { p.warn } else { p.ok };
             let txt = if e + w == 0 { "Rule check: OK".to_string() } else { format!("Rule check: {e} error(s), {w} warning(s)") };
@@ -1009,32 +1084,30 @@ impl State {
             if !self.analysis.erc.is_empty() {
                 r.on_hover_ui(|ui| { for m in &self.analysis.erc { ui.label(RichText::new(format!("{} [{}] {}", m.sev.label(), m.id, m.text)).color(if m.sev == Sev::Error { p.err } else { p.warn })); } });
             }
-            ui.separator();
-            // Find net (GS-18b): Enter selects the net's wires, ports and labels and brings them into view
-            let cap = ui.label("Find net");
-            let te = ui.add(egui::TextEdit::singleline(&mut self.find_text).id(egui::Id::new(("simsch_find_net", self.doc.module.as_str()))).desired_width(110.0).hint_text("name, d or d[3:0]")).labelled_by(cap.id);
-            self.find_rect = Some(te.rect);
-            let te = te.on_hover_text("select a net by name (a bus name finds its taps and branches too) and show it");
-            if te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                let q = self.find_text.clone();
-                let f = self.find_net(&q);
-                self.toast = Some(if f.is_empty() { format!("no net named `{}`", q.trim()) } else { format!("net {} selected", f.join(", ")) });
-                self.refocus = true;
-            }
+            // a narrow pane keeps one row: the changes of a selection (all have keys) and Find net are behind "..." (review 2026-12-31)
+            if compact {
+                let more = self.more;
+                if icon_button(ui, Icon::More, more.then_some(p.accent), "More", true).on_hover_text("Rotate, Flip, Delete and Find net").clicked() { self.more = !more; }
+            } else { ui.separator(); self.edit_items(ui); }
         });
+        if compact && self.more { ui.horizontal_wrapped(|ui| self.edit_items(ui)); }
         ui.add_space(2.0);
         let area = ui.available_rect_before_wrap();
         let single = if self.sel.len() == 1 { self.sel.iter().next().copied() } else { None };
         let props_h = if single.is_some() { 34.0 } else { 0.0 };
-        let lib = Rect::from_min_max(area.min, pos2(area.min.x + LIB_W, area.max.y - props_h));
+        let folded = self.lib_icons.unwrap_or(compact);
+        let lib_w = if folded { LIB_W_ICONS } else { LIB_W };
+        let lib = Rect::from_min_max(area.min, pos2(area.min.x + lib_w, area.max.y - props_h));
         let canvas = Rect::from_min_max(pos2(lib.max.x + 4.0, area.min.y), pos2(area.max.x, (area.max.y - props_h).max(area.min.y + 40.0)));
         // ---- library
         ui.scope_builder(egui::UiBuilder::new().max_rect(lib), |ui| {
             ui.painter().rect_filled(lib, CornerRadius::same(3), p.panel);
             ui.add_space(4.0);
+            if folded { self.icon_library(ui, p); return; }
             ui.horizontal(|ui| {
+                if fold_button(ui, p, false).clicked() { self.lib_icons = Some(true); }
                 let lab = ui.label("Find");
-                ui.add(egui::TextEdit::singleline(&mut self.filter).desired_width(LIB_W - 16.0 - lab.rect.width()).hint_text("symbols and modules")).labelled_by(lab.id);
+                ui.add(egui::TextEdit::singleline(&mut self.filter).desired_width(LIB_W - 44.0 - lab.rect.width()).hint_text("symbols and modules")).labelled_by(lab.id);
             });
             // the project's modules are a second page of the list (one click away instead of below the symbols); a search shows both
             let searching = !self.filter.trim().is_empty();
@@ -1603,6 +1676,36 @@ mod tests {
         assert_eq!(library_matches("port"), vec![Tool::Port(Dir::Input), Tool::Port(Dir::Output)]);
         assert!(library_matches("and").contains(&Tool::Place(Prim::Nand)));
         assert_eq!(library_matches("").len(), 17);
+    }
+
+    /// The library folded to pictures: every symbol keeps its name for a screen reader, a click chooses it, and the names come back.
+    #[test]
+    fn the_library_folds_to_pictures() {
+        let mut r = Rig::new(sheet());
+        r.ctx.enable_accesskit();
+        fn named(r: &mut Rig) -> Vec<(String, Rect)> {
+            let mut v = vec![];
+            for _ in 0..3 {
+                r.t += 0.05;
+                let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1400.0, 800.0))), time: Some(r.t), focused: true, ..Default::default() };
+                let (st, p) = (&mut r.st, &r.p);
+                let o = r.ctx.run_ui(raw, |ui| { st.ui(ui, p); });
+                if let Some(u) = o.platform_output.accesskit_update { v = u.nodes.iter().filter_map(|(_, n)| { let b = n.bounds()?; n.label().map(|l| (l.to_string(), Rect::from_min_max(pos2(b.x0 as f32, b.y0 as f32), pos2(b.x1 as f32, b.y1 as f32)))) }).collect(); }
+            }
+            v
+        }
+        let at = |v: &[(String, Rect)], n: &str| v.iter().find(|x| x.0 == n).unwrap_or_else(|| panic!("{n}: {:?}", v.iter().map(|x| &x.0).collect::<Vec<_>>())).1.center();
+        let v = named(&mut r);
+        r.click(at(&v, "Show pictures only"));
+        let v = named(&mut r);
+        for t in library() { at(&v, t.title()); }
+        r.click(at(&v, Tool::Place(Prim::Xor).title()));
+        assert!(r.st.tool == Tool::Place(Prim::Xor));
+        let v = named(&mut r);
+        r.click(at(&v, &format!("{} with 3 inputs", Tool::Place(Prim::Xor).title())));
+        assert_eq!(r.st.ghost_inputs, 3);
+        r.click(at(&v, "Show the names of the symbols"));
+        at(&named(&mut r), "Show pictures only");
     }
 
     #[test]

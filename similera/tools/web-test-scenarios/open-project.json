@@ -1,0 +1,45 @@
+{
+  "name": "open-project: the Open Project window lists the projects kept in the browser, says what each one is, opens one by mouse and by keyboard; phone 390x844",
+  "comment": "Copyright (c) 2026 Sajid Muhaimin Choudhury. Licensed under the Apache License, Version 2.0. Coordinates: CSS px of the layout of feature/1.1.0-alpha (2026-12-29, phase 3b) at 1440x900.",
+  "allow": [],
+  "viewports": [
+    {"name": "desktop-1440x900", "width": 1440, "height": 900, "steps": [
+      {"screenshot": "start"},
+      {"click": [98, 114], "note": "Home ribbon > Open, before any project was made"},
+      {"wait": 800},
+      {"screenshot": "open-empty", "expectChange": true},
+      {"key": "Escape"}, {"wait": 400},
+      {"click": [180, 133], "note": "Home ribbon > Welcome"}, {"wait": 500},
+      {"scroll": [760, 450, 100]},
+      {"click": [656, 460], "note": "MINI-CPU card"}, {"wait": 800},
+      {"click": [1054, 700], "note": "Create"}, {"wait": 2500},
+      {"screenshot": "title-mini-cpu", "region": [280, 6, 420, 30]},
+      {"click": [38, 114], "note": "Home ribbon > New: the default project"}, {"wait": 800},
+      {"click": [1054, 700], "note": "Next"}, {"wait": 500}, {"click": [1054, 700]}, {"wait": 500}, {"click": [1054, 700]}, {"wait": 500}, {"click": [1054, 700]}, {"wait": 500}, {"click": [1054, 700]}, {"wait": 800},
+      {"click": [1054, 700], "note": "Create"}, {"wait": 2500},
+      {"screenshot": "title-second", "region": [280, 6, 420, 30], "unlike": "title-mini-cpu", "minChange": 1, "note": "the second project is open"},
+      {"click": [98, 114], "note": "Home ribbon > Open"}, {"wait": 800},
+      {"screenshot": "open-two", "expectChange": true, "note": "two projects, the first one described on the right"},
+      {"screenshot": "detail-first", "region": [745, 230, 360, 320]},
+      {"click": [500, 361], "note": "the second row: MINI-CPU"}, {"wait": 500},
+      {"screenshot": "detail-second", "region": [745, 230, 360, 320], "unlike": "detail-first", "minChange": 0.5},
+      {"click": [1066, 717], "note": "Open"}, {"wait": 1500},
+      {"screenshot": "title-opened", "region": [280, 6, 420, 30], "like": "title-mini-cpu", "maxChange": 0.5, "note": "MINI-CPU is open again"},
+      {"click": [98, 114], "note": "Home ribbon > Open; now by keyboard"}, {"wait": 800},
+      {"key": "ArrowDown"}, {"wait": 400},
+      {"key": "Enter"}, {"wait": 1500},
+      {"screenshot": "title-by-keys", "region": [280, 6, 420, 30], "like": "title-second", "maxChange": 0.5, "note": "the second project is open again"},
+      {"expectStore": "^/home/similera/projects/mini_cpu/similera\\.proj$"},
+      {"expectNoError": true}
+    ]},
+    {"name": "phone-390x844", "width": 390, "height": 844, "dsf": 1, "mobile": true, "touch": true,
+     "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Mobile Safari/537.36 EdgA/151.0.0.0", "steps": [
+      {"screenshot": "start"},
+      {"tap": [43, 114], "note": "Home ribbon > Project"}, {"wait": 600},
+      {"screenshot": "project-menu", "expectChange": true},
+      {"tap": [60, 180], "note": "Open"}, {"wait": 800},
+      {"screenshot": "open-window", "expectChange": true},
+      {"expectNoError": true}
+    ]}
+  ]
+}

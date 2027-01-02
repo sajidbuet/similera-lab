@@ -99,6 +99,16 @@ fn tool_list(t: &Tools) -> Vec<(&'static str, PathBuf, bool, Vec<&'static str>, 
     ]
 }
 
+/// The build tools of the Tang Nano boards, in the bundle's `gowin` folder: (key, title, program, arguments).
+fn gowin_tools(root: &Path) -> Vec<(&'static str, &'static str, PathBuf, Vec<String>)> {
+    let g = root.join("gowin");
+    let pack = g.join("gowin_pack.py").display().to_string();
+    vec![
+        ("tool.gowin-nextpnr", "nextpnr-himbaechel for the Tang Nano boards", g.join("nextpnr-himbaechel.exe"), vec!["-V".into()]),
+        ("tool.gowin-pack", "gowin_pack (bitstream of the Tang Nano boards)", g.join("python3.exe"), vec!["-I".into(), "-B".into(), "-W".into(), "ignore".into(), pack, "--help".into()]),
+    ]
+}
+
 /// Runs a tool with `args`, stops it after 5 s. `(started, first output line)`.
 pub fn probe(exe: &Path, args: &[&str]) -> (bool, String) {
     let a: Vec<String> = args.iter().map(|s| s.to_string()).collect();
@@ -182,6 +192,23 @@ pub fn run_with(o: &Opts, sink: &mut dyn FnMut(Check)) -> Report {
         }
     }
 
+    // 2b. the tools of the Gowin family: needed for a project of that family; without the folder and such a project there is nothing to say
+    let gowin = pack::chip_of(&part).is_some();
+    if gowin || root.join("gowin").fs_is_dir() {
+        for (key, title, exe, args) in gowin_tools(&root) {
+            let a: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+            let bad = if gowin { Status::Fail } else { Status::Warn };
+            let fix = "Designs for the Tang Nano boards cannot be built without it; other boards are not affected. Copy the folder gowin back into the tool bundle.";
+            let c = if !exe.fs_is_file() { ck("DOC-001", key, title, bad, format!("not found at {}", exe.display()), fix, gowin) }
+                else { match probe(&exe, &a) {
+                    (true, l) if key == "tool.gowin-pack" && !l.starts_with("usage") => ck("DOC-002", key, title, bad, format!("found, but it does not start: {l}"), fix, gowin),
+                    (true, l) => ck("", key, title, Status::Ok, if key == "tool.gowin-pack" { "starts".to_string() } else { l }, "", gowin),
+                    (false, l) => ck("DOC-002", key, title, bad, format!("found, but it does not start: {l}"), fix, gowin),
+                } };
+            put(c, &mut rep, sink);
+        }
+    }
+
     // 3. TEMP / TMP
     let tmp = ["TEMP", "TMP"].iter().map(|k| (*k, std::env::var(k).ok())).collect::<Vec<_>>();
     let missing: Vec<&str> = tmp.iter().filter(|(_, v)| v.as_deref().map_or(true, |p| !Path::new(p).fs_is_dir())).map(|(k, _)| *k).collect();
@@ -193,11 +220,11 @@ pub fn run_with(o: &Opts, sink: &mut dyn FnMut(Check)) -> Report {
     }
 
     // 4. chip databases against the hashes recorded in the pack
-    match pack::DevicePack::parse(pack::ARTIX7_PACK_JSON) {
+    for json in [pack::ARTIX7_PACK_JSON, pack::GOWIN_PACK_JSON] { match pack::DevicePack::parse(json) {
         Ok(p) => {
             for c in &p.chipdbs {
                 let f = tools.chipdb_dir.join(base_of_file(&c.file));
-                let needed = c.id.contains(&base);
+                let needed = p.part(&part).map_or(p.xray_db.is_some() && c.id.contains(&base), |d| d.chipdb == c.id);
                 let key = format!("chipdb.{}", c.id);
                 let title = format!("Chip database {}", base_of_file(&c.file));
                 match pack::sha256_file(&f) {
@@ -210,10 +237,10 @@ pub fn run_with(o: &Opts, sink: &mut dyn FnMut(Check)) -> Report {
             }
         }
         Err(e) => put(ck("DOC-004", "chipdb", "Chip databases", Status::Warn, format!("the built-in pack could not be read: {e}"), "This is a program error: please report it.", false), &mut rep, sink),
-    }
+    } }
 
-    // 5. X-Ray data of the part
-    {
+    // 5. X-Ray data of the part (a family whose pack names none has none)
+    if !gowin {
         let dirs = [tools.prjxray.join(&base), tools.prjxray.join(&part)];
         let miss: Vec<String> = dirs.iter().filter(|d| !d.fs_is_dir()).map(|d| d.display().to_string()).collect();
         if miss.is_empty() { put(ck("", "xray", "X-Ray data", Status::Ok, format!("{} (part {part})", tools.prjxray.display()), "", true), &mut rep, sink); }

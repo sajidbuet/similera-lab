@@ -10,6 +10,9 @@
 // - an output with an effective divide of 1 runs at the VCO frequency (at least 600 MHz); it is assumed unused (instances written by a wizard
 //   leave the unused outputs at the default divide of 1) and held low, which keeps Icarus from spending its time on it; the log says so;
 // - CLKFBOUT is the input clock itself when DIVCLK_DIVIDE is 1 (cheaper to simulate), else a generated f_in / D clock;
+// - the Gowin PLLs (rPLL, PLLVR: 2.0.0) use the same clock core: VCO = f_in * (FBDIV_SEL + 1) * ODIV_SEL / (IDIV_SEL + 1), CLKOUT = VCO / ODIV_SEL,
+//   CLKOUTP the same with the phase PSDA_SEL * 22.5 degrees, CLKOUTD = CLKOUT / DYN_SDIV_SEL, CLKOUTD3 = CLKOUT / 3; the limits of the VCO are the
+//   ones of Apicula's gowin_pll.py for the chips of the Tang Nano boards (GW1NR-9 and GW1NSR-4C C6/I5, GW1NZ-1 C6/I5, GW2AR-18 C8/I7), chosen by DEVICE; dividers set through inputs, bypasses, fine delays and duty settings are not modelled;
 // - not modelled: CLKFBIN (assumed wired to CLKFBOUT, directly or through a BUFG), CLKFBOUT_PHASE, jitter, bandwidth, spread spectrum, the
 //   dynamic reconfiguration port (DRDY answers one DCLK after DEN, DO reads 0) and the fine phase shift (PSDONE answers one PSCLK after PSEN,
 //   the phase does not move). CLKINSTOPPED and CLKFBSTOPPED stay 0.
@@ -22,8 +25,8 @@ pub const LOCK_EDGES: u32 = 64;
 
 /// The models this module has, by primitive name (the clock core is added when one of the MMCM/PLL models is). `similera_qspi_flash` is not a
 /// primitive: it is the Quad-SPI flash model a student's own testbench may instantiate (report 67 section 3.7), added the same way.
-pub const PRIMS: [&str; 17] = ["MMCME2_BASE", "MMCME2_ADV", "PLLE2_BASE", "PLLE2_ADV", "BUFG", "BUFGCE", "BUFGMUX", "BUFH", "BUFR", "IBUF", "IBUFG", "OBUF", "XADC",
-    "STARTUPE2", "ODDR", QSPI_FLASH, ETH_PHY];
+pub const PRIMS: [&str; 19] = ["MMCME2_BASE", "MMCME2_ADV", "PLLE2_BASE", "PLLE2_ADV", "BUFG", "BUFGCE", "BUFGMUX", "BUFH", "BUFR", "IBUF", "IBUFG", "OBUF", "XADC",
+    "STARTUPE2", "ODDR", QSPI_FLASH, ETH_PHY, "rPLL", "PLLVR"];
 /// The flash model's module for students' testbenches.
 pub const QSPI_FLASH: &str = "similera_qspi_flash";
 /// The Ethernet PHY's module for students' testbenches (report 68 section 3.11).
@@ -220,7 +223,7 @@ pub fn convert_monitor(text: &str) -> Result<(String, Vec<String>), String> {
 }
 
 /// Does a design with these primitives need the clock core (an MMCM or a PLL)?
-pub fn has_clock_core(prims: &[&str]) -> bool { prims.iter().any(|p| p.starts_with("MMCM") || p.starts_with("PLL")) }
+pub fn has_clock_core(prims: &[&str]) -> bool { prims.iter().any(|p| p.starts_with("MMCM") || p.starts_with("PLL") || *p == "rPLL") }
 
 /// Verilog text of the models of `prims` (with the clock core when needed); empty when `prims` is. The XADC, if any, reads fixed values.
 pub fn models(prims: &[&str]) -> String { models_with(prims, CORE, &XadcCfg::default(), false) }
@@ -345,6 +348,8 @@ fn models_with(prims: &[&str], core: &str, x: &XadcCfg, harness: bool) -> String
         if *p == QSPI_FLASH { o.push_str(&qspi_flash_text()); continue; }
         if *p == ETH_PHY { o.push_str(&crate::boardsim::parts::eth_plain_text()); continue; }
         if *p == "ODDR" { o.push_str(ODDR); continue; }
+        if *p == "rPLL" { o.push_str(&GOWIN_PLL.replace("@NAME@", p).replace("@VREN@", "")); continue; }
+        if *p == "PLLVR" { o.push_str(&GOWIN_PLL.replace("@NAME@", p).replace("@VREN@", ", input VREN")); continue; }
         o.push_str(match *p {
             "MMCME2_BASE" => MMCME2_BASE, "MMCME2_ADV" => MMCME2_ADV, "PLLE2_BASE" => PLLE2_BASE, "PLLE2_ADV" => PLLE2_ADV,
             "BUFG" => BUFG, "BUFGCE" => BUFGCE, "BUFGMUX" => BUFGMUX, "BUFH" => BUFH, "BUFR" => BUFR, "IBUF" => IBUF, "IBUFG" => IBUFG, "OBUF" => OBUF,
@@ -672,6 +677,35 @@ module PLLE2_ADV #(
     always @(posedge DCLK) drdy <= (DEN === 1'b1);
     assign DRDY = drdy;
     assign DO = 16'h0000;
+endmodule
+"#;
+
+/// The PLL of the Gowin GW1N family (`rPLL`; `PLLVR` is the same with VREN).
+const GOWIN_PLL: &str = r#"
+module @NAME@ #(
+    parameter FCLKIN = "100.0", parameter DYN_IDIV_SEL = "false", parameter integer IDIV_SEL = 0, parameter DYN_FBDIV_SEL = "false", parameter integer FBDIV_SEL = 0,
+    parameter DYN_ODIV_SEL = "false", parameter integer ODIV_SEL = 8, parameter [8*4-1:0] PSDA_SEL = "0000", parameter DYN_DA_EN = "false", parameter DUTYDA_SEL = "1000",
+    parameter CLKOUT_FT_DIR = 1'b1, parameter CLKOUTP_FT_DIR = 1'b1, parameter integer CLKOUT_DLY_STEP = 0, parameter integer CLKOUTP_DLY_STEP = 0,
+    parameter CLKFB_SEL = "internal", parameter CLKOUT_BYPASS = "false", parameter CLKOUTP_BYPASS = "false", parameter CLKOUTD_BYPASS = "false",
+    parameter integer DYN_SDIV_SEL = 2, parameter CLKOUTD_SRC = "CLKOUT", parameter CLKOUTD3_SRC = "CLKOUT", parameter DEVICE = "GW1N-1"
+) (
+    output CLKOUT, output CLKOUTP, output CLKOUTD, output CLKOUTD3, output LOCK,
+    input CLKIN, input CLKFB, input [5:0] FBDSEL, input [5:0] IDSEL, input [5:0] ODSEL, input [3:0] DUTYDA, input [3:0] PSDA, input [3:0] FDLY, input RESET, input RESET_P@VREN@
+);
+    wire [6:0] o;
+    // the digits "0101" of PSDA_SEL: steps of 22.5 degrees
+    localparam integer PH = PSDA_SEL[24] * 8 + PSDA_SEL[16] * 4 + PSDA_SEL[8] * 2 + PSDA_SEL[0];
+    // the limits of the chip (Tang Nano 1K; 20K; else 9K and 4K)
+    localparam integer NZ = DEVICE == "GW1NZ-1" || DEVICE == "GW1NZ-1C", A18 = DEVICE == "GW2A-18" || DEVICE == "GW2A-18C" || DEVICE == "GW2AR-18" || DEVICE == "GW2AR-18C";
+    similera_clk_core #(.NAME("@NAME@"), .MULT((FBDIV_SEL + 1) * ODIV_SEL), .DIVCLK(IDIV_SEL + 1),
+        .D0(ODIV_SEL), .D1(ODIV_SEL), .D2(ODIV_SEL * DYN_SDIV_SEL), .D3(ODIV_SEL * 3), .P1(PH * 22.5), .NOUT(4), .VCO_MIN(A18 ? 500.0 : 400.0), .VCO_MAX(A18 ? 1250.0 : NZ ? 800.0 : 1200.0))
+        c (.clkin(CLKIN), .rst(RESET === 1'b1 || RESET_P === 1'b1), .out(o), .fb(), .locked(LOCK));
+    assign {CLKOUT, CLKOUTP, CLKOUTD, CLKOUTD3} = {o[0], o[1], o[2], o[3]};
+    initial begin
+        $display("SIMILERA @NAME@ %m: CLKOUT0 to CLKOUT3 in the lines of this PLL are CLKOUT, CLKOUTP, CLKOUTD and CLKOUTD3");
+        if (DYN_IDIV_SEL == "true" || DYN_FBDIV_SEL == "true" || DYN_ODIV_SEL == "true" || CLKOUT_BYPASS == "true" || CLKOUTP_BYPASS == "true" || CLKOUTD_BYPASS == "true")
+            $display("SIMILERA warning: @NAME@ %m: dividers set through inputs and bypasses are not modelled; the clocks follow IDIV_SEL, FBDIV_SEL and ODIV_SEL");
+    end
 endmodule
 "#;
 

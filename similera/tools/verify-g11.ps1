@@ -89,17 +89,17 @@ try {
 
     # W1: Find "2" + Enter (real keys) moves cursor A to the first time the state is 2 (S_EXEC)
     $a0 = Sim-Field 'A'
-    $fv = Find-El '^Find value$'
+    $fv = Wave-MenuItem '^Find$' '^Find value$'
     $how = 'real'
     if ($fv) { [void](Click $fv); Start-Sleep -Milliseconds 300; $how = Send-Key '2'; [void](Send-Key 'enter') }
     [void](Wait-For { (Sim-Field 'A') -ne $a0 } 4)
     $a1 = Sim-Field 'A'
     Row 'Find value: 2, Enter (real keys)' 'cursor A moves from Some(0.0) to a later time' "field=$([bool]$fv) A $a0 -> $a1" ($fv -and $a1 -ne $a0 -and $a1 -match '^Some\(\d') $how
-    $mk = Find-El '^\+ Marker$'
+    [void](Send-Key 'esc'); $mk = Wave-MenuItem '^Markers$' '^\+ Marker$'
     if ($mk) { [void](Click $mk) }
     [void](Wait-For { (Sim-Field 'markers') -eq '1' } 3)
     Row '+ Marker (real click)' 'markers=1' "button=$([bool]$mk) markers=$(Sim-Field 'markers')" ($mk -and (Sim-Field 'markers') -eq '1') 'real'
-    $ln = Find-El '^Link$'
+    [void](Send-Key 'esc'); $ln = Wave-Control '^Link$'
     if ($ln) { [void](Click $ln) }
     [void](Wait-For { (Sim-Field 'link') -eq '1' } 3)
     Row 'Link (real click)' 'link=1' "button=$([bool]$ln) link=$(Sim-Field 'link')" ($ln -and (Sim-Field 'link') -eq '1') 'real'
@@ -124,7 +124,7 @@ try {
     Row 'state row + zero_flag: click, Ctrl+click, right-click > Combine 2 selected into a bus (real clicks)' 'derived=1; a 3-bit row vbus1 (hex)' "sel_rows=$selr menu_item=$([bool]$cmb) derived $d0 -> $(Sim-Field 'derived') vbus1_row=$vb" ($cmb -and (Sim-Field 'derived') -eq '1' -and $vb) 'real'
 
     # W2: Expression... (real click), "pc + 1" typed with real keys, Add row (real click)
-    $ex = Find-El '^Expression\.\.\.$'
+    $ex = Wave-MenuItem '^Add signals$' '^Expression\.\.\.$'
     $how = 'real'; $txt = $null; $add = $null
     if ($ex) { [void](Click $ex); Start-Sleep -Milliseconds 600; $txt = Find-El '^Expression text$' }
     if ($txt) {
@@ -142,7 +142,7 @@ try {
     $shot3 = Shot 'g11-expr'
 
     # W5 (part 3): Hierarchy... (real click), filter "u_alu" (real keys), click y [7:0] (real click): the row dut.u_alu.y is added
-    $hb = Find-El '^Hierarchy\.\.\.$'
+    $hb = Wave-MenuItem '^Add signals$' '^Hierarchy\.\.\.$'
     $how = 'real'; $hf = $null; $yi = $null
     if ($hb) { [void](Click $hb); Start-Sleep -Milliseconds 700; $hf = Find-El '^Hierarchy filter$' }
     if ($hf) {
@@ -161,7 +161,7 @@ try {
     Start-Sleep -Milliseconds 400
 
     # W3 (part 4): Compare with VCD... (real click) on a copy of the run's VCD with one value of acc changed (the file is named by SIMILERA_CMP_VCD)
-    $cmpb = Find-El '^Compare with VCD\.\.\.$'
+    $cmpb = Wave-Control '^Compare with VCD\.\.\.$'
     if ($cmpb) { [void](Click $cmpb) }
     [void](Wait-For { (Sim-Line) -match '(?:^|\s)acc \(compared\)' -or (Sim-Line) -match 'acc_\(compared\)' } 5)
     Start-Sleep -Milliseconds 600
@@ -171,7 +171,7 @@ try {
     $acc = $l -match '(?:^|\s)acc\s\(compared\)/hex='
     $shot5 = Shot 'g11-compare'
     Row 'Compare with VCD... (real click; the file by SIMILERA_CMP_VCD)' 'compared rows (acc (compared) among them); at least one difference marker (cmp_marks)' "chip=$([bool]$cmpb) compared_rows=$crow acc_compared=$acc cmp_marks=$cm" ($cmpb -and $crow -gt 0 -and $acc -and [int]$cm -ge 1) 'real'
-    $clr = Find-El '^Clear comparison$'
+    $clr = Wave-MenuItem '^Comparison$' '^Clear comparison$'
     if ($clr) { [void](Click $clr) }
     Start-Sleep -Milliseconds 500
     $after = ((Sim-Line) -split ' ' | Where-Object { $_ -match '^\(compared\)' }).Count

@@ -111,15 +111,59 @@ pub fn top_params(text: &str, module: &str) -> Vec<(String, String)> {
     }).collect()
 }
 
+/// A6 "Speed up": how many times sooner the shortened counters run over.
+pub const SPEED_UP: i64 = 64;
+
+/// A6: simulation-only values that shorten the counters of `module` 64 times, for parameters that are clearly the length of a slow counter
+/// (`SLOW_BITS = 22` -> 16, `DEBOUNCE_CYCLES = 1_000_000` -> 15625, and any `N` with `reg [N-1:0] cnt` and `cnt <= cnt + 1`). Short counters stay
+/// (display scan, serial clocks, baud rates), and so does every parameter that sets the width of a port. All are shortened by the same factor, so
+/// their proportions stay. Empty: the design has no such parameter.
+pub fn speed_up(text: &str, module: &str) -> Vec<(String, String)> {
+    let clean: String = text.lines().map(|l| l.split("//").next().unwrap_or("")).collect::<Vec<_>>().join("\n");
+    let words = |t: &str| -> Vec<String> { t.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map(|x| x.to_string()).collect() };
+    // the module's own text: parameters, then ports, then body
+    let Some(at) = clean.find(&format!("module {module}")) else { return vec![] };
+    let own = &clean[at..]; let own = &own[..own.find("endmodule").unwrap_or(own.len())];
+    let (head, body) = own.split_at(own.find(';').unwrap_or(own.len()));
+    // the ports are what follows the parameter list: from the first direction word
+    let ports = ["input", "output", "inout"].iter().filter_map(|d| head.find(d)).min().map_or("", |i| &head[i..]);
+    let in_ports = words(ports);
+    let tight: String = body.chars().filter(|c| !c.is_whitespace()).collect();
+    let counts = |name: &str| -> bool {
+        let pat = format!("[{name}-1:0]");
+        tight.match_indices(&pat).any(|(i, _)| {
+            let decl = tight[i + pat.len()..].split(';').next().unwrap_or("");
+            decl.split(',').map(|d| d.split('=').next().unwrap_or("")).filter(|d| ident_ok(d)).any(|d| tight.contains(&format!("{d}<={d}+")))
+        })
+    };
+    top_params(text, module).into_iter().filter_map(|(n, d)| {
+        if in_ports.contains(&n) { return None; }
+        let v = crate::project::eval_expr(&d, &[])?;
+        let up = n.to_ascii_uppercase(); let parts: Vec<&str> = up.split('_').collect();
+        let has = |l: &[&str]| parts.iter().any(|x| l.contains(x));
+        let slow = has(&["SLOW", "DEBOUNCE", "TICK", "TICKS", "BLINK", "PRESCALE", "PRESCALER", "DIV", "DIVIDER", "COUNT", "COUNTER", "CNT", "DELAY"]) && !has(&["HZ", "BAUD", "UART", "SCAN", "POLL"]);
+        let bits = has(&["BITS", "WIDTH", "W"]);
+        if (18..=48).contains(&v) && ((slow && bits) || counts(&n)) { return Some((n, (v - SPEED_UP.trailing_zeros() as i64).to_string())); }
+        if v >= 100_000 && slow && !bits { return Some((n, (v / SPEED_UP).to_string())); }
+        None
+    }).collect()
+}
+
 /// Map a project's top-level port bits to the board's resources through its XDC (GS-21: by pin, not by name).
 pub fn map(p: &Project, b: &BoardPack) -> BoardMap {
+    // the circuit on the virtual breadboard is part of the top module the simulation runs (`breadboard::verilog`)
+    match crate::breadboard::verilog::applied(p, b) {
+        None => {}
+        Some(Ok(a)) => { let mut m = map(&a.project, &a.pack); m.unmapped.retain(|x| !a.inside.contains(x)); m.notes.extend(a.notes); return m; }
+        Some(Err(e)) => { let mut q = p.clone(); q.dir = Default::default(); let mut m = map(&q, b); m.notes.push(e); return m; }
+    }
     let ports = top_ports(p);
     let t = PinTable::from_project(p, b);
     let mut m = map_table(&p.top, ports, &t, b);
     m.prims = prims_of(p);
     m.vcd_clocks = p.get(VCD_CLOCKS_KEY).map_or(false, |v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"));
     let xdc =p.get("constraints").and_then(|c| p.docs.iter().find(|d| d.name == c)).or_else(|| p.docs.iter().find(|d| d.kind == Kind::Constraint));
-    m.pullups = crate::board::xdc_pullups(xdc.map_or("", |d| d.text.as_str())).iter().map(|n| internal_name(&t, n)).collect();
+    m.pullups = xdc.map(|d| crate::board::pullups(&d.name, &d.text)).unwrap_or_default().iter().map(|n| internal_name(&t, n)).collect();
     // the PS/2 lines are open drain and the board has no pull-ups on them (report 62): the design's constraints must set PULLUP
     let missing: Vec<String> = parts::first(&m, "ps2-hid").map_or(vec![], |b| ["clk", "data"].iter().filter_map(|r| b.bit(r)).filter(|x| !m.pullups.contains(*x)).map(|x| x.to_string()).collect());
     for x in missing { m.notes.push(format!("warning: `{x}` has no PULLUP in the constraints file: on the board this PS/2 line would float (add `set_property PULLTYPE PULLUP [get_ports {x}]`); the simulation pulls it up")); }
@@ -199,11 +243,13 @@ fn map_table(top: &str, ports: Vec<Port>, t: &PinTable, b: &BoardPack) -> BoardM
 
 // ------------------------------------------------------------------------------------------------------------------------- basic parts
 /// The board resource groups (`board.json` `group`) the browser's board simulation keeps (author 2026-12-23): the 16 LEDs, the seven-segment
-/// display, the push buttons, the CPU reset button, the slide switches, and the clock. Every other part (the RGB LEDs, VGA, audio, microphone,
-/// Ethernet, PS/2, microSD, Quad-SPI flash, the sensors, the Pmod headers, the USB-UART) is left out.
-pub const BASIC_GROUPS: &[&str] = &["leds", "7_segment_display", "buttons", "cpu_reset_button", "switches", "clock_signal"];
-/// The part models kept with them (the PC's arrow keys press the buttons; it has no model in the testbench).
-pub const BASIC_PART_MODELS: &[&str] = &["arrow-keys"];
+/// display, the push buttons, the CPU reset button, the slide switches, and the clock; since 2.0.0 the RGB LEDs, the USB-UART and the VGA picture too
+/// (author 2026-12-31, DEC-142). Every other part (audio, microphone,
+/// Ethernet, PS/2, microSD, Quad-SPI flash, the sensors, the Pmod headers) is left out.
+pub const BASIC_GROUPS: &[&str] = &["leds", "rgb_leds", "7_segment_display", "buttons", "cpu_reset_button", "switches", "clock_signal", "usb_rs232_interface", "usb_uart", "vga_connector"];
+/// The part models kept with them: the PC's arrow keys press the buttons, and `uart` names the serial lines for the Serial Monitor (neither has a
+/// model in the testbench); `vga` captures the picture (Celox has the same monitor in web/js/fast/vga.js).
+pub const BASIC_PART_MODELS: &[&str] = &["arrow-keys", "uart", "vga"];
 
 /// A resource group in words, for the line that names what is not simulated.
 pub fn group_words(group: &str) -> String {
@@ -222,9 +268,13 @@ pub fn group_words(group: &str) -> String {
 /// the testbench ties it there), the parts other than `BASIC_PART_MODELS` are dropped (none of their models is in the testbench) and the notes
 /// about them go. A design that uses a left-out part still simulates; its lines are not drawn or driven.
 pub fn basic(m: &BoardMap, b: &BoardPack) -> BoardMap {
-    let keep = |res: &str| b.by_id(res).map_or(false, |r| BASIC_GROUPS.contains(&r.group.as_str()));
+    // a breadboard's parts are simulated in the browser too, and with them the header pins
+    let bb = m.bits.iter().any(|x| x.res.starts_with("bb:"));
+    let keep = |res: &str| res.starts_with("bb:") || b.by_id(res).map_or(false, |r| BASIC_GROUPS.contains(&r.group.as_str()) || bb && (r.group == "pins" || r.group.starts_with("pmod_header_") && r.group != "pmod_header_jxadc"));
     let mut o = m.clone();
-    o.left_out = m.bits.iter().filter(|x| !keep(&x.res)).map(|x| (x.bit.clone(), x.input && idle_level(m, &x.res), group_words(b.by_id(&x.res).map_or("", |r| r.group.as_str())))).collect();
+    // a line with a pull-up (I2C) and a PS/2 line without a keyboard's frame rest high as well
+    let high = |res: &str| idle_level(m, res) || parts::claims(m, res).any(|(_, k, r)| r.pull_up || k.name == "ps2-hid");
+    o.left_out = m.bits.iter().filter(|x| !keep(&x.res)).map(|x| (x.bit.clone(), x.input && high(&x.res), group_words(b.by_id(&x.res).map_or("", |r| r.group.as_str())))).collect();
     o.bits.retain(|x| keep(&x.res));
     o.parts.retain(|d| BASIC_PART_MODELS.contains(&d.model.as_str()));
     // the notes of `map` are about the parts (pull-ups, the card, the flash, the PHY, the XADC) but those of reading the XDC
@@ -240,7 +290,7 @@ pub fn left_out_text(m: &BoardMap) -> Option<String> {
     for (_, _, w) in &m.left_out { if !parts.contains(w) { parts.push(w.clone()); } }
     let bits: Vec<&str> = m.left_out.iter().map(|x| x.0.as_str()).filter(|b| !b.is_empty()).collect();
     let list = if bits.len() <= 6 { bits.join(", ") } else { format!("{} and {} more", bits[..6].join(", "), bits.len() - 6) };
-    Some(format!("Not simulated in the browser: {}{}. SIMILERA Web simulates the LEDs, the seven-segment display, the buttons and the slide switches; inputs of the other parts are held at their idle level, outputs are not shown. The desktop SIMILERA simulates every part.",
+    Some(format!("Not simulated in the browser: {}{}. SIMILERA Web simulates the LEDs, the RGB LEDs, the seven-segment display, the buttons, the slide switches, the serial lines (Serial Monitor) and the VGA picture; inputs of the other parts are held at their idle level, outputs are not shown. The desktop SIMILERA simulates every part.",
                  parts.join(", "), if list.is_empty() { String::new() } else { format!(" ({list})") }))
 }
 
@@ -621,14 +671,14 @@ impl Timeline {
             if rx == 0 && ry == 0 && rz == 0 { return t; }
         }
     }
-    /// A mouse move of a live run at the live end `t_ns`: added to the last move when that one is still ahead of `t_ns` (not yet sent), has
+    /// A mouse move of a live run at the live end `t_ns`: added to the last move when that one is still ahead of `t_ns` (one at `t_ns` itself is already with the simulator: what is added to it would be lost), has
     /// the same buttons and stays within 255 counts (7 for the wheel), so that a fast hand does not queue moves far ahead of the run;
     /// otherwise a new move as `ps2_move`.
     pub fn ps2_move_live(&mut self, t_ns: u64, dx: i32, dy: i32, dz: i32, buttons: u8) -> u64 {
         if let Some(e) = self.ps2.iter_mut().rev().find(|e| e.1.is_packet()) {
             if let (t, Ps2Ev::Move { dx: x, dy: y, dz: z, buttons: b }) = (e.0, &mut e.1) {
                 let (nx, ny, nz) = (*x + dx, *y + dy, *z + dz);
-                if t >= t_ns && *b == buttons & 7 && nx.abs() <= PS2_MOVE_MAX && ny.abs() <= PS2_MOVE_MAX && (-PS2_WHEEL_MAX - 1..=PS2_WHEEL_MAX).contains(&nz) {
+                if t > t_ns && *b == buttons & 7 && nx.abs() <= PS2_MOVE_MAX && ny.abs() <= PS2_MOVE_MAX && (-PS2_WHEEL_MAX - 1..=PS2_WHEEL_MAX).contains(&nz) {
                     (*x, *y, *z) = (nx, ny, nz);
                     return t;
                 }
@@ -1685,8 +1735,10 @@ pub struct RunOpts {
     /// SIMILERA Web (author 2026-12-23): simulate only the LEDs, the seven-segment display, the buttons and the slide switches (`basic`);
     /// Icarus only, no netlist run
     pub basic: bool,
+    /// Phase 9h: a live run goes to Celox when the design is in its checked set, else to Icarus (`celox`); desktop only, engine Icarus
+    pub celox: bool,
 }
-impl Default for RunOpts { fn default() -> Self { RunOpts { vcd_cap: crate::simnet::DEFAULT_VCD_CAP, record: true, timeout: None, low_priority: false, netlist: None, coarse_wave: false, basic: false } } }
+impl Default for RunOpts { fn default() -> Self { RunOpts { vcd_cap: crate::simnet::DEFAULT_VCD_CAP, record: true, timeout: None, low_priority: false, netlist: None, coarse_wave: false, basic: false, celox: false } } }
 
 impl RunOpts {
     /// The VCD cap of a project: `board_vcd_cap_mb`, else `netlist_vcd_cap_mb` (the cap of DEC-28 shared with GS-14 b), else 200 MiB.
@@ -1749,7 +1801,7 @@ pub fn bsim_msg(id: &str, sev: crate::messages::Sev, text: String) -> crate::mes
 }
 
 /// One tool step with the cancel flag and (for `vvp`) a watcher on the VCD size; returns the result, the output lines and whether the cap was hit.
-fn watched(run: &mut Option<crate::runlog::Run>, tool: &str, exe: &Path, args: &[String], cwd: &Path, timeout: Option<std::time::Duration>,
+pub(crate) fn watched(run: &mut Option<crate::runlog::Run>, tool: &str, exe: &Path, args: &[String], cwd: &Path, timeout: Option<std::time::Duration>,
            cancel: Option<&std::sync::atomic::AtomicBool>, watch: Option<(&Path, u64)>, low: bool) -> (crate::exec::ExecResult, Vec<(String, Option<(u32, u32)>)>, bool) {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
@@ -1776,9 +1828,37 @@ fn watched(run: &mut Option<crate::runlog::Run>, tool: &str, exe: &Path, args: &
     (r, lines, capped.load(Ordering::Relaxed) || over)
 }
 
+/// The VGA pictures of a live run on the disk: at most this much (the window keeps its newest 256 MiB itself, but reads nothing while it is minimised).
+pub const LIVE_PICTURE_BYTES: u64 = 320 << 20;
+/// Deletes the oldest pictures of a live run, on a thread of its own until it is dropped.
+struct PictureSweep(std::sync::Arc<std::sync::atomic::AtomicBool>);
+impl PictureSweep {
+    fn start(dir: std::path::PathBuf, keep: u64) -> PictureSweep {
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)); let end = stop.clone();
+        std::thread::spawn(move || while !end.load(std::sync::atomic::Ordering::Relaxed) { sweep_pictures(&dir, keep); std::thread::sleep(std::time::Duration::from_millis(500)); });
+        PictureSweep(stop)
+    }
+}
+impl Drop for PictureSweep { fn drop(&mut self) { self.0.store(true, std::sync::atomic::Ordering::Relaxed); } }
+/// Deletes the oldest pictures `f<n>.txt` until the others have at most `keep` bytes; the newest one stays (it may be being written). The numbers can
+/// have gaps: Celox counts the pictures that it does not write.
+pub fn sweep_pictures(dir: &Path, keep: u64) {
+    let Ok(rd) = crate::fsx::read_dir(dir) else { return };
+    let mut f: Vec<(u64, u64)> = rd.flatten().filter_map(|e| Some((e.file_name().to_str()?.strip_prefix('f')?.strip_suffix(".txt")?.parse().ok()?, e.metadata().ok()?.len()))).collect();
+    f.sort_unstable(); let mut sum: u64 = f.iter().map(|x| x.1).sum();
+    for (n, bytes) in f.iter().take(f.len().saturating_sub(1)) { if sum <= keep { break; } if crate::fsx::remove_file(vga_file(dir, *n)).is_ok() { sum -= bytes; } }
+}
+
 /// Generate the testbench, compile it with the project's design sources and run it (GS-21 slice a, replay mode). The testbench and the VCD go
 /// to the project's build folder (`board_tb.v`, `board.vcd`); the run is recorded in a run folder. Never touches a board.
 pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::Tools, o: &RunOpts, cancel: Option<&std::sync::atomic::AtomicBool>, log: &mut dyn FnMut(&str)) -> Result<BoardRun, String> {
+    if let Some(a) = crate::breadboard::verilog::applied(p, b) {
+        let a = a?;
+        if o.netlist.is_some() { return Err("the mapped netlist is not simulated together with the breadboard: take breadboard.json out of the project for that run".into()); }
+        crate::breadboard::verilog::write(&a)?;
+        log("  the circuit on the breadboard is simulated with the design (build/breadboard_top.v)");
+        return run(&a.project, &a.pack, spec, tools, o, cancel, log);
+    }
     use crate::messages::{Parser, Sev};
     let cfg = crate::flow::Cfg::from_project(p, tools);
     let m = if o.basic { basic(&map(p, b), b) } else { map(p, b) };
@@ -1795,7 +1875,6 @@ pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::To
     // G-13: the netlist run keeps its own files, so that the RTL run of the same stimulus stays for the compare
     let net = o.netlist.is_some();
     if net && spec.engine == Engine::Verilator { return Err("the netlist run uses Icarus: choose the Icarus engine".into()); }
-    if net && !spec.overrides.is_empty() { return Err("parameter overrides cannot be used on the mapped netlist: it is built with the parameters of the source".into()); }
     if net && !prims_of(p).is_empty() { return Err(format!("the design uses {}; the board simulator models them only for the RTL run, so the netlist run is not offered for it", prims_of(p).join(", "))); }
     // G-12: forcing needs a live Icarus run (the Verilator program is compiled once, without the forced signals)
     if !spec.forces.is_empty() {
@@ -1953,8 +2032,24 @@ pub fn run(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::To
         finish(&run, false); res.exit = 1; return Ok(res);
     }
     log(&format!("  compiled ({:.1} s); running ...", res.compile_s));
-    // simulate, with the VCD cap and Stop
-    let (r, lines, capped) = watched(&mut run, sim_tool, &sim_exe, &sim_args, &cfg.dir, o.timeout, cancel, Some((&res.vcd, o.vcd_cap)), o.low_priority);
+    let _sweep = (spec.live.is_some() && parts::has(&m, "vga") && crate::task::THREADS).then(|| PictureSweep::start(vga_dir.clone(), LIVE_PICTURE_BYTES));
+    // simulate, with the VCD cap and Stop; a live run in Celox when it is chosen and takes the design
+    let mut done = None;
+    crate::celox::unused();
+    if o.celox && spec.live.is_some() && !vlt && !net {
+        let said: String = lines.iter().map(|(l, _)| format!("{l}\n")).collect();
+        let why = match crate::celox::find(&tools.root) {
+            None => format!("{} was not found in the tool bundle", crate::celox::EXE),
+            Some(exe) => {
+                let args = crate::celox::request(&cfg.build, &cfg.dir, &res.tb, &vvp_file, &cfg.designs, SIM_DEFINE, &said, o.vcd_cap)?;
+                let x = watched(&mut run, "celox", &exe, &args, &cfg.dir, o.timeout, cancel, Some((&res.vcd, o.vcd_cap)), o.low_priority);
+                if x.0.info.rc != Some(crate::celox::REFUSED) && x.0.started { done = Some(x); String::new() }
+                else { x.0.error.clone().unwrap_or_else(|| crate::celox::refusal(x.1.iter().map(|l| l.0.as_str()))) }
+            }
+        };
+        if done.is_none() { crate::celox::off(&why); log(&format!("  Celox does not run this design, so Icarus Verilog does: {why}")); }
+    }
+    let (r, lines, capped) = match done { Some(x) => x, None => watched(&mut run, sim_tool, &sim_exe, &sim_args, &cfg.dir, o.timeout, cancel, Some((&res.vcd, o.vcd_cap)), o.low_priority) };
     push(&mut res, "vvp", &lines);
     // the Quad-SPI flash: the run's writes become the project's flash state (also after Stop), its warnings the run's messages, its log goes
     // into the run folder
@@ -2070,6 +2165,12 @@ pub fn edge_times_ps(m: &BoardMap, run_ns: u64) -> Vec<u64> {
     (0..).map(|k: u64| (2 * k + 1) * half).take_while(|t| *t <= end).map(|t| t - 1).collect()
 }
 
+/// The overrides as the numbers that Yosys takes (`2*8` -> `16`): the netlist of a compare is built with the same values as the RTL run.
+fn netlist_params(ov: &[(String, String)]) -> Result<Vec<(String, String)>, String> {
+    ov.iter().map(|(n, v)| crate::project::eval_expr(v, &[]).map(|x| (n.clone(), x.to_string()))
+        .ok_or_else(|| format!("the value `{v}` of `{n}` cannot be used for the mapped netlist: write it as a number"))).collect()
+}
+
 pub fn run_netlist_compare(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &crate::bundle::Tools, o: &RunOpts, cancel: Option<&std::sync::atomic::AtomicBool>, log: &mut dyn FnMut(&str)) -> Result<NetCompare, String> {
     use crate::messages::Sev;
     let mut out = NetCompare::default();
@@ -2079,7 +2180,7 @@ pub fn run_netlist_compare(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &c
     if outs.is_empty() { return Err("the design has no board output that the board simulation records (VGA lines go to the monitor model and are not compared)".into()); }
     // what the netlist run refuses is refused before the RTL run and the synthesis
     if spec.engine == Engine::Verilator { return Err("the netlist run uses Icarus: choose the Icarus engine".into()); }
-    if !spec.overrides.is_empty() { return Err("parameter overrides cannot be used on the mapped netlist: it is built with the parameters of the source".into()); }
+    let params = netlist_params(&spec.overrides)?;
     if !prims_of(p).is_empty() { return Err(format!("the design uses {}; the board simulator models them only for the RTL run, so the netlist run is not offered for it", prims_of(p).join(", "))); }
     // 1. RTL
     log("1/3 RTL run on the board ...");
@@ -2089,7 +2190,7 @@ pub fn run_netlist_compare(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &c
     log("2/3 Yosys: the mapped netlist ...");
     let cfg = crate::flow::Cfg::from_project(p, tools);
     let mut srun = if o.record { crate::runlog::Run::create(&p.dir, "Mapped netlist for the board simulation", &p.top).ok() } else { None };
-    let (ys, args) = crate::simnet::netlist_script(p, tools, &cfg, &p.top, &[], srun.as_ref().map(|r| r.dir.as_path()))?;
+    let (ys, args) = crate::simnet::netlist_script(p, tools, &cfg, &p.top, &params, srun.as_ref().map(|r| r.dir.as_path()))?;
     out.mapped = cfg.build.join(format!("{}_mapped.v", p.top));
     let _ = crate::fsx::remove_file(&out.mapped);
     let (mut r, mut lines, _) = watched(&mut srun, "yosys", &tools.yosys, &args, &cfg.dir, Some(std::time::Duration::from_secs(600)), cancel, None, false);
@@ -2111,6 +2212,8 @@ pub fn run_netlist_compare(p: &Project, b: &BoardPack, spec: &SimSpec, tools: &c
         out.msgs.push(bsim_msg("BSIM-001", Sev::Error, "writing the mapped netlist failed (Yosys); see the run folder".into()));
         out.exit = 1; return Ok(out);
     }
+    crate::simnet::write_params(&out.mapped, &p.top, &params)?;
+    if !params.is_empty() { log(&format!("  simulation only: the netlist is built with {}", params.iter().map(|(n, v)| format!("{n} = {v}")).collect::<Vec<_>>().join(", "))); }
     log(&format!("  netlist written ({:.1} s): {}", out.synth_s, out.mapped.display()));
     // 3. the netlist on the same stimulus
     log("3/3 netlist run on the board ...");
@@ -2163,6 +2266,8 @@ pub fn sources_key(p: &Project) -> String {
     let xdc = p.get("constraints").and_then(|c| p.docs.iter().find(|d| d.name == c)).or_else(|| p.docs.iter().find(|d| d.kind == Kind::Constraint));
     texts.push("xdc");
     texts.push(xdc.map_or("", |d| d.text.as_str()));
+    let bb = crate::breadboard::Doc::load(&p.dir).and_then(|d| d.ok()).map(|d| d.text()).unwrap_or_default();
+    if !bb.is_empty() { texts.push(&bb); }
     crate::vlt::key(&texts)
 }
 
@@ -2311,6 +2416,7 @@ pub struct VltStatus { pub tools: crate::vlt::VltTools, pub exe: std::path::Path
 
 /// The build state of `p` (its text in memory) with these overrides; Err: the tools are missing or the testbench cannot be made.
 pub fn vlt_status(p: &Project, b: &BoardPack, overrides: &[(String, String)], tools: &crate::bundle::Tools) -> Result<VltStatus, String> {
+    if let Some(a) = crate::breadboard::verilog::applied(p, b) { let a = a?; return vlt_status(&a.project, &a.pack, overrides, tools); }
     let vt = crate::vlt::find(&tools.root)?;
     let cfg = crate::flow::Cfg::base(p, tools);
     check_top_overrides(p, overrides)?;
@@ -2329,6 +2435,7 @@ fn check_top_overrides(p: &Project, overrides: &[(String, String)]) -> Result<()
 /// Build the Verilator program of `p` (Build in Verilator mode): write the testbench, verilate, compile and link (or find it built).
 pub fn vlt_build(p: &Project, b: &BoardPack, overrides: &[(String, String)], tools: &crate::bundle::Tools, cancel: Option<&std::sync::atomic::AtomicBool>,
                  log: &mut dyn FnMut(&str)) -> Result<crate::vlt::Built, String> {
+    if let Some(a) = crate::breadboard::verilog::applied(p, b) { let a = a?; crate::breadboard::verilog::write(&a)?; return vlt_build(&a.project, &a.pack, overrides, tools, cancel, log); }
     let vt = crate::vlt::find(&tools.root)?;
     let cfg = crate::flow::Cfg::base(p, tools);
     check_top_overrides(p, overrides)?;
@@ -2609,7 +2716,7 @@ pub fn parse_time(s: &str) -> Result<u64, String> {
 }
 
 /// `similera-cli board-sim <project-dir> [--board <id>] [--run <time>] [--set <res>=<0|1>@<time>]... [--press <res>@<time>[+<width>]]...
-/// [--param NAME=VALUE]... [--out <file>] [--run-sim ...]`: prints the map and the unmapped bits, writes the generated testbench (stdout or
+/// [--param NAME=VALUE]... [--speed-up] [--out <file>] [--run-sim ...]`: prints the map and the unmapped bits, writes the generated testbench (stdout or
 /// `--out`); with `--run-sim` compiles and runs it with the bundle's Icarus (run folder, VCD cap, estimate). Never touches a board.
 pub fn cli(a: &[String]) -> i32 {
     let usage = "usage: similera-cli board-sim <project-dir> [--board <id>] [--run <time>] [--set <res>=<0|1>@<time>]... [--press <res>@<time>[+<width>]]... [--gen <res>=<period>[,<duty>%]@<start>[-<stop>]]... [--param NAME=VALUE]... [--send <text>@<time>]... [--baud <n>] [--key <name>@<time>[+<hold>]]... [--type <text>@<time>]... [--ps2 on|off|fast|mouse|wheel[,...]] [--mouse <dx>,<dy>[,<LRM>][,<dz>]@<time>]... [--sd <folder|image.img|blank:<n>MiB|none>] [--sd-type sdhc|sdsc] [--sd-insert <time>]... [--sd-remove <time>]... [--xadc vaux<n>=<V>|<shape>:<off>,<amp>,<period>@<time>]... [--die-temp <C>|<shape>:<off>,<amp>,<period>@<time>]... [--mic sine|square:<hz>[,<level>] | hold:<hz>@<time> | ramp:<hz>,<dur>[,log]@<time> | wav:<file>]... [--flash-source blank|files|bitstream] [--flash-file <offset>=<file>]... [--flash-chip fl128s|fl127s] [--flash-timing scaled|datasheet] [--flash-sr1 <hex>] [--flash-cr1 <hex>] [--flash-reset] [--flash-save <file>] [--speaker-wav <file>] [--out <file>] [--engine icarus|verilator] [--run-sim [--netlist] [--bundle <dir>] [--vcd-cap-mb <n>] [--timeout-s <n>]]   (--netlist: also run the mapped netlist on the same stimulus and compare the board outputs at each clock edge, G-13)";
@@ -2627,7 +2734,7 @@ pub fn cli(a: &[String]) -> i32 {
     let mut spec = SimSpec { run_ns: 1_000_000, vcd: "board.vcd".into(), ..Default::default() };
     let r: Result<(), String> = (|| {
         if let Some(t) = vals("--run").last() { spec.run_ns = parse_time(t)?; }
-        if let Some(e) = vals("--engine").last() { spec.engine = Engine::from_key(e); }
+        if let Some(e) = vals("--engine").last() { spec.engine = Engine::from_key(e); if e.eq_ignore_ascii_case("celox") { eprintln!("note: Celox is for live runs in the window; this run uses Icarus Verilog"); } }
         for s in vals("--set") {
             let (lhs, t) = s.split_once('@').ok_or(format!("--set {s}: expected <res>=<0|1>@<time>"))?;
             let (res, v) = lhs.split_once('=').ok_or(format!("--set {s}: expected <res>=<0|1>@<time>"))?;
@@ -2717,6 +2824,12 @@ pub fn cli(a: &[String]) -> i32 {
         if !spec.overrides.is_empty() {
             let text = proj.docs.iter().find(|d| d.kind == Kind::Design && module_names(&d.text).iter().any(|x| *x == proj.top)).map(|d| d.text.clone()).unwrap_or_default();
             check_overrides(&top_params(&text, &proj.top), &spec.overrides)?;
+        }
+        if a.iter().any(|x| x == "--speed-up") {
+            let text = proj.docs.iter().find(|d| d.kind == Kind::Design && module_names(&d.text).iter().any(|x| *x == proj.top)).map(|d| d.text.clone()).unwrap_or_default();
+            let v = speed_up(&text, &proj.top);
+            if v.is_empty() { return Err("--speed-up: the top module has no parameter that sets the length of a slow counter".into()); }
+            for (n, x) in v { if !spec.overrides.iter().any(|o| o.0 == n) { eprintln!("simulation only: {n} = {x}"); spec.overrides.push((n, x)); } }
         }
         Ok(())
     })();
@@ -2880,8 +2993,8 @@ mod tests {
         assert_eq!(timed(&tb), vec![(2_000_000, "$finish;".to_string())]);
     }
 
-    /// SIMILERA Web (author 2026-12-23): `basic` keeps the LEDs, the seven-segment display, the buttons, the switches and the clock; the RGB
-    /// LEDs, the sensors, the microphone, the audio and VGA go to `left_out` (inputs with their idle level), no part model reaches the testbench,
+    /// SIMILERA Web (author 2026-12-23): `basic` keeps the LEDs, the RGB LEDs, the serial lines and VGA (all three since 2.0.0, DEC-142), the
+    /// seven-segment display, the buttons, the switches and the clock; the sensors, the microphone and the audio go to `left_out` (inputs with their idle level), no part model reaches the testbench,
     /// and the desktop map is unchanged.
     #[test]
     fn basic_keeps_only_leds_display_buttons_and_switches() {
@@ -2889,26 +3002,28 @@ mod tests {
         let full = map(&p, &nexys());
         assert!(full.left_out.is_empty() && left_out_text(&full).is_none(), "the desktop map leaves nothing out");
         let m = basic(&full, &nexys());
-        for r in ["led0", "led15", "ca", "an7", "dp", "sw0", "btnc"] { assert!(m.by_res(r).is_some(), "{r} kept"); }
+        for r in ["led0", "led15", "led16_r", "led17_b", "vga_hs", "ca", "an7", "dp", "sw0", "btnc"] { assert!(m.by_res(r).is_some(), "{r} kept"); }
         assert_eq!(m.clock.as_deref(), Some("clk"));
-        for r in ["led16_r", "led17_b", "vga_hs", "tmp_scl", "acl_miso", "m_data", "aud_pwm"] { assert!(m.by_res(r).is_none(), "{r} left out"); }
-        assert!(parts::bound(&m).iter().all(|b| BASIC_PART_MODELS.contains(&b.kind.name)), "no sensor, audio or VGA part is bound");
+        for r in ["tmp_scl", "acl_miso", "m_data", "aud_pwm"] { assert!(m.by_res(r).is_none(), "{r} left out"); }
+        assert!(parts::bound(&m).iter().all(|b| BASIC_PART_MODELS.contains(&b.kind.name)), "no sensor or audio part is bound");
         let lo: Vec<&str> = m.left_out.iter().map(|x| x.0.as_str()).collect();
-        assert!(lo.contains(&"led16_r") && lo.contains(&"vga_hs") && lo.contains(&"acl_miso"), "{lo:?}");
+        assert!(!lo.contains(&"led16_r") && !lo.contains(&"vga_hs") && lo.contains(&"acl_miso"), "{lo:?}");
         let t = left_out_text(&m).unwrap();
-        assert!(t.starts_with("Not simulated in the browser: ") && t.contains("RGB LEDs") && t.contains("VGA") && t.contains("accelerometer"), "{t}");
+        assert!(t.starts_with("Not simulated in the browser: ") && !t.contains("VGA (") && !t.contains("VGA,") && t.contains("accelerometer"), "{t}");
         let tb = testbench(&m, &SimSpec { run_ns: 1_000, ..Default::default() }).unwrap();
-        assert!(!tb.contains("module similera_adt7420") && !tb.contains("similera_vga") && !tb.contains("similera_pdm"), "no part model:\n{tb}");
-        assert!(tb.contains("reg  acl_miso = 1'b0;") && tb.contains(&format!("{TB_MODULE}.led")) && !tb.contains(&format!("{TB_MODULE}.led16_r")), "{tb}");
-        // an input the basic map leaves out keeps its part's idle level (the USB-UART's input idles high)
+        assert!(!tb.contains("module similera_adt7420") && tb.contains("module similera_vga") && !tb.contains("similera_pdm"), "only the monitor's model:\n{tb}");
+        assert!(tb.contains("reg  acl_miso = 1'b0;") && tb.contains(&format!("{TB_MODULE}.led")) && tb.contains(&format!("{TB_MODULE}.led16_r")) && !tb.contains(&format!("{TB_MODULE}.vga_hs")), "{tb}");
+        // an input the basic map leaves out keeps its part's idle level (the PS/2 clock idles high); the USB-UART is kept, with its text
         let mut q = fixture("led4");
         let i = q.docs.iter().position(|d| d.kind == Kind::Design).unwrap();
-        q.docs[i].text = q.docs[i].text.replace("output wire [3:0] led", "output wire [3:0] led, input wire uart_txd_in");
+        q.docs[i].text = q.docs[i].text.replace("output wire [3:0] led", "output wire [3:0] led, input wire uart_txd_in, input wire ps2_clk");
         let j = q.docs.iter().position(|d| d.kind == Kind::Constraint).unwrap();
-        q.docs[j].text.push_str("\nset_property PACKAGE_PIN C4 [get_ports uart_txd_in]\n");
+        q.docs[j].text.push_str("\nset_property PACKAGE_PIN C4 [get_ports uart_txd_in]\nset_property PACKAGE_PIN F4 [get_ports ps2_clk]\n");
         let mb = basic(&map(&q, &nexys()), &nexys());
-        assert_eq!(mb.left_out, vec![("uart_txd_in".to_string(), true, "USB-UART".to_string())]);
-        assert!(testbench(&mb, &SimSpec { run_ns: 10, ..Default::default() }).unwrap().contains("reg  uart_txd_in = 1'b1;"));
+        assert_eq!(mb.left_out, vec![("ps2_clk".to_string(), true, "PS/2".to_string())]);
+        assert_eq!(uart_in(&mb).as_deref(), Some("uart_txd_in"));
+        assert!(Timeline::default().serial(&mb, "uart_txd_in", 0, b"ok", DEFAULT_BAUD).is_ok());
+        assert!(testbench(&mb, &SimSpec { run_ns: 10, ..Default::default() }).unwrap().contains("reg  ps2_clk = 1'b1;"));
     }
 
     /// GS-21 acceptance 3: switches set in the picture appear in the generated testbench as the same values at the same times.
@@ -2939,6 +3054,22 @@ mod tests {
         assert!(tb.contains("// Not on a board pin (listed, not drawn): dbg, mode[0], mode[1]"), "{tb}");
         assert!(tb.contains("reg  [1:0] mode = 2'b00;") && tb.contains("wire dbg;"), "unmapped ports are still connected:\n{tb}");
         assert!(!tb.contains(&format!("{TB_MODULE}.dbg")) && !tb.contains(&format!("{TB_MODULE}.mode")), "{tb}");
+    }
+
+    #[test]
+    fn speed_up_shortens_slow_counters_only() {
+        let s = |t: &str| speed_up(t, "t").into_iter().map(|(n, v)| format!("{n}={v}")).collect::<Vec<_>>().join(" ");
+        let p = fixture("mini-cpu");
+        let text = p.docs.iter().find(|d| d.name == "mini_board_top.sv").unwrap().text.clone();
+        assert_eq!(speed_up(&text, "mini_board_top"), vec![("SLOW_BITS".to_string(), "16".to_string()), ("DEBOUNCE_CYCLES".to_string(), "15625".to_string())]);
+        // a counter found by its declaration and its `+ 1`, whatever its parameter is called
+        assert_eq!(s("module t #(parameter W = 27) (input wire clk, output wire [5:0] led);\n reg [W-1:0] cnt = 0; // [W-1:0]\n always @(posedge clk) cnt <= cnt + 1'b1;\nendmodule"), "W=21");
+        assert_eq!(s("module t #(parameter N = 32) (input clk);\n reg [N-1:0] a; always @(posedge clk) a <= b;\nendmodule"), "", "a data register is not a counter");
+        // a parameter that sets a port's width stays, or the pins would not fit
+        assert_eq!(s("module t #(parameter N = 24) (input clk, output reg [N-1:0] q);\n always @(posedge clk) q <= q + 1;\nendmodule"), "");
+        // serial clocks, the display scan and short counters stay
+        assert_eq!(s("module t #(parameter SPI_DIV = 50, SCAN_BITS = 20, POLL_CYCLES = 100000, CLK_HZ = 100000000, CLK_DIV = 50_000_000) (input clk);\nendmodule"), "CLK_DIV=781250");
+        assert_eq!(s("module t (input clk);\nendmodule"), "");
     }
 
     #[test]
@@ -3467,7 +3598,8 @@ mod tests {
                 tl.mic_hold(t_change, 3000.0);
                 crate::fsx::write(&ctl, live_line(&m, &fields, 2, &tl, t_change)).unwrap();
             }
-            let t_end = wait(t_change + 1_500_000);
+            // Verilator runs some milliseconds ahead of the file it reads the change from, more so on a busy PC
+            let t_end = wait(t_change + if e == Engine::Verilator { 10_000_000 } else { 1_500_000 });
             cancel.store(true, std::sync::atomic::Ordering::Relaxed);
             let r = h.join().unwrap().unwrap();
             assert_eq!(r.stopped, Some(Stopped::Cancelled), "{:?}", r.msgs);
@@ -3647,6 +3779,15 @@ mod tests {
     }
 
     /// The index and the frame files the model writes, read back: whole lines only, unknown modes refused, X pixels drawn black and counted.
+    #[test]
+    fn a_live_run_keeps_only_the_newest_pictures() {
+        let d = std::env::temp_dir().join(format!("similera_sweep_{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+        let have = || (0..20).filter(|n| vga_file(&d, *n).exists()).collect::<Vec<u64>>(); let put = |n: u64| std::fs::write(vga_file(&d, n), [b'0'; 100]).unwrap();
+        sweep_pictures(&d, 300); assert!(have().is_empty()); std::fs::write(d.join(VGA_INDEX), [b'x'; 1000]).unwrap();
+        for n in [0, 1, 4, 5, 9, 10] { put(n); } sweep_pictures(&d, 300); assert_eq!(have(), [5, 9, 10], "numbers with gaps; the index does not count");
+        for n in 11..14 { put(n); } sweep_pictures(&d, 300); assert_eq!(have(), [11, 12, 13]); sweep_pictures(&d, 50); assert_eq!(have(), [13], "the newest stays"); assert!(d.join(VGA_INDEX).exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
     #[test]
     fn vga_index_and_frames_read_back() {
         let ev = vga_index("frame 0 32160000 0\nunknown 40000000 449 31469\nframe 1 48 9\nbad line\nframe 2 4");
@@ -4054,6 +4195,10 @@ mod tests {
         assert_eq!(tl.ps2_move_live(4_950_000, 0, 0, 0, 1), 5_000_000 + PS2_GAP_NS);
         tl.ps2_move_live(5_500_000, 1, 0, 0, 1);
         assert_eq!(tl.ps2.len(), 3, "{:?}", tl.ps2);
+        // a move at the live end itself has been sent: the next one is a new move, not lost (found 2027-01-01)
+        let mut tl = Timeline::default(); let t = tl.ps2_move_live(5_000_000, 4, 3, 0, 0);
+        for _ in 0..2 { assert_eq!(tl.ps2_move_live(t, 4, 3, 0, 0), t + PS2_GAP_NS); }
+        assert_eq!(tl.ps2.iter().map(|e| e.1.clone()).collect::<Vec<_>>(), vec![Ps2Ev::Move { dx: 4, dy: 3, dz: 0, buttons: 0 }, Ps2Ev::Move { dx: 8, dy: 6, dz: 0, buttons: 0 }]);
     }
 
     /// The missing PULLUP of a PS/2 line is a warning of the map (report 62 acceptance 6), and the part binds on both Nexys A7 packs.
@@ -4407,7 +4552,7 @@ mod tests {
         let p = Project::load(&work).unwrap();
         let spec = SimSpec { run_ns: 5_000_000_000, ..Default::default() };
         let t0 = web_time::Instant::now();
-        let r = run(&p, &nexys(), &spec, &tools, &RunOpts { vcd_cap: 64 * 1024, record: true, timeout: Some(std::time::Duration::from_secs(120)), low_priority: false, netlist: None, coarse_wave: false, basic: false }, None, &mut |_| {}).unwrap();
+        let r = run(&p, &nexys(), &spec, &tools, &RunOpts { vcd_cap: 64 * 1024, record: true, timeout: Some(std::time::Duration::from_secs(120)), low_priority: false, netlist: None, coarse_wave: false, basic: false, celox: false }, None, &mut |_| {}).unwrap();
         assert_eq!(r.stopped, Some(Stopped::Cap), "{:?}", r.msgs);
         assert!(r.msgs.iter().any(|m| m.id == "SIM-004" && m.text.contains("board_vcd_cap_mb")), "{:?}", r.msgs);
         assert!(t0.elapsed().as_secs() < 60, "stopped soon after the cap: {:?}", t0.elapsed());

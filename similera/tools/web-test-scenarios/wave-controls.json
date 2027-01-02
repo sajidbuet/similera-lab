@@ -1,0 +1,175 @@
+{
+ "name": "wave-controls: the controls of the waveform (DEC-135): behind the ... button in a pane, named groups when maximized",
+ "comment": "Copyright (c) 2026 Sajid Muhaimin Choudhury. Licensed under the Apache License, Version 2.0. Coordinates: CSS px at 1440x900 with the fixture mini-cpu.",
+ "allow": [],
+ "viewports": [
+  {
+   "name": "wave-1440x900",
+   "width": 1440,
+   "height": 900,
+   "steps": [
+    {
+     "wait": 3000,
+     "note": "let the first start store its files and settings first"
+    },
+    {
+     "seedFiles": "core/tests/fixtures/mini-cpu",
+     "to": "/home/similera/projects/mini-cpu"
+    },
+    {
+     "reload": true
+    },
+    {
+     "wait": 1500
+    },
+    {
+     "click": [381, 178],
+     "note": "the Waveform tab"
+    },
+    {
+     "wait": 500
+    },
+    {
+     "screenshot": "pane",
+     "note": "the waveform starts right under the tabs",
+     "region": [241, 193, 580, 380],
+     "minColours": 20
+    },
+    {
+     "click": [261, 209],
+     "note": "..."
+    },
+    {
+     "wait": 400
+    },
+    {
+     "screenshot": "panel",
+     "region": [241, 193, 580, 380],
+     "minColours": 20,
+     "expectChange": true,
+     "minChange": 4
+    },
+    {
+     "click": [547, 249],
+     "note": "the Clock tool: its fields appear in a row of their own"
+    },
+    {
+     "move": [
+      600,
+      700
+     ]
+    },
+    {
+     "wait": 400
+    },
+    {
+     "screenshot": "clock",
+     "region": [241, 193, 580, 380],
+     "minColours": 20,
+     "expectChange": true,
+     "minChange": 2
+    },
+    {
+     "click": [547, 249]
+    },
+    {
+     "click": [261, 209],
+     "note": "... closes the panel"
+    },
+    {
+     "move": [
+      600,
+      700
+     ]
+    },
+    {
+     "wait": 400
+    },
+    {
+     "screenshot": "closed",
+     "note": "the Clock tool is shown beside the button",
+     "region": [241, 193, 580, 380],
+     "minColours": 20,
+     "expectChange": true,
+     "minChange": 4
+    },
+    {
+     "click": [1400, 178],
+     "note": "maximize the pane"
+    },
+    {
+     "wait": 600
+    },
+    {
+     "screenshot": "maximized",
+     "region": [241, 193, 580, 380],
+     "minColours": 20,
+     "expectChange": true,
+     "minChange": 3
+    },
+    {
+     "expectNoError": true
+    },
+    {
+     "alive": 3000
+    }
+   ]
+  },
+  {
+   "name": "results-1440x900",
+   "width": 1440,
+   "height": 900,
+   "steps": [
+    {
+     "wait": 3000,
+     "note": "let the first start store its files and settings first"
+    },
+    {
+     "seedFiles": "core/tests/fixtures/mini-cpu",
+     "to": "/home/similera/projects/mini-cpu"
+    },
+    {
+     "reload": true
+    },
+    {
+     "wait": 1500
+    },
+    {
+     "click": [94, 344],
+     "note": "Run Simulation"
+    },
+    {
+     "expectFlow": "TB RESULT: PASS \\(32 checks\\)",
+     "timeout": 120000
+    },
+    {
+     "wait": 800
+    },
+    {
+     "screenshot": "simulation",
+     "region": [241, 193, 580, 380],
+     "minColours": 20
+    },
+    {
+     "click": [261, 209]
+    },
+    {
+     "wait": 400
+    },
+    {
+     "screenshot": "panel-results",
+     "region": [241, 193, 580, 380],
+     "minColours": 20,
+     "expectChange": true,
+     "minChange": 3
+    },
+    {
+     "expectNoError": true
+    },
+    {
+     "alive": 3000
+    }
+   ]
+  }
+ ]
+}

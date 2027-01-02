@@ -33,7 +33,7 @@ struct Shared {
 
 pub struct Hardware {
     sh: Arc<Mutex<Shared>>,
-    /// bitstream path as typed; empty = the last built one (`build/<top>.bit`)
+    /// bitstream path as typed; empty = the last built one (`build/<top>.bit` or `.fs`)
     bit: String,
     allow_unverified: bool,
     /// verbosity level of the load (Settings > Flow; GS-12); the shell sets it every frame
@@ -69,9 +69,9 @@ fn program_msgs(r: &ProgramResult) -> Vec<Msg> {
 }
 
 impl Hardware {
-    /// The path the Program button would load: the typed one, else `build/<top>.bit`.
-    pub fn bit_path(&self, proj_dir: &Path, top: &str) -> PathBuf {
-        if self.bit.trim().is_empty() { proj_dir.join("build").join(format!("{top}.bit")) } else { PathBuf::from(self.bit.trim()) }
+    /// The path the Program button would load: the typed one, else the one Generate Bitstream writes for `part` (`build/<top>.bit` or `.fs`).
+    pub fn bit_path(&self, proj_dir: &Path, top: &str, part: &str) -> PathBuf {
+        if self.bit.trim().is_empty() { proj_dir.join("build").join(similera_core::pack::bit_name_of(part, top)) } else { PathBuf::from(self.bit.trim()) }
     }
 
     /// Messages of a job that finished since the last call (the shell puts them into the Messages panel).
@@ -82,17 +82,18 @@ impl Hardware {
     /// U-3b: whether `job` can start now, else the reason (the ribbon greys the button out and shows it). The same checks as the pane's
     /// buttons: a job is running, no openFPGALoader in the tool bundle when that backend is chosen (the D2XX loader needs no bundle tool,
     /// DEC-103), no bitstream file for Program.
-    pub fn can(&self, job: Job, tools: &Tools, proj_dir: &Path, top: &str) -> Result<(), String> {
+    pub fn can(&self, job: Job, tools: &Tools, proj_dir: &Path, top: &str, part: &str) -> Result<(), String> {
+        if let Some(why) = hw::no_load(part) { return Err(format!("{why}.")); }
         if self.busy() { return Err("The Hardware pane is busy: wait for the detect or load to finish.".into()); }
         if self.choice == Choice::Ofl && !tools.loader.fs_exists() { return Err(format!("openFPGALoader.exe not found at {}: set the tool folder in Settings, or choose another Loader backend.", tools.loader.display())); }
-        if job == Job::Program && !self.bit_path(proj_dir, top).fs_is_file() { return Err(format!("No bitstream at {}: run Generate Bitstream first.", self.bit_path(proj_dir, top).display())); }
+        if job == Job::Program && !self.bit_path(proj_dir, top, part).fs_is_file() { return Err(format!("No bitstream at {}: run Generate Bitstream first.", self.bit_path(proj_dir, top, part).display())); }
         Ok(())
     }
 
     /// U-3b: starts `job` as the pane's button would (Program loads the pane's bitstream into SRAM after the part guard). Err: why it did not start.
     pub fn request(&mut self, job: Job, tools: &Tools, proj_dir: &Path, top: &str, part: &str) -> Result<(), String> {
-        self.can(job, tools, proj_dir, top)?;
-        let bit = self.bit_path(proj_dir, top);
+        self.can(job, tools, proj_dir, top, part)?;
+        let bit = self.bit_path(proj_dir, top, part);
         self.start(job, Some(tools), proj_dir, top, part, bit);
         Ok(())
     }
@@ -114,7 +115,7 @@ impl Hardware {
             let mut loader = BackendLoader::new(choice, Box::new(similera_core::d2xx_backend::D2xxLoader::hardware()), ofl, backend::dll_present());
             let id = run.as_ref().map(|r| r.id.clone());
             let (detect, program, msgs, status) = match job {
-                Job::Detect => { let d = hw::detect(&mut loader, &mut run); let m = detect_msgs(&d); let ok = matches!(d.state, BoardState::Ready { .. }); (Some(d), None, m, if ok { "ok" } else { "failed" }) }
+                Job::Detect => { let d = hw::detect_for(&mut loader, &mut run, &part); let m = detect_msgs(&d); let ok = matches!(d.state, BoardState::Ready { .. }); (Some(d), None, m, if ok { "ok" } else { "failed" }) }
                 Job::Program => {
                     let r = hw::program_at(&mut loader, &mut run, &bit, &part, allow, level);
                     let m = program_msgs(&r);
@@ -149,12 +150,40 @@ impl Hardware {
                 };
                 if !t.loader.fs_exists() { ui.colored_label(p.err, format!("openFPGALoader.exe not found at {}. Set the tool folder in Settings, or choose another Loader backend.", t.loader.display())); return; }
             }
-            ui.label(RichText::new(format!("Project part: {part}")).color(p.dim));
-            ui.label(RichText::new(format!("Loader backend: {} (Settings > Tools and paths > Loader backend){}", self.choice.title(), if self.choice == Choice::Auto && !ofl_ok { "; openFPGALoader not found, only the FTDI driver loader is available" } else { "" })).color(p.dim).size(12.0));
-            if self.choice != Choice::Ofl && !backend::D2XX_UNVERIFIED.is_empty() { ui.label(RichText::new(backend::D2XX_UNVERIFIED).color(p.warn).size(12.0)); }
-            ui.add_space(4.0);
-            // ---- detect
+            // a board this version builds for but cannot load yet: the reason, and no Program Device
+            if let Some(why) = hw::no_load(part) {
+                ui.add(egui::Label::new(RichText::new(format!("{why}. The bitstream is in the project's build folder.")).color(p.warn)).wrap());
+                return;
+            }
+            let bit = self.bit_path(proj_dir, top, part);
+            let det = self.sh.lock().unwrap().detect.clone();
+            // ---- the one button this pane is for, and what it will load
+            let info = similera_core::fsx::metadata(&bit).ok().filter(|m| m.is_file());
+            let enabled = busy.is_none() && info.is_some();
+            let w = ui.available_width().min(360.0);
+            let label = RichText::new("Program Device").size(16.0).strong().color(if enabled { p.window } else { p.dim });
+            let mut go = egui::Button::new(label).min_size(egui::vec2(w, 40.0));
+            if enabled { go = go.fill(p.accent); }
+            let go = ui.add_enabled(enabled, go).on_hover_text("Loads the bitstream into the FPGA's SRAM (lost at power-off). Flash is not offered.").on_disabled_hover_text(if busy.is_some() { "The board is in use: wait for the end" } else { "There is no bitstream yet: run Generate Bitstream first" });
+            if go.clicked() { want = Some(Job::Program); }
+            match &info {
+                Some(m) => {
+                    let name = bit.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                    let age = m.modified().ok().and_then(|t| t.elapsed().ok()).map_or(String::new(), |d| format!(", written {}", ago(d.as_secs())));
+                    ui.label(RichText::new(format!("{name}{age}")).color(p.dim).size(12.5)).on_hover_text(format!("{}\n{} bytes", bit.display(), m.len()));
+                }
+                None => { ui.colored_label(p.warn, "No bitstream yet: run Generate Bitstream first."); }
+            }
+            let cannot = matches!(self.sh.lock().unwrap().program.as_ref().and_then(|r| r.guard.clone()), Some(Guard::CannotCheck { .. }))
+                || matches!(det.as_ref().map(|d| hw::guard(&d.state, part)), Some(Guard::CannotCheck { .. })) && matches!(det.as_ref().map(|d| &d.state), Some(BoardState::Ready { .. }));
+            if cannot { ui.checkbox(&mut self.allow_unverified, "I know this is the right board (its part cannot be verified)"); }
+            ui.add_space(8.0);
+            // ---- the board: a light, what is known, Detect
             ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 22.0), egui::Sense::hover());
+                let (c, t) = match &det { None => (p.border, "Board: not looked for yet"), Some(d) => match &d.state { BoardState::Ready { .. } => (p.ok, "Board: ready"), BoardState::NoBoard | BoardState::NoFpgaOnChain => (p.warn, "Board: not found"), _ => (p.err, "Board: cannot be used yet") } };
+                ui.painter().circle_filled(r.center(), 5.0, c);
+                ui.label(t);
                 if ui.add_enabled(busy.is_none(), egui::Button::new("Detect board")).on_hover_text("Scans USB and reads the JTAG chain (writes nothing to the board)").clicked() { want = Some(Job::Detect); }
                 if let Some((j, at)) = busy {
                     ui.spinner();
@@ -162,43 +191,38 @@ impl Hardware {
                     ctx.request_repaint_after(std::time::Duration::from_millis(200));
                 }
             });
-            let det = self.sh.lock().unwrap().detect.clone();
-            if let Some(d) = &det { state_card(ui, p, d, part); } else if busy.is_none() { ui.label(RichText::new("Not detected yet. Press Detect board, or Program Device (it detects first).").color(p.dim)); }
-            ui.separator();
-            // ---- bitstream and program
-            let bit = self.bit_path(proj_dir, top);
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Bitstream");
-                let mut s = if self.bit.is_empty() { bit.display().to_string() } else { self.bit.clone() };
-                if ui.add(egui::TextEdit::singleline(&mut s).desired_width((ui.available_width() - 150.0).clamp(120.0, 340.0))).changed() { self.bit = s; }
-                if ui.button("Browse...").clicked() {
-                    let start = bit.parent().map(|d| d.to_path_buf()).unwrap_or_default();
-                    if let Some(f) = crate::dlgutil::FileDialog::new().add_filter("Bitstream", &["bit"]).set_directory(start).pick_file() { self.bit = f.display().to_string(); }
-                }
-                if ui.small_button("Last built").clicked() { self.bit.clear(); }
-            });
-            match similera_core::fsx::metadata(&bit) {
-                Ok(m) if m.is_file() => { ui.label(RichText::new(format!("{} bytes  {}", m.len(), bit.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())).color(p.dim).size(12.0)); }
-                _ => { ui.colored_label(p.warn, "This file does not exist yet: run Generate Bitstream first."); }
-            }
-            let cannot = matches!(self.sh.lock().unwrap().program.as_ref().and_then(|r| r.guard.clone()), Some(Guard::CannotCheck { .. }))
-                || matches!(det.as_ref().map(|d| hw::guard(&d.state, part)), Some(Guard::CannotCheck { .. })) && matches!(det.as_ref().map(|d| &d.state), Some(BoardState::Ready { .. }));
-            if cannot { ui.checkbox(&mut self.allow_unverified, "I know this is the right board (its part cannot be verified)"); }
-            ui.horizontal(|ui| {
-                let enabled = busy.is_none() && bit.fs_is_file();
-                if ui.add_enabled(enabled, egui::Button::new("Program Device")).on_hover_text("Loads the bitstream into the FPGA's SRAM (lost at power-off). Flash is not offered.").clicked() { want = Some(Job::Program); }
-                ui.label(RichText::new("SRAM only").color(p.dim).size(12.0));
-            });
             let prog = self.sh.lock().unwrap().program.clone();
             if let Some(r) = &prog { program_card(ui, p, r); }
-            if let Some(b) = &self.sh.lock().unwrap().backend { ui.add_space(4.0); ui.add(egui::Label::new(RichText::new(b.as_str()).color(p.dim).size(12.0)).wrap()); }
-            if let Some(id) = &self.sh.lock().unwrap().run_id { ui.add_space(4.0); ui.label(RichText::new(format!("Run folder: runs/{id} (every command line is in Consoles > Tools)")).color(p.dim).size(12.0)); }
+            if let Some(d) = &det { state_card(ui, p, d, part); }
+            ui.add_space(6.0);
+            // ---- what is needed rarely
+            egui::CollapsingHeader::new(RichText::new("Another file, loader and details").color(p.dim)).id_salt("hw_more").default_open(!self.bit.is_empty()).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Bitstream");
+                    let mut s = if self.bit.is_empty() { bit.display().to_string() } else { self.bit.clone() };
+                    if ui.add(egui::TextEdit::singleline(&mut s).desired_width((ui.available_width() - 150.0).clamp(120.0, 340.0))).changed() { self.bit = s; }
+                    if ui.button("Browse...").clicked() {
+                        let start = bit.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+                        if let Some(f) = crate::dlgutil::FileDialog::new().add_filter("Bitstream", &["bit", "fs"]).set_directory(start).pick_file() { self.bit = f.display().to_string(); }
+                    }
+                    if ui.small_button("Last built").clicked() { self.bit.clear(); }
+                });
+                ui.label(RichText::new(format!("Project part: {part}")).color(p.dim));
+                ui.label(RichText::new(format!("Loader backend: {} (Settings > Tools and paths > Loader backend){}", self.choice.title(), if self.choice == Choice::Auto && !ofl_ok { "; openFPGALoader not found, only the FTDI driver loader is available" } else { "" })).color(p.dim).size(12.0));
+                if self.choice != Choice::Ofl && !backend::D2XX_UNVERIFIED.is_empty() { ui.label(RichText::new(backend::D2XX_UNVERIFIED).color(p.warn).size(12.0)); }
+                ui.add_space(4.0);
+                if let Some(b) = &self.sh.lock().unwrap().backend { ui.add_space(4.0); ui.add(egui::Label::new(RichText::new(b.as_str()).color(p.dim).size(12.0)).wrap()); }
+                if let Some(id) = &self.sh.lock().unwrap().run_id { ui.add_space(4.0); ui.label(RichText::new(format!("Run folder: runs/{id} (every command line is in Consoles > Tools)")).color(p.dim).size(12.0)); }
+            });
         });
-        if let Some(j) = want { self.start(j, tools, proj_dir, top, part, bit_for(self, proj_dir, top)); }
+        if let Some(j) = want { self.start(j, tools, proj_dir, top, part, bit_for(self, proj_dir, top, part)); }
     }
 }
 
-fn bit_for(h: &Hardware, dir: &Path, top: &str) -> PathBuf { h.bit_path(dir, top) }
+/// "5 min ago" for an age in seconds.
+fn ago(s: u64) -> String { match s { 0..=59 => "just now".into(), 60..=5399 => format!("{} min ago", (s + 30) / 60), 5400..=129_599 => format!("{} h ago", (s + 1800) / 3600), _ => format!("{} days ago", (s + 43_200) / 86_400) } }
+
+fn bit_for(h: &Hardware, dir: &Path, top: &str, part: &str) -> PathBuf { h.bit_path(dir, top, part) }
 
 fn state_card(ui: &mut Ui, p: &Palette, d: &Detect, part: &str) {
     let (col, head) = match &d.state { BoardState::Ready { .. } => (p.ok, "Board ready"), BoardState::NoBoard => (p.warn, "No board"), BoardState::WrongDriver => (p.err, "Wrong USB driver"), BoardState::CannotOpen => (p.err, "Cannot open the board"), BoardState::NoFpgaOnChain => (p.warn, "No FPGA answers on the JTAG chain"), BoardState::Unknown(_) => (p.err, "Unknown answer") };
@@ -227,4 +251,25 @@ fn program_card(ui: &mut Ui, p: &Palette, r: &ProgramResult) {
         Outcome::LoadFailed { rc, state } => { ui.colored_label(p.err, format!("The load failed (exit {}). {}", rc.map_or("-".to_string(), |c| c.to_string()), state.hint())); }
     }
     if let Some(c) = &r.command { ui.label(RichText::new(c).monospace().size(11.5).color(p.dim)); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_age_of_a_bitstream_reads_like_speech() {
+        assert_eq!([ago(5), ago(60), ago(3_570), ago(7_200), ago(200_000)], ["just now", "1 min ago", "60 min ago", "2 h ago", "2 days ago"]);
+    }
+
+    /// Program Device is the first control of the pane, with a name; without a bitstream it is off.
+    #[test]
+    fn program_device_comes_first() {
+        let mut h = Hardware::default();
+        let out = crate::a11y::testing::run_surface(egui::vec2(420.0, 600.0), |ui| h.panel(ui, &crate::theme::palette(true), None, Path::new("no-such-folder"), "led4", "xc7a100tcsg324-1"));
+        let u = out.platform_output.accesskit_update.as_ref().expect("names");
+        let node = |t: &str| u.nodes.iter().map(|n| &n.1).find(|n| n.label() == Some(t)).unwrap_or_else(|| panic!("no {t}"));
+        let top = |t: &str| node(t).bounds().expect("a place").y0;
+        assert!(top("Program Device") < top("Detect board") && node("Program Device").is_disabled());
+    }
 }

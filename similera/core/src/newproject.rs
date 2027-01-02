@@ -5,7 +5,7 @@
 // the file and a later `Project::load` agree.
 use crate::fsx::PathExt as _;
 use crate::board::BoardPack;
-use crate::project::{self, classify, ident, Doc, Kind, Project, PROJ_FORMAT};
+use crate::project::{self, ident, Doc, Kind, Project, PROJ_FORMAT};
 use crate::lang::Lang;
 use crate::templates;
 use std::collections::BTreeMap;
@@ -21,21 +21,41 @@ pub struct Example {
     /// one or two sentences: what the design does (no claim about the real board until it has run there)
     pub text: &'static str,
     pub lang: &'static str,
-    /// the board the example is written for; `None`: any board of the wizard
-    pub board: Option<&'static str>,
+    /// the boards the example is written for (its pins, clock and parts), the first one is its usual board
+    pub boards: &'static [&'static str],
     /// a sample folder (U-6, D2): its files, subfolders included, are copied from `<bundle>\samples\<id>`; else built into the program
     pub folder: bool,
 }
 
+impl Example {
+    pub fn fits(&self, board: &str) -> bool { self.boards.contains(&board) }
+    /// The board of a new project with this example: the chosen one when the example has files for it, else its usual one.
+    pub fn board_for<'a>(&self, chosen: &'a str) -> &'a str where 'static: 'a { if self.fits(chosen) { chosen } else { self.boards[0] } }
+    /// Is it written for one kind of chip only (its card names the board)?
+    pub fn for_one_board(&self) -> bool { self.boards.len() == 1 }
+}
+
+const NEXYS: &[&str] = &["nexys_a7_100", "nexys_a7_50"];
+
 /// Examples a project can start from.
 pub const EXAMPLES: &[Example] = &[
-    Example { id: "led4", title: "Four LEDs: free-running counter (Verilog)", lang: "Verilog", board: None, folder: false,
+    Example { id: "led4", title: "Four LEDs: free-running counter (Verilog)", lang: "Verilog", boards: NEXYS, folder: false,
         text: "A 28-bit counter drives the four LEDs. One Verilog file, a testbench and the Nexys constraints: ready to build and load." },
-    Example { id: "mini-cpu", title: "MINI-CPU: 8-bit accumulator machine (SystemVerilog)", lang: "SystemVerilog", board: None, folder: false,
+    Example { id: "mini-cpu", title: "MINI-CPU: 8-bit accumulator machine (SystemVerilog)", lang: "SystemVerilog", boards: &["nexys_a7_100", "nexys_a7_50", "tang_nano_9k", "tang_nano_20k"], folder: false,
         text: "An 8-bit accumulator machine in SystemVerilog: control FSM, ALU, ROM and RAM, slow and fast clock modes. Testbenches included." },
-    Example { id: "logo-breaker", title: "Logo breaker: a VGA game using every part of the board (Verilog)", lang: "Verilog", board: Some("nexys_a7_100"), folder: true,
+    Example { id: "fulladder", title: "Full adder on a breadboard: 74-series chips, and the same in Verilog (Verilog)", lang: "Verilog", boards: NEXYS, folder: false,
+        text: "A full adder made of a 7486, a 7408 and a 7432 on a breadboard with a 5 V supply, and the same circuit in Verilog. The Breadboard tab compares the two truth tables; no FPGA board is needed. A testbench and the Nexys pins are included." },
+    Example { id: "led6", title: "Six LEDs: free-running counter for the Tang Nano 9K and 20K (Verilog)", lang: "Verilog", boards: &["tang_nano_9k", "tang_nano_20k"], folder: false,
+        text: "A 27-bit counter drives the six LEDs of the Tang Nano 9K or 20K. One Verilog file, a testbench and the board's pin file: ready to build." },
+    Example { id: "blink", title: "Blinking LED, two buttons: for the Tang Nano 4K (Verilog)", lang: "Verilog", boards: &["tang_nano_4k"], folder: false,
+        text: "The LED of the Tang Nano 4K blinks; S1 makes it faster, S2 keeps it on. One Verilog file, a testbench and the board's pin file: ready to build." },
+    Example { id: "count3", title: "3 LEDs on a breadboard: 3-bit counter for the Tang Nano 4K (Verilog)", lang: "Verilog", boards: &["tang_nano_4k"], folder: false,
+        text: "A 3-bit counter on three LEDs, with a reset button, all wired on a breadboard beside the Tang Nano 4K. Verilog, a testbench, the pin file and the drawing of the wiring: ready to simulate and to build." },
+    Example { id: "rgb3", title: "Colour LED: 3-bit counter for the Tang Nano 1K (Verilog)", lang: "Verilog", boards: &["tang_nano_1k"], folder: false,
+        text: "A 3-bit counter steps the RGB LED of the Tang Nano 1K through its eight colours. One Verilog file, a testbench and the board's pin file: ready to build." },
+    Example { id: "logo-breaker", title: "Logo breaker: a VGA game using every part of the board (Verilog)", lang: "Verilog", boards: &["nexys_a7_100"], folder: true,
         text: "A brick game on VGA that uses the buttons, switches, LEDs, 7-segment display, UART, accelerometer, temperature sensor, microphone, PS/2, microSD, flash and Ethernet. Testbench and student README included; written for the Nexys A7-100T." },
-    Example { id: "lab-station", title: "Lab station: VGA dashboard of the board's sensors (Verilog)", lang: "Verilog", board: Some("nexys_a7_100"), folder: true,
+    Example { id: "lab-station", title: "Lab station: VGA dashboard of the board's sensors (Verilog)", lang: "Verilog", boards: &["nexys_a7_100"], folder: true,
         text: "A VGA dashboard that shows the board's sensors and inputs, logs over UART and answers Ethernet ping. Testbench and student README included; written for the Nexys A7-100T." },
 ];
 
@@ -77,7 +97,7 @@ fn sample_files(dir: &Path) -> Result<Vec<(String, Vec<u8>)>, PrjError> {
 }
 
 /// Boards of the wizard (board packs shipped in the program).
-pub const BOARDS: &[&str] = &["nexys_a7_100", "nexys_a7_50"];
+pub const BOARDS: &[&str] = &["nexys_a7_100", "nexys_a7_50", "tang_nano_9k", "tang_nano_20k", "tang_nano_4k", "tang_nano_1k"];
 
 /// An error with its message id (`PRJ-nnn`, `TPL-nnn`: spec 9.4).
 #[derive(Clone, Debug, PartialEq)]
@@ -92,7 +112,7 @@ pub struct BoardInfo {
     pub name: String,
     pub clock_pin: String, pub clock_mhz: f64, pub clock_std: String,
     /// the 50T entry: data only, nothing can be tested without a board (decision OQ-18)
-    pub build_only: bool, pub note: String,
+    pub build_only: bool, pub tested: bool, pub note: String,
 }
 
 /// `xc7a100tcsg324-1` -> (`csg324`, `-1`): the package is the first tail of the name that is two or three letters and then digits.
@@ -106,13 +126,14 @@ pub fn part_package_speed(part: &str) -> (String, String) {
 pub fn board_info(id: &str) -> Option<BoardInfo> {
     // a board pack the program discovered (`pack::install_registry`), else one of the built-in boards
     let b = BoardPack::builtin(id).or_else(|| crate::pack::installed(|r| r.board_pack(id)).flatten())?;
-    let (package, speed) = part_package_speed(&b.part.name);
-    // `build_only` comes from the device pack's part (one concept: 5.1.4); the built-in 50T board keeps its old rule when no registry is installed
+    let (package, speed) = if b.part.package.is_empty() { part_package_speed(&b.part.name) } else { (b.part.package.clone(), b.part.speed.clone()) };
+    // `build_only` comes from the device pack's part (one concept: 5.1.4), else from the board's own `status`
     let part_build_only = crate::pack::installed(|r| r.devices().iter().flat_map(|d| d.parts.clone()).find(|p| p.name == b.part.name).map(|p| p.build_only)).flatten();
-    let build_only = part_build_only.unwrap_or(id == "nexys_a7_50");
+    let build_only = part_build_only.unwrap_or(b.status.build_only);
     Some(BoardInfo {
-        id: b.id.clone(), title: b.title.clone(), name: b.display_name(), part: b.part.name.clone(), package, speed, clock_pin: b.clock.pin.clone(), clock_mhz: b.clock.mhz, clock_std: b.clock.std.clone(), build_only,
-        note: if build_only { "build only: there is no 50T board to test on, and the part's IDCODE is not verified".into() } else { "tested on the Nexys A7-100T (SRAM load)".into() },
+        id: b.id.clone(), title: b.title.clone(), name: b.display_name(), part: b.part.name.clone(), package, speed, clock_pin: b.clock.pin.clone(), clock_mhz: b.clock.mhz, clock_std: b.clock.std.clone(), build_only, tested: b.status.tested_on_board,
+        note: if build_only && !b.status.note.is_empty() { b.status.note.clone() } else if build_only { format!("build only: there is no {} to test on, and the part's IDCODE is not verified", b.title) }
+            else if b.status.tested_on_board { format!("tested on the {} (SRAM load)", b.title) } else { "not tested on a board yet".into() },
     })
 }
 /// The boards the wizard offers: the valid board packs the program discovered (so a 50T that is not installed is not offered, a dummy board in a
@@ -197,7 +218,7 @@ pub fn validate_name(name: &str) -> Result<(), PrjError> {
 
 fn text_of(bytes: &[u8]) -> String { String::from_utf8_lossy(bytes).to_string() }
 
-fn example_files(id: &str, base: &str) -> Option<(Vec<(String, Vec<u8>)>, String, String, Option<String>)> {
+fn example_files(id: &str, base: &str, board: &str) -> Option<(Vec<(String, Vec<u8>)>, String, String, Option<String>)> {
     // (files, top, constraint file, sim top)
     macro_rules! fx { ($n:literal) => { ($n.to_string(), include_bytes!(concat!("../tests/fixtures/mini-cpu/", $n)).to_vec()) }; }
     match id {
@@ -205,6 +226,40 @@ fn example_files(id: &str, base: &str) -> Option<(Vec<(String, Vec<u8>)>, String
             let m = ident(base);
             let f = |t: &str| t.replace("NAME", &m).into_bytes();
             Some((vec![(format!("{m}.v"), f(project::LED_V)), (format!("{m}.xdc"), f(project::LED_XDC)), (format!("tb_{m}.sv"), f(project::LED_TB))], m.clone(), format!("{m}.xdc"), Some(format!("tb_{m}"))))
+        }
+        // chips on a breadboard without an FPGA board, and the same circuit for the Nexys
+        "fulladder" => {
+            let m = ident(base);
+            let f = |t: &str| t.replace("NAME", &m).into_bytes();
+            Some((vec![(format!("{m}.v"), f(include_str!("../examples/nexys_a7/fulladder/NAME.v"))), (format!("{m}.xdc"), f(include_str!("../examples/nexys_a7/fulladder/NAME.xdc"))), (format!("tb_{m}.sv"), f(include_str!("../examples/nexys_a7/fulladder/tb_NAME.sv"))),
+                (crate::breadboard::FILE.into(), include_bytes!("../examples/nexys_a7/fulladder/breadboard.json").to_vec())], m.clone(), format!("{m}.xdc"), Some(format!("tb_{m}"))))
+        }
+        "led6" | "blink" | "count3" | "rgb3" => {
+            let m = ident(base);
+            let f = |t: &str| t.replace("NAME", &m).into_bytes();
+            macro_rules! ex { ($d:literal) => { include_str!(concat!("../examples/", $d)) }; }
+            let (v, cst, tb) = match (id, board) {
+                ("blink", _) => (ex!("tang_nano_4k/blink/NAME.v"), ex!("tang_nano_4k/blink/NAME.cst"), ex!("tang_nano_4k/blink/tb_NAME.sv")),
+                ("count3", _) => (ex!("tang_nano_4k/count3/NAME.v"), ex!("tang_nano_4k/count3/NAME.cst"), ex!("tang_nano_4k/count3/tb_NAME.sv")),
+                ("rgb3", _) => (ex!("tang_nano_1k/rgb3/NAME.v"), ex!("tang_nano_1k/rgb3/NAME.cst"), ex!("tang_nano_1k/rgb3/tb_NAME.sv")),
+                // the same counter for both boards, on each board's own pins
+                (_, "tang_nano_20k") => (ex!("tang_nano_9k/led6/NAME.v"), ex!("tang_nano_20k/led6/NAME.cst"), ex!("tang_nano_9k/led6/tb_NAME.sv")),
+                _ => (ex!("tang_nano_9k/led6/NAME.v"), ex!("tang_nano_9k/led6/NAME.cst"), ex!("tang_nano_9k/led6/tb_NAME.sv")),
+            };
+            let mut files = vec![(format!("{m}.v"), f(v)), (format!("{m}.cst"), f(cst)), (format!("tb_{m}.sv"), f(tb))];
+            if id == "count3" { files.push((crate::breadboard::FILE.into(), include_bytes!("../examples/tang_nano_4k/count3/breadboard.json").to_vec())); }
+            Some((files, m.clone(), format!("{m}.cst"), Some(format!("tb_{m}"))))
+        }
+        // the same processor below a top module with the board's own ports
+        "mini-cpu" if board.starts_with("tang_nano_") => {
+            let (mut files, _, _, sim) = example_files(id, base, NEXYS[0])?;
+            files.retain(|f| f.0 != "mini_cpu.xdc");
+            // two top modules: the buttons of the 20K read 1 while they are pressed, those of the 9K read 0
+            let (top, cst): (&str, &str) = if board == "tang_nano_20k" { (include_str!("../examples/tang_nano_20k/mini-cpu/mini_tang_top.sv"), include_str!("../examples/tang_nano_20k/mini-cpu/mini_tang.cst")) }
+                else { (include_str!("../examples/tang_nano_9k/mini-cpu/mini_tang_top.sv"), include_str!("../examples/tang_nano_9k/mini-cpu/mini_tang.cst")) };
+            files.push(("mini_tang_top.sv".into(), top.as_bytes().to_vec()));
+            files.push(("mini_tang.cst".into(), cst.as_bytes().to_vec()));
+            Some((files, "mini_tang_top".into(), "mini_tang.cst".into(), sim))
         }
         "mini-cpu" => Some((
             vec![fx!("mini_alu.sv"), fx!("mini_board_top.sv"), fx!("mini_ce_gen.sv"), fx!("mini_cpu.sv"), fx!("mini_ctrl.sv"), fx!("mini_debounce.sv"), fx!("mini_defs.svh"), fx!("mini_ram.sv"), fx!("mini_rom.sv"), fx!("mini_sync.sv"), fx!("tb_mini_board.sv"), fx!("tb_mini_cpu_ports.sv"), fx!("tb_mini_cpu.sv"), fx!("mini_cpu.xdc")],
@@ -216,6 +271,14 @@ fn example_files(id: &str, base: &str) -> Option<(Vec<(String, Vec<u8>)>, String
 
 pub fn is_clock_name(n: &str) -> bool { let l = n.to_ascii_lowercase(); l == "clk" || l == "clock" || l.starts_with("clk") || l.starts_with("clock") }
 
+/// The board's clock for the top module's clock port, in the form the board's pin file has.
+pub fn clock_text(b: &BoardInfo, port: &str, file: &str) -> String {
+    if !crate::board::is_cst(file) { return clock_xdc(b, port, file); }
+    let pack = BoardPack::builtin(&b.id).or_else(|| crate::pack::installed(|r| r.board_pack(&b.id)).flatten());
+    let line = pack.as_ref().and_then(|p| p.by_id(&p.clock.resource)).map(|r| crate::cst::port_lines(port, r)).unwrap_or_default();
+    format!("// {file} -- clock of the {} (pin {} from the board data, {} MHz); assign the other ports in the Pin Assignment pane\n{line}", b.title, b.clock_pin, b.clock_mhz)
+}
+
 /// The board's clock for the top module's clock port, in the dialect the native flow accepts (one `set_property` per line, `create_clock` with the period).
 /// Also used by the Edit Project wizard (U-5) to add the board clock to a project.
 pub fn clock_xdc(b: &BoardInfo, port: &str, file: &str) -> String {
@@ -226,9 +289,14 @@ pub fn clock_xdc(b: &BoardInfo, port: &str, file: &str) -> String {
 pub fn plan(spec: &NewSpec) -> Result<Planned, PrjError> {
     validate_name(&spec.name)?;
     let name = spec.name.trim().to_string();
+    let unknown = |b: &str| err("PRJ-004", format!("unknown board `{b}` (known: {})", boards().iter().map(|b| b.id.clone()).collect::<Vec<_>>().join(", ")));
+    if board_info(&spec.board).is_none() { return unknown(&spec.board); }
     // an example written for one board (the samples) is always created for it
-    let board_id = match &spec.starter { Starter::Example(id) => example(id).and_then(|e| e.board).unwrap_or(&spec.board), _ => &spec.board };
-    let Some(board) = board_info(board_id) else { return err("PRJ-004", format!("unknown board `{board_id}` (known: {})", BOARDS.join(", "))) };
+    let board_id = match &spec.starter { Starter::Example(id) => example(id).map_or(spec.board.as_str(), |e| e.board_for(&spec.board)), _ => &spec.board };
+    let Some(board) = board_info(board_id) else { return unknown(board_id) };
+    // the ending of the board's pin file: only such a file is a constraints file of the project
+    let pins = crate::pack::pin_file(&board.part, None);
+    let classify = |f: &str| project::classify_for(f, &pins);
     let mut notes = vec![];
     let mut files: Vec<(String, Vec<u8>)> = vec![];
     let (mut top, mut xdc_file, mut sim_top) = (String::new(), None::<String>, None::<String>);
@@ -254,7 +322,7 @@ pub fn plan(spec: &NewSpec) -> Result<Planned, PrjError> {
             }
         }
         Starter::Example(id) => {
-            let Some((f, t, x, s)) = example_files(id, &name) else { return err("PRJ-004", format!("unknown example `{id}` (known: {})", EXAMPLES.iter().map(|e| e.id).collect::<Vec<_>>().join(", "))) };
+            let Some((f, t, x, s)) = example_files(id, &name, &board.id) else { return err("PRJ-004", format!("unknown example `{id}` (known: {})", EXAMPLES.iter().map(|e| e.id).collect::<Vec<_>>().join(", "))) };
             files = f; top = t; xdc_file = Some(x); sim_top = s;
         }
         Starter::Template { id, values } => {
@@ -268,7 +336,7 @@ pub fn plan(spec: &NewSpec) -> Result<Planned, PrjError> {
         Starter::Sources(list) => {
             for p in list {
                 let Some(fname) = p.file_name().map(|n| n.to_string_lossy().to_string()) else { return err("PRJ-005", format!("`{}` is not a file", p.display())) };
-                if classify(&fname).is_none() { return err("PRJ-005", format!("`{fname}`: only .v, .sv, .vh, .svh and .xdc files can be added")); }
+                if classify(&fname).is_none() { return err("PRJ-005", format!("`{fname}`: only .v, .sv, .vh, .svh and .{pins} files can be added to a project for the {}", board.title)); }
                 if files.iter().any(|f| f.0.eq_ignore_ascii_case(&fname)) { return err("PRJ-005", format!("`{fname}` is listed twice")); }
                 let bytes = crate::fsx::read(p).map_err(|e| PrjError { id: "PRJ-005", text: format!("cannot read {}: {e}", p.display()) })?;
                 files.push((fname, bytes));
@@ -278,7 +346,7 @@ pub fn plan(spec: &NewSpec) -> Result<Planned, PrjError> {
     }
     // top module
     // only the files of the project folder itself are sources (a sample's subfolders hold SD-card files and helper scripts)
-    let docs: Vec<Doc> = files.iter().filter(|(n, _)| !n.contains('/')).filter_map(|(n, b)| project::classify_text(n, &text_of(b)).map(|(lang, kind)| { let t = text_of(b); Doc { name: n.clone(), path: PathBuf::from(n), lang, kind, saved: t.clone(), text: t } })).collect();
+    let docs: Vec<Doc> = files.iter().filter(|(n, _)| !n.contains('/')).filter_map(|(n, b)| project::classify_text_for(n, &text_of(b), &pins).map(|(lang, kind)| { let t = text_of(b); Doc { name: n.clone(), path: PathBuf::from(n), lang, kind, saved: t.clone(), text: t } })).collect();
     if let Some(t) = &spec.top { top = t.clone(); }
     if top.is_empty() { top = project::guess_top(&docs); }
     // constraints
@@ -288,7 +356,7 @@ pub fn plan(spec: &NewSpec) -> Result<Planned, PrjError> {
         Constraints::Example => { if let Some(x) = &xdc_file { constraints_file = x.clone(); } else if docs.iter().any(|d| d.lang == Lang::Xdc) { constraints_file = docs.iter().find(|d| d.lang == Lang::Xdc).unwrap().name.clone(); } }
         Constraints::Import(p) => {
             let Some(fname) = p.file_name().map(|n| n.to_string_lossy().to_string()) else { return err("PRJ-005", "the constraint file has no name") };
-            if !fname.to_ascii_lowercase().ends_with(".xdc") { return err("PRJ-005", format!("`{fname}` is not an .xdc file")); }
+            if classify(&fname).map(|c| c.1) != Some(Kind::Constraint) { return err("PRJ-005", format!("`{fname}` is not a .{pins} file: that is the pin file of the {}", board.title)); }
             if files.iter().any(|f| f.0.eq_ignore_ascii_case(&fname)) { return err("PRJ-005", format!("`{fname}` is already in the project")); }
             let bytes = crate::fsx::read(p).map_err(|e| PrjError { id: "PRJ-005", text: format!("cannot read {}: {e}", p.display()) })?;
             files.push((fname.clone(), bytes)); constraints_file = fname;
@@ -297,9 +365,9 @@ pub fn plan(spec: &NewSpec) -> Result<Planned, PrjError> {
             let ports = docs.iter().find(|d| d.kind == Kind::Design && project::module_names(&d.text).iter().any(|m| *m == top)).map(|d| project::parse_ports(&d.text, &top)).unwrap_or_default();
             match ports.iter().find(|p| p.input && p.width == 1 && is_clock_name(&p.name)) {
                 Some(p) => {
-                    let f = format!("{}.xdc", ident(&name));
+                    let f = format!("{}.{pins}", ident(&name));
                     if files.iter().any(|x| x.0.eq_ignore_ascii_case(&f)) { return err("PRJ-005", format!("`{f}` already exists in the sources")); }
-                    files.push((f.clone(), clock_xdc(&board, &p.name, &f).into_bytes())); constraints_file = f;
+                    files.push((f.clone(), clock_text(&board, &p.name, &f).into_bytes())); constraints_file = f;
                 }
                 None => notes.push(PrjError { id: "PRJ-006", text: format!("no clock port (clk, clock...) found in `{top}`: no constraints were written") }),
             }
@@ -390,8 +458,10 @@ mod tests {
         assert_eq!(part_package_speed("xc7a100tcsg324-1"), ("csg324".to_string(), "-1".to_string()));
         assert_eq!(part_package_speed("xc7a50tcsg324-1"), ("csg324".to_string(), "-1".to_string()));
         let b = boards();
-        assert_eq!(b.len(), 2);
-        assert!(!b[0].build_only && b[1].build_only && b[1].note.contains("build only"));
+        assert_eq!(b.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(), BOARDS);
+        assert_eq!(b.len(), 6);
+        assert!(!b[0].build_only && b[1].build_only && b[1].note.contains("build only") && b[1].note.contains("Nexys A7-50T"));
+        assert_eq!((b[0].tested, b[1].tested, b[0].note.as_str()), (true, false, "tested on the Nexys A7-100T (SRAM load)"));
         assert_eq!((b[0].clock_pin.as_str(), b[0].clock_mhz), ("E3", 100.0));
     }
 
@@ -406,10 +476,11 @@ mod tests {
             let c = create(&s).unwrap();
             let on_disk = crate::fsx::read_to_string(d.join("similera.proj")).unwrap();
             assert_eq!(on_disk, pl.proj_text);
-            assert_eq!((c.project.name.as_str(), c.project.top.as_str(), c.project.part.as_str()), ("demo ä", pl.top.as_str(), "xc7a100tcsg324-1"));
-            assert_eq!(c.project.get("board"), Some("nexys_a7_100"));
+            let tang = c.project.part.starts_with("GW");
+            assert_eq!((c.project.name.as_str(), c.project.top.as_str(), c.project.part.as_str()), ("demo ä", pl.top.as_str(), if ex == "led6" { "GW1NR-LV9QN88PC6/I5" } else if ex == "blink" || ex == "count3" { "GW1NSR-LV4CQN48PC6/I5" } else if ex == "rgb3" { "GW1NZ-LV1QN48C6/I5" } else { "xc7a100tcsg324-1" }));
+            assert_eq!(c.project.get("board"), Some(if ex == "led6" { "tang_nano_9k" } else if ex == "blink" || ex == "count3" { "tang_nano_4k" } else if ex == "rgb3" { "tang_nano_1k" } else { "nexys_a7_100" }));
             assert_eq!(c.project.format, PROJ_FORMAT);
-            assert!(c.project.get("constraints").is_some_and(|x| x.ends_with(".xdc")) && c.project.get("sim_top").is_some());
+            assert!(c.project.get("constraints").is_some_and(|x| x.ends_with(if tang { ".cst" } else { ".xdc" })) && c.project.get("sim_top").is_some());
             assert!(c.project.docs.iter().any(|d| d.kind == Kind::Sim) && c.project.docs.iter().any(|d| d.kind == Kind::Constraint));
             assert!(d.join(".gitignore").fs_exists());
             let _ = crate::fsx::remove_dir_all(d.parent().unwrap());
@@ -543,7 +614,7 @@ mod tests {
             assert!(!bmps.is_empty());
             for b in &bmps { assert!(lic.contains(&format!("sdcard/{b}")), "{}: {b} named in the licence file", ex.id); }
             assert!(!d.join("sdcard").join("LICENSE-ARTWORK.txt").fs_exists());
-            assert!(ex.board == Some("nexys_a7_100") && !ex.text.to_ascii_lowercase().contains("tested"), "{}: no board claim before the board run", ex.id);
+            assert!(ex.boards == ["nexys_a7_100"] && !ex.text.to_ascii_lowercase().contains("tested"), "{}: no board claim before the board run", ex.id);
             assert!(bundle_script.contains(&format!("'{}'", ex.id)), "make-bundle.ps1 copies the sample {}", ex.id);
         }
         assert!(bundle_script.contains("\\samples\\"));
@@ -573,6 +644,33 @@ mod tests {
         // a file added later is a source of the project
         crate::fsx::write(d.join("a.v"), "module a(input x, output y); assign y = x; endmodule\n").unwrap();
         assert_eq!(Project::load(&d).unwrap().docs.len(), 1);
+    }
+
+    /// Phase 4: every way to start a project for the Tang Nano 9K has the board's own pin file, and no .xdc.
+    #[test]
+    fn a_project_for_the_tang_nano() {
+        let base = tmp("tang");
+        let new = |name: &str, starter: Starter, cons: Constraints| { let mut s = NewSpec::new(base.join(name), name); s.board = "tang_nano_9k".into(); s.starter = starter; s.constraints = cons; s };
+        let c = create(&new("cpu", Starter::Example("mini-cpu".into()), Constraints::Example)).unwrap();
+        assert_eq!((c.project.top.as_str(), c.project.get("constraints"), c.project.get("sim_top")), ("mini_tang_top", Some("mini_tang.cst"), Some("tb_mini_cpu")));
+        assert!(!c.files.iter().any(|f| f.ends_with(".xdc")) && c.project.docs.iter().filter(|d| d.kind == Kind::Constraint).count() == 1);
+        // the board's clock for a template
+        let c = create(&new("cnt", Starter::Template { id: "counter".into(), values: BTreeMap::new() }, Constraints::BoardClock)).unwrap();
+        let t = crate::fsx::read_to_string(base.join("cnt").join("cnt.cst")).unwrap();
+        assert!(t.contains("IO_LOC \"clk\" 52;") && t.contains("27 MHz") && c.notes.is_empty() && crate::cst::lines(&t, "x").is_empty(), "{t}");
+        // files: this board's pin file is taken, another board's is refused with the reason
+        let src = base.join("src"); crate::fsx::create_dir_all(&src).unwrap();
+        for (n, t) in [("a.v", "module a(input clk); endmodule\n"), ("a.cst", "IO_LOC \"clk\" 52;\n"), ("a.xdc", "# x\n")] { crate::fsx::write(src.join(n), t).unwrap(); }
+        assert_eq!(create(&new("files", Starter::Sources(vec![src.join("a.v")]), Constraints::Import(src.join("a.cst")))).unwrap().project.get("constraints"), Some("a.cst"));
+        for s in [new("w1", Starter::Sources(vec![src.join("a.v"), src.join("a.xdc")]), Constraints::None), new("w2", Starter::Sources(vec![src.join("a.v")]), Constraints::Import(src.join("a.xdc")))] {
+            let e = plan(&s).err().unwrap();
+            assert!(e.id == "PRJ-005" && e.text.contains(".cst") && e.text.contains("Tang Nano 9K"), "{e}");
+        }
+        // an example without files for the chosen board gets its own board
+        assert_eq!(plan(&new("l4", Starter::Example("led4".into()), Constraints::Example)).unwrap().board.id, "nexys_a7_100");
+        let b = board_info("tang_nano_9k").unwrap();
+        assert!(!b.build_only && (b.package.as_str(), b.speed.as_str()) == ("QN88P", "C6/I5"));
+        let _ = crate::fsx::remove_dir_all(&base);
     }
 
     #[test]

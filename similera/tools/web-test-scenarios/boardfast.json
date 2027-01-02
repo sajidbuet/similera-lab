@@ -1,5 +1,5 @@
 {
- "name": "boardfast: SimileraWeb, the fast live simulator (report 83): chosen with board_fast=1 in gui.cfg (the live scenario of boardlive.json); Icarus by default; a design outside the checked set runs in Icarus with the reason shown; everything is loaded in the background after the start, without a click. Needs a dist folder built with build-webflow.ps1 -CeloxFrom",
+ "name": "boardfast: Celox, the fast live simulator (report 83): chosen with board_fast=1 in gui.cfg (the live scenario of boardlive.json); Icarus by default; a design outside the checked set runs in Icarus with the reason shown; everything is loaded in the background after the start, without a click. Needs a dist folder built with build-webflow.ps1 -CeloxFrom",
  "comment": "Copyright (c) 2026 Sajid Muhaimin Choudhury. Licensed under the Apache License, Version 2.0. Coordinates: CSS px of the layout of feature/web-boardlive (2026-12-23) at 1440x900, the centre pane maximized (as boardsim.json).",
  "allow": [],
  "viewports": [
@@ -26,7 +26,7 @@
     {
      "click": [
       100,
-      439
+      396
      ],
      "note": "Flow Navigator > Board Simulation"
     },
@@ -35,7 +35,7 @@
     },
     {
      "click": [
-      1040,
+      1400,
       178
      ],
      "note": "maximize the centre pane"
@@ -48,8 +48,18 @@
     },
     {
      "click": [
-      612,
-      269
+      424,
+      211
+     ],
+     "note": "Settings"
+    },
+    {
+     "wait": 500
+    },
+    {
+     "click": [
+      566,
+      339
      ],
      "note": "SCAN_BITS (simulation-only override: a digit every 1024 cycles)"
     },
@@ -66,26 +76,33 @@
      "key": "Tab"
     },
     {
+     "wait": 300
+    },
+    {
+     "key": "Escape",
+     "note": "closes the settings"
+    },
+    {
      "wait": 400
     },
     {
      "screenshot": "leds-before",
      "region": [
-      455,
-      735,
-      530,
-      25
+      430,
+      722,
+      560,
+      28
      ]
     },
     {
      "eval": "new Promise((ok) => { const t = Date.now(), f = () => { const s = globalThis.simileraFlow ? simileraFlow.fastStatus() : ''; if (s === 'ready' || Date.now() - t > 60000) ok(s); else setTimeout(f, 100); }; f(); })",
      "expect": "^\"?ready\"?$",
-     "label": "SimileraWeb has arrived by itself"
+     "label": "Celox has arrived by itself"
     },
     {
      "click": [
-      526,
-      206
+      369,
+      211
      ],
      "note": "Live (no WEB-001 any more: the page is cross-origin isolated)"
     },
@@ -117,15 +134,15 @@
     {
      "screenshot": "leds-live-1",
      "region": [
-      455,
-      735,
-      530,
-      25
+      430,
+      722,
+      560,
+      28
      ]
     },
     {
      "click": [
-      866,
+      871,
       800
      ],
      "note": "SW3 on, at the live end"
@@ -135,8 +152,8 @@
     },
     {
      "click": [
-      888,
-      640
+      895,
+      616
      ],
      "note": "BTNC pressed at the live end (for the press length, 1 ms of simulated time)"
     },
@@ -149,10 +166,10 @@
     {
      "screenshot": "leds-live-2",
      "region": [
-      455,
-      735,
-      530,
-      25
+      430,
+      722,
+      560,
+      28
      ],
      "unlike": "leds-live-1",
      "minChange": 0.3,
@@ -160,8 +177,8 @@
     },
     {
      "click": [
-      448,
-      206
+      276,
+      211
      ],
      "note": "Stop (in place of Simulate while the run goes)"
     },
@@ -179,10 +196,10 @@
     {
      "screenshot": "leds-after-stop",
      "region": [
-      440,
-      730,
+      430,
+      722,
       560,
-      25
+      28
      ],
      "minColours": 60,
      "note": "the picture of the run stays: LD3 and LD0 still lit (the board is drawn a little larger and higher once the run row is gone, so no pixel compare with leds-live-2)"
@@ -216,7 +233,7 @@
     {
      "click": [
       100,
-      439
+      396
      ]
     },
     {
@@ -224,7 +241,7 @@
     },
     {
      "click": [
-      1040,
+      1400,
       178
      ]
     },
@@ -233,8 +250,8 @@
     },
     {
      "click": [
-      526,
-      206
+      369,
+      211
      ],
      "note": "Live"
     },
@@ -255,8 +272,8 @@
     },
     {
      "click": [
-      448,
-      206
+      276,
+      211
      ]
     },
     {
@@ -289,7 +306,7 @@
     {
      "click": [
       100,
-      439
+      396
      ]
     },
     {
@@ -297,7 +314,7 @@
     },
     {
      "click": [
-      1040,
+      1400,
       178
      ]
     },
@@ -307,12 +324,12 @@
     {
      "eval": "new Promise((ok) => { const t = Date.now(), f = () => { const s = globalThis.simileraFlow ? simileraFlow.fastStatus() : ''; if (s === 'ready' || Date.now() - t > 60000) ok(s); else setTimeout(f, 100); }; f(); })",
      "expect": "^\"?ready\"?$",
-     "label": "SimileraWeb has arrived by itself"
+     "label": "Celox has arrived by itself"
     },
     {
      "click": [
-      526,
-      206
+      369,
+      211
      ],
      "note": "Live"
     },
@@ -334,8 +351,8 @@
     },
     {
      "click": [
-      448,
-      206
+      276,
+      211
      ]
     },
     {
@@ -353,24 +370,26 @@
    "height": 900,
    "loadShot": " [4-9]\\.\\d of ",
    "settleMs": 300,
+   "memory": false,
+   "mbytesPerS": 3,
    "steps": [
     {
      "click": [
       100,
-      439
+      396
      ],
      "note": "Board Simulation, while the simulators are still being loaded"
+    },
+    {
+     "eval": "globalThis.simileraFlow ? simileraFlow.fastStatus() : 'none'",
+     "expect": "loading\\|",
+     "label": "Celox is still on its way, the window works"
     },
     {
      "wait": 700
     },
     {
      "screenshot": "while-loading"
-    },
-    {
-     "eval": "globalThis.simileraFlow ? simileraFlow.fastStatus() : 'none'",
-     "expect": "loading\\|",
-     "label": "SimileraWeb is still on its way, the window works"
     },
     {
      "eval": "new Promise((ok) => { const t = Date.now(), f = () => { const s = globalThis.simileraFlow ? simileraFlow.fastStatus() : ''; if (s === 'ready' || Date.now() - t > 60000) ok(s); else setTimeout(f, 100); }; f(); })",
@@ -404,8 +423,7 @@
     {
      "expectNoError": true
     }
-   ],
-   "memory": false
+   ]
   },
   {
    "name": "click-1440x900",
@@ -427,7 +445,7 @@
     {
      "click": [
       100,
-      439
+      396
      ],
      "note": "Flow Navigator > Board Simulation"
     },
@@ -436,7 +454,7 @@
     },
     {
      "click": [
-      1040,
+      1400,
       178
      ],
      "note": "maximize the centre pane"
@@ -449,8 +467,18 @@
     },
     {
      "click": [
-      612,
-      269
+      424,
+      211
+     ],
+     "note": "Settings"
+    },
+    {
+     "wait": 500
+    },
+    {
+     "click": [
+      566,
+      339
      ],
      "note": "SCAN_BITS (simulation-only override: a digit every 1024 cycles)"
     },
@@ -467,36 +495,43 @@
      "key": "Tab"
     },
     {
+     "wait": 300
+    },
+    {
+     "key": "Escape",
+     "note": "closes the settings"
+    },
+    {
      "wait": 400
     },
     {
      "screenshot": "leds-before",
      "region": [
-      455,
-      735,
-      530,
-      25
+      430,
+      722,
+      560,
+      28
      ]
     },
     {
      "eval": "new Promise((ok) => { const t = Date.now(), f = () => { const s = globalThis.simileraFlow ? simileraFlow.fastStatus() : ''; if (s === 'ready' || Date.now() - t > 60000) ok(s); else setTimeout(f, 100); }; f(); })",
      "expect": "^\"?ready\"?$",
-     "label": "SimileraWeb has arrived by itself"
+     "label": "Celox has arrived by itself"
     },
     {
      "click": [
-      268,
-      206
+      153,
+      211
      ],
-     "note": "SimileraWeb"
+     "note": "Celox"
     },
     {
      "wait": 400
     },
     {
      "click": [
-      526,
-      206
+      369,
+      211
      ],
      "note": "Live (no WEB-001 any more: the page is cross-origin isolated)"
     },
@@ -528,15 +563,15 @@
     {
      "screenshot": "leds-live-1",
      "region": [
-      455,
-      735,
-      530,
-      25
+      430,
+      722,
+      560,
+      28
      ]
     },
     {
      "click": [
-      866,
+      871,
       800
      ],
      "note": "SW3 on, at the live end"
@@ -546,8 +581,8 @@
     },
     {
      "click": [
-      888,
-      640
+      895,
+      616
      ],
      "note": "BTNC pressed at the live end (for the press length, 1 ms of simulated time)"
     },
@@ -560,10 +595,10 @@
     {
      "screenshot": "leds-live-2",
      "region": [
-      455,
-      735,
-      530,
-      25
+      430,
+      722,
+      560,
+      28
      ],
      "unlike": "leds-live-1",
      "minChange": 0.3,
@@ -571,8 +606,8 @@
     },
     {
      "click": [
-      448,
-      206
+      276,
+      211
      ],
      "note": "Stop (in place of Simulate while the run goes)"
     },
@@ -590,10 +625,10 @@
     {
      "screenshot": "leds-after-stop",
      "region": [
-      440,
-      730,
+      430,
+      722,
       560,
-      25
+      28
      ],
      "minColours": 60,
      "note": "the picture of the run stays: LD3 and LD0 still lit (the board is drawn a little larger and higher once the run row is gone, so no pixel compare with leds-live-2)"
@@ -628,7 +663,7 @@
     {
      "click": [
       100,
-      439
+      396
      ],
      "note": "Flow Navigator > Board Simulation"
     },
@@ -637,7 +672,7 @@
     },
     {
      "click": [
-      1040,
+      1400,
       178
      ],
      "note": "maximize the centre pane"
@@ -650,8 +685,18 @@
     },
     {
      "click": [
-      612,
-      269
+      424,
+      211
+     ],
+     "note": "Settings"
+    },
+    {
+     "wait": 500
+    },
+    {
+     "click": [
+      566,
+      339
      ],
      "note": "SCAN_BITS (simulation-only override: a digit every 1024 cycles)"
     },
@@ -668,21 +713,28 @@
      "key": "Tab"
     },
     {
+     "wait": 300
+    },
+    {
+     "key": "Escape",
+     "note": "closes the settings"
+    },
+    {
      "wait": 400
     },
     {
      "screenshot": "leds-before",
      "region": [
-      455,
-      735,
-      530,
-      25
+      430,
+      722,
+      560,
+      28
      ]
     },
     {
      "eval": "new Promise((ok) => { const t = Date.now(), f = () => { const s = globalThis.simileraFlow ? simileraFlow.fastStatus() : ''; if (s === 'ready' || Date.now() - t > 60000) ok(s); else setTimeout(f, 100); }; f(); })",
      "expect": "^\"?ready\"?$",
-     "label": "SimileraWeb has arrived by itself"
+     "label": "Celox has arrived by itself"
     },
     {
      "click": [
@@ -699,7 +751,7 @@
       575,
       112
      ],
-     "note": "ribbon: SimileraWeb"
+     "note": "ribbon: Celox"
     },
     {
      "wait": 500

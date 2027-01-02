@@ -9,8 +9,9 @@ use crate::exec;
 use crate::hw::{self, Loader, LoaderRun};
 use crate::runlog::Run;
 use crate::timeutil;
-use similera_loader::bitfile;
+use similera_loader::{bitfile, gowin};
 use similera_loader::d2xx::{self, D2xxTransport};
+use similera_loader::jtag::Cable;
 use similera_loader::programmer::{JtagProgrammer, Phase, Programmer, DEFAULT_TCK_HZ};
 use similera_loader::sim::{SimCfg, SimFpga};
 use similera_loader::LdrError;
@@ -25,26 +26,53 @@ enum Source {
     Model(Box<dyn Programmer>),
 }
 
-pub struct D2xxLoader { source: Source, pub tck_hz: u32, pub calls: Vec<Vec<String>> }
+pub struct D2xxLoader { source: Source, pub tck_hz: u32, pub calls: Vec<Vec<String>>, /** the project's part; empty: not known */ part: String }
 
 /// `family` text printed for the known part (as openFPGALoader prints it for `--detect`, k1/detect-after.txt).
-fn family_of(part: &str) -> &'static str { if part == "xc7a100t" { "artix a7 100t" } else { "" } }
+fn family_of(part: &str) -> &'static str { match part { "xc7a100t" => "artix a7 100t", "GW1N-9C" => "Gowin GW1N-9C", _ => "" } }
 
 /// One line that `hw::classify` and `BoardState::hint` understand: `Error: LDR-00x: <what> -- <hint>`.
 pub fn error_line(e: &LdrError) -> String { format!("Error: {e} -- {}", e.hint()) }
 
 impl D2xxLoader {
-    pub fn hardware() -> D2xxLoader { D2xxLoader { source: Source::Hardware, tck_hz: DEFAULT_TCK_HZ, calls: vec![] } }
-    pub fn model(cfg: SimCfg) -> D2xxLoader { D2xxLoader { source: Source::Model(Box::new(JtagProgrammer::new(SimFpga::new(cfg), DEFAULT_TCK_HZ, "d2xx-sim"))), tck_hz: DEFAULT_TCK_HZ, calls: vec![] } }
+    pub fn hardware() -> D2xxLoader { D2xxLoader { source: Source::Hardware, tck_hz: DEFAULT_TCK_HZ, calls: vec![], part: String::new() } }
+    pub fn model(cfg: SimCfg) -> D2xxLoader {
+        let cable = if cfg.gowin.is_some() { Cable::Sipeed } else { Cable::Digilent };
+        D2xxLoader { source: Source::Model(Box::new(JtagProgrammer::with_cable(SimFpga::new(cfg), cable, DEFAULT_TCK_HZ, "d2xx-sim"))), tck_hz: DEFAULT_TCK_HZ, calls: vec![], part: String::new() }
+    }
+
+    /// The board a run is for. One board: that one. Several: the one whose chip is the project's (each is asked for its number, which writes nothing);
+    /// when none has it, the first that answers, and the part guard names the difference.
+    fn open(&self) -> Result<JtagProgrammer<D2xxTransport>, LdrError> {
+        let prog = |t: D2xxTransport| { let c = if d2xx::is_sipeed(&t.info) { Cable::Sipeed } else { Cable::Digilent }; JtagProgrammer::with_cable(t, c, self.tck_hz, "d2xx") };
+        let kind = (!self.part.is_empty()).then(|| crate::pack::gowin_chip(&self.part).is_some());
+        let first = D2xxTransport::open_nth(kind, 0);
+        if matches!(&first, Ok((_, 1))) || self.part.is_empty() { return first.map(|x| prog(x.0)); }
+        let (want, mut answered, mut err, mut next, mut k) = (hw::chip_of(&self.part), None, None, Some(first), 0);
+        while let Some(r) = next.take() {
+            match r {
+                Ok((t, n)) => {
+                    let mut p = prog(t);
+                    match p.detect() {
+                        Ok(d) if hw::part_of_idcode(d.idcode) == Some(want.as_str()) => return Ok(p),
+                        Ok(_) => { drop(p); if answered.is_none() { answered = Some(k); } }
+                        Err(e) => { drop(p); if err.is_none() { err = Some(e); } }
+                    }
+                    k += 1;
+                    if k < n { next = Some(D2xxTransport::open_nth(kind, k)); }
+                }
+                // the first one is held by another program, or is gone
+                Err(e) => { if err.is_none() { err = Some(e); } k += 1; if k < 8 { let r = D2xxTransport::open_nth(kind, k); if !matches!(r, Err(LdrError::NoDevice { .. })) { next = Some(r); } } }
+            }
+        }
+        match (answered, err) { (Some(k), _) => D2xxTransport::open_nth(kind, k).map(|x| prog(x.0)), (None, Some(e)) => Err(e), _ => Err(LdrError::NoDevice { listed: vec![], other_driver: false }) }
+    }
 
     fn with_programmer<R>(&mut self, f: impl FnOnce(&mut dyn Programmer) -> R) -> Result<R, LdrError> {
-        match &mut self.source {
-            Source::Model(p) => Ok(f(p.as_mut())),
-            Source::Hardware => {
-                let t = D2xxTransport::open_digilent()?;
-                let mut p = JtagProgrammer::new(t, self.tck_hz, "d2xx");
-                Ok(f(&mut p))
-            }
+        if let Source::Model(p) = &mut self.source { return Ok(f(p.as_mut())); }
+        match &self.source {
+            Source::Model(_) => unreachable!(),
+            Source::Hardware => { let mut p = self.open()?; Ok(f(&mut p)) }
         }
     }
 
@@ -75,7 +103,27 @@ impl D2xxLoader {
         }
     }
 
+    /// A Gowin chip and its `.fs` file.
+    fn load_fs_text(&mut self, file: &Path) -> (String, i32) {
+        let fs = match gowin::read(file) { Ok(f) => f, Err(e) => return (format!("{}\n", error_line(&e)), 1) };
+        let (mut out, mut last, cancel) = (String::from("load program\n"), 101usize, AtomicBool::new(false));
+        let r = self.with_programmer(|p| p.load_gowin(&fs, &mut |pr| {
+            if pr.phase != Phase::Sending || pr.bytes_total == 0 { return; }
+            let pct = pr.bytes_done * 100 / pr.bytes_total / 10 * 10;
+            if pct != last { last = pct; out.push_str(&format!("Load SRAM: {pct}%\n")); }
+        }, &cancel));
+        match r {
+            Ok(Ok(rep)) => {
+                out.push_str(&format!("ir: gowin status 0x{:08x}, the design has started, done 1\n", rep.ir_status));
+                out.push_str(&format!("Done ({} bytes, {:.1} s, backend {})\n", rep.bytes, rep.secs, if matches!(self.source, Source::Model(_)) { "d2xx-sim: SIMULATED, nothing was loaded on any board" } else { "d2xx" }));
+                (out, 0)
+            }
+            Ok(Err(e)) | Err(e) => { out.push_str(&format!("{}\n", error_line(&e))); (out, 1) }
+        }
+    }
+
     fn load_text(&mut self, bit: &Path) -> (String, i32) {
+        if bit.extension().is_some_and(|x| x.eq_ignore_ascii_case("fs")) { return self.load_fs_text(bit); }
         let b = match bitfile::read(bit) { Ok(b) => b, Err(e) => return (format!("{}\n", error_line(&e)), 1) };
         let mut out = String::from("load program\n");
         let mut last_pct = 101usize;
@@ -121,6 +169,7 @@ fn no_device_text(e: &LdrError, tck: u32) -> String {
 
 impl Loader for D2xxLoader {
     fn exe_label(&self) -> &'static str { "similera-loader (d2xx)" }
+    fn for_part(&mut self, part: &str) { self.part = part.to_string(); }
     fn run(&mut self, args: &[String], _timeout: Duration, run: &mut Option<Run>) -> LoaderRun {
         self.calls.push(args.to_vec());
         let t0 = Instant::now();
@@ -132,8 +181,8 @@ impl Loader for D2xxLoader {
             (t, rc)
         } else {
             match args.iter().rev().find(|a| !a.starts_with('-')) {
-                Some(f) if Path::new(f).extension().map_or(false, |x| x.eq_ignore_ascii_case("bit")) => self.load_text(Path::new(f)),
-                _ => ("Error: LDR-007: no .bit file named in the load command -- Generate the bitstream and load the .bit file of the project's build folder.\n".to_string(), 1),
+                Some(f) if Path::new(f).extension().map_or(false, |x| x.eq_ignore_ascii_case("bit") || x.eq_ignore_ascii_case("fs")) => self.load_text(Path::new(f)),
+                _ => ("Error: LDR-007: no bitstream file (.bit or .fs) named in the load command -- Generate the bitstream and load the file of the project's build folder.\n".to_string(), 1),
             }
         };
         let secs = t0.elapsed().as_secs_f32();
@@ -205,6 +254,27 @@ mod tests {
         assert!(matches!(s, hw::BoardState::Unknown(_)), "{s:?}");
         assert!(hint.contains("ftd2xx.dll") && !hint.to_lowercase().contains("driver step") && !hint.to_lowercase().contains("zadig"), "{hint}");
         assert!(s.hint().starts_with("FTDI's driver library"), "the LDR hint is shown as written: {hint}");
+    }
+
+    #[test]
+    fn the_tang_nano_takes_its_own_file_and_no_other() {
+        use similera_loader::sim::GowinSim;
+        let d = crate::fsx::temp_dir().join(format!("similera-d2xx-fs-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&d); crate::fsx::create_dir_all(&d).unwrap();
+        let (t, fs) = (gowin::fake_fs(0x1100_481b, 40, 32), d.join("t.fs"));
+        crate::fsx::write(&fs, &t).unwrap();
+        let model = || D2xxLoader::model(SimCfg { idcode: 0x1100_481b, expect: Some(gowin::parse(&t).unwrap().data), gowin: Some(GowinSim { checksum: 0xBEEF, ..Default::default() }), ..SimCfg::default() });
+        let part = "GW1NR-LV9QN88PC6/I5";
+        let r = hw::program(&mut model(), &mut None, &fs, part, false);
+        assert_eq!(r.outcome, hw::Outcome::Loaded { done: true }, "{:?}", r.load.map(|x| x.text));
+        // a Nexys project with the Tang board connected, and the Tang project with a Nexys
+        let bit = temp_bit("tang", "xc7a100tcsg324-1");
+        assert!(matches!(hw::program(&mut model(), &mut None, &bit, "xc7a100tcsg324-1", true).outcome, hw::Outcome::Refused { id: "HW-001", .. }));
+        assert!(matches!(hw::program(&mut D2xxLoader::model(SimCfg::default()), &mut None, &fs, part, true).outcome, hw::Outcome::Refused { id: "HW-001", .. }));
+        // a cut-off file and a .bit of the other family
+        crate::fsx::write(&fs, &t[..t.len() / 2]).unwrap();
+        for f in [&fs, &bit] { let r = hw::program(&mut model(), &mut None, f, part, false); assert!(matches!(r.outcome, hw::Outcome::LoadFailed { .. }), "{:?}", r.outcome); }
+        let _ = crate::fsx::remove_dir_all(&d);
     }
 
     #[test]

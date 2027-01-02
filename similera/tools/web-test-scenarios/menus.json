@@ -192,7 +192,7 @@
       {"wait":500},
       {"screenshot":"menu-flow","expectChange":true},
       {"key":"Escape"},
-      {"tap":[200,820],"note":"tap on the status bar to drop hover"},
+      {"tap":[200,836],"note":"tap on the status bar to drop hover"},
       {"wait":500},
       {"screenshot":"menu-closed","like":"start","maxChange":1.0},
       {"expectNoError":true}

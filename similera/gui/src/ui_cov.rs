@@ -45,7 +45,7 @@ impl State {
                 }
                 // SIMILERA Web (EW-4): no Verilator in a browser (the line says so instead of "not installed on this PC")
                 Some(Err(_)) if crate::web::WEB => { ui.add(egui::Label::new(RichText::new(crate::web::text(crate::web::Need::LineCov)).small().color(p.dim)).wrap()); }
-                Some(Err(e)) => { ui.label(RichText::new(format!("not available: Verilator and g++ are not installed on this PC (they are not part of the tool bundle): {e}")).small().color(p.dim)); }
+                Some(Err(e)) => { crate::dlgutil::brief(ui, p, "not available on this PC", &format!("Line coverage needs Verilator and g++, which are not part of the tool bundle: {e}")); }
                 None => {}
             }
         });
@@ -132,12 +132,12 @@ impl State {
         let Some(c) = self.cov.as_ref() else { return out };
         if c.signals.is_empty() {
             ui.add_space(16.0);
-            ui.label(RichText::new("No signal of the design is in the waveform file (the testbench dumps only its own signals?). Use $dumpvars(0, <testbench>) to dump the whole design.").color(p.dim));
+            crate::dlgutil::brief(ui, p, "No signal of the design is in the waveform file.", "The testbench may dump only its own signals. Use $dumpvars(0, <testbench>) to dump the whole design.");
             return out;
         }
         let (cv, t) = c.bits();
         ui.label(RichText::new(format!("Toggle coverage: {cv} of {t} bits of the design rose and fell in the run ({:.1} %)", c.percent())).strong().color(p.text));
-        ui.label(RichText::new("A bit that never changed is a part of the design the testbench did not exercise: its checks cannot have tested it. This is toggle coverage, not line or branch coverage.").small().color(p.dim));
+        crate::dlgutil::brief(ui, p, "A bit that never changed was not tested.", "It is a part of the design the testbench did not exercise, so its checks cannot have tested it. This is toggle coverage, not line or branch coverage.");
         ui.add_space(6.0);
         // per instance
         for (s, a, b) in c.per_instance() {

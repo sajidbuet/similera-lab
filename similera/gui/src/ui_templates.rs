@@ -41,6 +41,10 @@ impl State {
     }
 }
 
+/// The groups of the list, in their order.
+const KINDS: [(&str, &str); 3] = [("module", "Modules"), ("snippet", "Pieces of code"), ("testbench", "Testbenches")];
+fn kind_of(t: &Template) -> &'static str { match (t.test.as_str(), t.placement.as_str()) { ("sim", _) => "testbench", (_, "cursor") => "snippet", _ => "module" } }
+
 /// The value of one parameter: a field that matches the parameter kind. Returns true if the value changed.
 fn param_field(ui: &mut Ui, p: &templates::Param, v: &mut String) -> bool {
     let before = v.clone();
@@ -83,13 +87,14 @@ pub fn show(ctx: &egui::Context, st: &mut State, p: &Palette, bundle: Option<&st
                 ui.add_space(4.0);
                 let h = (ui.available_height() - 34.0).max(80.0);
                 egui::ScrollArea::vertical().id_salt("tpl_list").max_height(h).auto_shrink([false, false]).show(ui, |ui| {
-                    for &i in &vis {
-                        let t = &st.list[i];
-                        let on = t.id == st.sel;
-                        let kind = match (t.test.as_str(), t.placement.as_str()) { ("sim", _) => "testbench", (_, "cursor") => "snippet", _ => "module" };
-                        let r = ui.add(egui::Button::selectable(on, RichText::new(&t.name)).min_size(vec2(216.0, 24.0))).on_hover_text(format!("{} ({kind}, {})", t.description, if t.lang == "v" { "Verilog" } else { "SystemVerilog" }));
-                        if r.clicked() { st.sel = t.id.clone(); }
-                        ui.label(RichText::new(kind).small().color(p.dim));
+                    for (k, (kind, title)) in KINDS.iter().enumerate() {
+                        let mut first = true;
+                        for &i in vis.iter().filter(|i| kind_of(&st.list[**i]) == *kind) {
+                            if std::mem::take(&mut first) { if k > 0 { ui.add_space(6.0); } ui.label(RichText::new(title.to_uppercase()).small().color(p.dim)); }
+                            let t = &st.list[i];
+                            let r = ui.add(egui::Button::selectable(t.id == st.sel, RichText::new(&t.name)).min_size(vec2(216.0, 24.0))).on_hover_text(format!("{} ({kind}, {})", t.description, if t.lang == "v" { "Verilog" } else { "SystemVerilog" }));
+                            if r.clicked() { st.sel = t.id.clone(); }
+                        }
                     }
                     if vis.is_empty() { ui.label(RichText::new("No template matches.").color(p.dim)); }
                 });
@@ -113,7 +118,24 @@ pub fn show(ctx: &egui::Context, st: &mut State, p: &Palette, bundle: Option<&st
                 ui.label(RichText::new(&t.description).color(p.dim));
                 if t.test == "sim" { ui.label(RichText::new(format!("Tests the `{}` template: create both files and keep the same names.", t.design.clone().unwrap_or_default())).small().color(p.dim)); }
                 ui.add_space(4.0);
+                match &rendered {
+                    Err(e) => { ui.add_space(4.0); ui.label(RichText::new(format!("TPL-001: {e}")).color(p.err)); }
+                    Ok(text) => {
+                        ui.add_space(4.0);
+                        let font = FontId::monospace(13.0);
+                        // the preview fills what the values under it leave of the column, at least 120 points (then the column scrolls)
+                        let h = (col_h - ui.min_rect().height() - 40.0 - if t.params.is_empty() { 0.0 } else { 30.0 + 30.0 * t.params.len() as f32 }).max(120.0);
+                        egui::Frame::new().fill(p.editor).stroke(egui::Stroke::new(1.0, p.border)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+                            egui::ScrollArea::both().id_salt("tpl_preview").max_height(h).auto_shrink([false, true]).show(ui, |ui| {
+                                let job = syntax::job(text, syntax::Lang::Verilog, p, &font, &[], None);
+                                ui.add(egui::Label::new(job).extend());
+                            });
+                        });
+                    }
+                }
                 if !t.params.is_empty() {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("NAMES AND VALUES").small().color(p.dim));
                     egui::Grid::new("tpl_params").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
                         for pr in &t.params {
                             ui.label(&pr.label);
@@ -132,29 +154,15 @@ pub fn show(ctx: &egui::Context, st: &mut State, p: &Palette, bundle: Option<&st
                         }
                     });
                 }
-                match &rendered {
-                    Err(e) => { ui.add_space(4.0); ui.label(RichText::new(format!("TPL-001: {e}")).color(p.err)); }
-                    Ok(text) => {
-                        ui.add_space(4.0);
-                        ui.label(RichText::new("Preview").small().color(p.dim));
-                        let font = FontId::monospace(13.0);
-                        // the preview fills what is left of the column, at least 120 points (then the column scrolls)
-                        let h = (col_h - ui.min_rect().height() - 20.0).max(120.0);
-                        egui::Frame::new().fill(p.editor).stroke(egui::Stroke::new(1.0, p.border)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
-                            egui::ScrollArea::both().id_salt("tpl_preview").max_height(h).auto_shrink([false, true]).show(ui, |ui| {
-                                let job = syntax::job(text, syntax::Lang::Verilog, p, &font, &[], None);
-                                ui.add(egui::Label::new(job).extend());
-                            });
-                        });
-                    }
-                }
                 });
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     let ok = rendered.is_ok();
-                    let ins = ui.add_enabled(ok && can_insert && t.test != "sim", egui::Button::new("Insert at cursor")).on_hover_text(if can_insert { format!("Insert into {target} (Ctrl+Z undoes it)") } else { "Open a Verilog or SystemVerilog file in the editor first".into() }).on_disabled_hover_text(if !can_insert { "Open a Verilog or SystemVerilog file in the editor first".to_string() } else if t.test == "sim" { "A testbench is a file of its own: use New file".to_string() } else { "Fix the values first".to_string() });
+                    let to_cursor = can_insert && t.test != "sim";
+                    let main = |s: &str, on: bool| if on && ok { egui::Button::new(RichText::new(s).color(egui::Color32::WHITE).strong()).fill(p.accent) } else { egui::Button::new(s) };
+                    let ins = ui.add_enabled(ok && to_cursor, main("Insert at cursor", to_cursor)).on_hover_text(if can_insert { format!("Insert into {target} (Ctrl+Z undoes it)") } else { "Open a Verilog or SystemVerilog file in the editor first".into() }).on_disabled_hover_text(if !can_insert { "Open a Verilog or SystemVerilog file in the editor first".to_string() } else if t.test == "sim" { "A testbench is a file of its own: use New file".to_string() } else { "Fix the values first".to_string() });
                     if ins.clicked() { if let Ok(text) = &rendered { out = Out::Insert(text.clone()); } }
-                    let nf = ui.add_enabled(ok, egui::Button::new("New file")).on_hover_text("Create a source file in the project from this template").on_disabled_hover_text("Fix the values first");
+                    let nf = ui.add_enabled(ok, main("New file", !to_cursor)).on_hover_text("Create a source file in the project from this template").on_disabled_hover_text("Fix the values first");
                     if nf.clicked() { if let Ok(text) = &rendered { out = Out::NewFile { name: templates::file_name(&t, text), text: text.clone() }; } }
                     if ui.add_enabled(ok, egui::Button::new("Copy")).on_hover_text("Copy the text to the clipboard").clicked() { if let Ok(text) = &rendered { crate::export::copy_text(ui.ctx(), text.clone()); } }
                 });

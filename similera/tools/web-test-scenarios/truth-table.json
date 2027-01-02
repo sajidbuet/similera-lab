@@ -1,0 +1,23 @@
+{
+  "name": "truth-table: the full adder sample, RTL Analysis > Truth Table: the Worker simulates the module, the map and the formula appear",
+  "allow": [],
+  "viewports": [
+    {"name": "adder-1440x900", "width": 1440, "height": 900, "steps": [
+      {"click": [180, 133], "note": "Home ribbon > Welcome"}, {"wait": 500},
+      {"scroll": [760, 450, 100]}, {"wait": 400},
+      {"click": [914, 460], "note": "Full adder card"}, {"wait": 800},
+      {"click": [1054, 700], "note": "Create"}, {"wait": 5000},
+      {"click": [302, 61], "note": "RTL Analysis"}, {"wait": 400},
+      {"screenshot": "before"},
+      {"click": [245, 110], "note": "Truth Table"},
+      {"expectFlow": "\"truth\":\\{\"Ok\"", "timeout": 60000},
+      {"wait": 1500},
+      {"screenshot": "table", "expectChange": true, "minChange": 10},
+      {"move": [530, 384], "note": "the row 1 0 0: its cell is marked in the map"}, {"wait": 500},
+      {"screenshot": "row-and-cell", "region": [700, 290, 200, 110]},
+      {"click": [613, 257], "note": "output Cout: its map has three groups"}, {"wait": 500},
+      {"screenshot": "cout", "expectChange": true, "minChange": 0.5},
+      {"expectNoError": true}
+    ]}
+  ]
+}

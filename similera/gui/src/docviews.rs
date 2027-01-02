@@ -19,9 +19,9 @@ pub const MIN_PANE: f32 = 160.0;
 pub const NARROW_TOAST: &str = "The editor area is too narrow to split. Collapse a side pane (Ctrl+B or Ctrl+Alt+B) or widen the window.";
 
 /// The central area: the tabs that are not part of one of the three side panes.
-pub fn is_central(t: &Tab) -> bool { matches!(t, Tab::Editor(_) | Tab::EditorView(..) | Tab::Waveform | Tab::SimView | Tab::Schematic | Tab::NetCompare | Tab::Board | Tab::Device | Tab::Fsm | Tab::Mem | Tab::Timing | Tab::Cov | Tab::Welcome | Tab::Readme) }
+pub fn is_central(t: &Tab) -> bool { matches!(t, Tab::Editor(_) | Tab::EditorView(..) | Tab::Waveform | Tab::SimView | Tab::Schematic | Tab::NetCompare | Tab::Board | Tab::Device | Tab::Fsm | Tab::Mem | Tab::Timing | Tab::Cov | Tab::Welcome | Tab::Readme | Tab::Bread) }
 /// The tabs that have "Split right", "Split down" and "Move to other pane" in their context menu (the side-pane kinds and Welcome do not).
-pub fn can_split(t: &Tab) -> bool { matches!(t, Tab::Editor(_) | Tab::EditorView(..) | Tab::Waveform | Tab::SimView | Tab::Schematic | Tab::NetCompare | Tab::Board | Tab::Device | Tab::Fsm | Tab::Mem | Tab::Timing | Tab::Cov) }
+pub fn can_split(t: &Tab) -> bool { matches!(t, Tab::Editor(_) | Tab::EditorView(..) | Tab::Waveform | Tab::SimView | Tab::Schematic | Tab::NetCompare | Tab::Board | Tab::Device | Tab::Fsm | Tab::Mem | Tab::Timing | Tab::Cov | Tab::Bread) }
 /// The document a source tab shows.
 pub fn doc_of(t: &Tab) -> Option<usize> { match t { Tab::Editor(i) | Tab::EditorView(i, _) => Some(*i), _ => None } }
 /// Minimum width of a pane that shows `t`.
@@ -355,6 +355,10 @@ impl UndoShare {
     }
     /// The document's text was replaced from outside (a project was opened): the history is not valid any more.
     pub fn forget_all(&mut self) { self.owner.clear(); }
+    /// Document `gone` left the list: the numbers after it move down by one; `moved` gives the new widget id of a view.
+    pub fn doc_removed(&mut self, gone: usize, moved: &dyn Fn(egui::Id) -> egui::Id) {
+        self.owner = self.owner.drain().filter(|x| x.0 != gone).map(|(d, id)| (if d > gone { d - 1 } else { d }, moved(id))).collect();
+    }
     pub fn owner_of(&self, doc: usize) -> Option<egui::Id> { self.owner.get(&doc).copied() }
 }
 
@@ -618,7 +622,7 @@ mod tests {
     fn layout_round_trip_with_a_split_and_old_files_load() {
         let mut d = with_editor();
         split(&mut d, Tab::Editor(0), true, f32::NAN, None).unwrap();
-        let s = docks::Saved { dock: d.clone(), docks: Docks::default(), project: "C:/work/p1".into() };
+        let s = docks::Saved { dock: d.clone(), docks: Docks::default(), project: "C:/work/p1".into(), mode: Default::default() };
         // egui_dock leaves hold infinite rectangles before the first frame; JSON writes them as null (the application saves only after a frame has drawn)
         fn finite(v: &mut serde_json::Value) { match v { serde_json::Value::Array(a) => for x in a { if x.is_null() { *x = serde_json::json!(0.0); } else { finite(x); } }, serde_json::Value::Object(o) => for (k, x) in o { if x.is_null() && (k == "x" || k == "y") { *x = serde_json::json!(0.0); } else { finite(x); } }, _ => {} } }
         let fix = |j: String| -> String { let mut v: serde_json::Value = serde_json::from_str(&j).unwrap(); finite(&mut v); v.to_string() };

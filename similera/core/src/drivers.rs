@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Sajid Muhaimin Choudhury.
-//! The USB-driver help topic ("Help > USB driver for the board") and the three web links it and message LDR-010 use (DEC-103, DEC-105).
+//! The USB-driver help topic ("Help > Help Topics > USB driver for the board") and the three web links it and message LDR-010 use (DEC-103, DEC-105).
 //! SIMILERA never bundles, installs or rebinds a driver: this text only tells the student what to look at and where FTDI's own page is.
 
 /// FTDI's own D2XX driver page. **UNVERIFIED: the author must verify this link in a browser** (automated fetches of ftdichip.com got HTTP 403).
@@ -21,7 +21,7 @@ pub fn usb_driver_help() -> Vec<HelpSection> {
     vec![
         HelpSection { heading: "What you need", body: "The board's USB port is an FTDI chip. SIMILERA can program the board in two ways, and Settings > Tools and paths > Loader backend chooses between them:\n\
 - Auto (the default) looks at what answers: a board whose JTAG interface is on FTDI's driver is reached through the FTDI driver loader, a board on a libusb-type driver through openFPGALoader.\n\
-- FTDI driver (D2XX) always uses FTDI's own driver library, the one Windows or FTDI's driver installer provides. You do not need to change any driver to use it. This loader has not yet been verified on hardware: the Hardware window says so while that is true.\n\
+- FTDI driver (D2XX) always uses FTDI's own driver library, the one Windows or FTDI's driver installer provides. You do not need to change any driver to use it. It has loaded designs into a Nexys A7-100T.\n\
 - openFPGALoader (libusb/WinUSB) always uses the openFPGALoader tool of the bundle. It needs the board's JTAG interface (interface 0) on a libusb-type driver. See Advanced below.\n\
 Choosing a backend never changes a driver.".into() },
         HelpSection { heading: "Check", body: "Plug the board in and switch it on. In Device Manager the board should appear under \"Universal Serial Bus controllers\" as \"USB Serial Converter A\" and \"USB Serial Converter B\", and a \"USB Serial Port (COM n)\" should appear under \"Ports (COM & LPT)\". The names can differ a little between Windows versions. If they do not appear, follow the steps below. Then press Detect board in the Hardware window (or run `similera-cli load --detect`) to see whether the program can open the board.".into() },

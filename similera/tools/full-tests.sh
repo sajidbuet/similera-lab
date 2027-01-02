@@ -1,14 +1,15 @@
 #!/bin/sh
 # Copyright (c) 2026 Sajid Muhaimin Choudhury.
 # Licensed under the Apache License, Version 2.0.
-# The desktop tests WITH the real tools (docs/release/1.1.0-alpha-phases.md, "The gate"). Git Bash:
+# The desktop tests WITH the real tools (docs/release/2.0.0-alpha-phases.md, "The gate"). Git Bash:
 #   SIMILERA_BUNDLE='F:\similera-tools-1.0.3' sh similera/tools/full-tests.sh <log folder>
 # Heavy programs run one at a time: several Verilator builds at once ran a 32 GB PC out of memory (2026-12-29). `demos` runs one test at a time.
 # Prints: passed / failed / ignored, and every test that skipped itself for want of a tool or data. Exit code 1 when a program failed.
 [ -n "$SIMILERA_BUNDLE" ] || { echo "SIMILERA_BUNDLE is not set: tests that need the tools would pass without running"; exit 2; }
 L=${1:?log folder}; mkdir -p "$L" && rm -f "$L"/t-*.log && L=$(cd "$L" && pwd)
 cd "$(dirname "$0")/.." || exit 2
-cargo test --workspace --release --no-run --message-format=json 2>"$L/t-build.log" | python -c "
+cargo test --workspace --release --no-run --message-format=json 2>"$L/t-build.log" >"$L/build.json" || { echo "the tests did not build: $L/t-build.log"; exit 2; }
+python -c "
 import sys, json, os
 out = set()
 for l in sys.stdin:
@@ -16,7 +17,7 @@ for l in sys.stdin:
     except ValueError: continue
     if m.get('reason') == 'compiler-artifact' and m.get('executable') and m['profile']['test']: out.add((os.path.dirname(m['manifest_path']), m['executable'], m['target']['name']))
 sys.stdout.reconfigure(newline='\n')
-for x in sorted(out): print('|'.join(x))" > "$L/list.txt"
+for x in sorted(out): print('|'.join(x))" < "$L/build.json" > "$L/list.txt"
 [ -s "$L/list.txt" ] || { echo "the tests did not build: $L/t-build.log"; exit 2; }
 rm -f "$L/bad"
 run_one() {  # folder, program, name

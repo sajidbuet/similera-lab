@@ -70,7 +70,7 @@ pub struct Config {
     pub live_refresh: u32,      // Board Simulation live mode: ms between two refreshes of the picture, 0 = Auto (default)
     pub live_low_prio: bool,    // Board Simulation live mode: the simulator runs below normal priority (default on)
     pub board_wave_coarse: bool, // Board Simulation, Verilator: "waveform detail: coarse", outputs recorded every 4 clocks (report 74; default off)
-    pub board_fast: bool,       // Board Simulation, SIMILERA Web only: live runs use the fast engine when the design is in its checked set (report 82; default off)
+    pub board_fast: bool,       // Board Simulation: Celox is chosen; live runs use it when the design is in its checked set (report 82; default off)
     pub board_keys: bool,       // Board Simulation: the arrow keys press BTNU/BTND/BTNL/BTNR, Enter and Space BTNC (default off)
     pub board_engine: String,   // Board Simulation: "icarus" (default) or "verilator"
     pub board_all_parts: bool,  // Board Simulation: the sensor panel also lists the parts the design does not use, greyed out (default off)
@@ -196,14 +196,13 @@ impl Config {
     /// Bundle folder: settings, then SIMILERA_BUNDLE, then folders next to the executable, else the program's own folder (B2-08: no
     /// developer-PC path is built in; a missing bundle is then reported by Check Environment and by "not found at <program folder>").
     pub fn bundle_dir(&self) -> PathBuf {
-        let has = |p: &Path| p.join("xilinx").join("nextpnr-himbaechel.exe").fs_exists();
         if !self.bundle.is_empty() { return PathBuf::from(&self.bundle); }
         // SIMILERA Web: the samples, templates, packs and boards are pre-loaded under a fixed folder of the virtual file system
         if cfg!(target_arch = "wasm32") { return PathBuf::from(similera_core::fsx::mem::BUNDLE); }
         if let Ok(b) = std::env::var("SIMILERA_BUNDLE") { return PathBuf::from(b); }
         if let Ok(exe) = std::env::current_exe() {
             if let Some(d) = exe.parent() {
-                for c in [d.join("bundle"), d.join("similera-bundle"), d.to_path_buf(), d.join("..").join("similera-bundle")] { if has(&c) { return c; } }
+                if let Some(c) = similera_core::bundle::beside(d) { return c; }
             }
         }
         std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())).unwrap_or_default()

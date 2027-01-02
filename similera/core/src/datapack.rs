@@ -691,7 +691,17 @@ pub fn fabric_of(part: &str) -> String {
 
 /// DAT-005: the part's X-Ray data (fabric directory, package directory) and chip database are installed. Called before any tool starts.
 pub fn part_gate(tools: &crate::bundle::Tools, part: &str) -> Result<(), DatError> {
+    if let Some(f) = crate::pack::installed(|r| r.chipdb_without_xray(part)).flatten() { return chipdb_gate(&f, part); }
+    // the pack of such a family is there but was refused (a file with the wrong checksum, say): the flow gives the pack's own reason
+    if crate::pack::builtin_of(part).map_or(false, |p| p.xray_db.is_none()) { return Ok(()); }
     part_gate_with(&tools.prjxray, &tools.chipdb(&fabric_of(part)), part)
+}
+
+/// DAT-005 for a family that needs no X-Ray data (its pack names none): only the chip database.
+pub fn chipdb_gate(chipdb: &Path, part: &str) -> Result<(), DatError> {
+    if chipdb.fs_is_file() { return Ok(()); }
+    let what = crate::board::BoardPack::for_part(part).map_or(part.to_string(), |b| b.title);
+    Err(DatError::new("DAT-005", part, format!("the tools for the {what} are not part of this installation (chip database {} not found); simulation works without them", chipdb.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())))
 }
 
 /// `part_gate` with the X-Ray folder and the chip database file given as the flow resolved them (the pack resolver of GS-13 may place the chip
@@ -799,12 +809,30 @@ pub fn scan_import_dir(data: &Path) -> Vec<PathBuf> {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct TrustRec { pub ts: String, pub id: String, pub sha256: String, pub bytes: u64, pub verdict: String, pub source: String }
 
-/// The settings folder (the same one the GUI uses: `SIMILERA_CONFIG_DIR`, else `%APPDATA%\similera`; DEC-96).
+/// A pre-release (a version with `-`, e.g. 2.0.0-alpha.1) keeps its settings, templates and caches apart from the released program, so that both
+/// can be used on one PC (docs/release/2.0.0-alpha-phases.md, phase 0).
+pub const PRERELEASE: bool = has_dash(env!("CARGO_PKG_VERSION"));
+
+const fn has_dash(v: &str) -> bool {
+    let b = v.as_bytes(); let mut i = 0;
+    while i < b.len() { if b[i] == b'-' { return true; } i += 1; }
+    false
+}
+
+/// The name of a per-user folder: `base` for a release, `base-alpha` for a pre-release.
+fn user_folder(base: &str, prerelease: bool) -> String { if prerelease { format!("{base}-alpha") } else { base.to_string() } }
+
+/// The per-user cache folder (compiled simulator parts): `%LOCALAPPDATA%\SIMILERA`, for a pre-release `SIMILERA-alpha`; else under the temp folder.
+pub fn cache_dir() -> PathBuf {
+    std::env::var("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|_| crate::fsx::temp_dir()).join(user_folder("SIMILERA", PRERELEASE))
+}
+
+/// The settings folder (the same one the GUI uses: `SIMILERA_CONFIG_DIR`, else `%APPDATA%\similera`, for a pre-release `similera-alpha`; DEC-96).
 pub fn settings_dir() -> PathBuf {
     // SIMILERA Web: no environment in a browser; the settings live in the virtual file system's persistent home folder (fsx::mem::SETTINGS)
     if cfg!(target_arch = "wasm32") { return PathBuf::from(crate::fsx::mem::SETTINGS); }
     if let Ok(d) = std::env::var("SIMILERA_CONFIG_DIR") { if !d.is_empty() { return PathBuf::from(d); } }
-    match std::env::var("APPDATA") { Ok(a) => PathBuf::from(a).join("similera"), Err(_) => crate::fsx::temp_dir().join("similera-settings") }
+    match std::env::var("APPDATA") { Ok(a) => PathBuf::from(a).join(user_folder("similera", PRERELEASE)), Err(_) => crate::fsx::temp_dir().join(user_folder("similera-settings", PRERELEASE)) }
 }
 
 /// One-time migration (DEC-96): copy the files of the old settings folder `<new>\gui-polish` into `<new>`, never
@@ -848,6 +876,17 @@ mod migrate_tests {
         assert_eq!(migrate_legacy_settings(&d), 0);
         assert!(!d.join("late.txt").fs_exists());
         let _ = crate::fsx::remove_dir_all(&d);
+    }
+}
+#[cfg(test)]
+mod folder_tests {
+    use super::*;
+    #[test]
+    fn a_prerelease_has_its_own_folders() {
+        assert!(has_dash("2.0.0-alpha.1") && !has_dash("1.0.4"));
+        assert_eq!((user_folder("similera", false).as_str(), user_folder("similera", true).as_str()), ("similera", "similera-alpha"));
+        let tail = |p: PathBuf| p.file_name().unwrap().to_string_lossy().to_string();
+        assert_eq!(tail(cache_dir()), user_folder("SIMILERA", env!("CARGO_PKG_VERSION").contains('-')));
     }
 }
 fn trust_path(dir: &Path) -> PathBuf { dir.join("datapack-trust.jsonl") }

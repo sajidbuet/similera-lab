@@ -1,0 +1,145 @@
+{
+ "led4": {
+  "exit": 0,
+  "messages": [],
+  "commands": [
+   [
+    "yosys",
+    "-l",
+    "<PROJECT>\\build\\yosys.log",
+    "<PROJECT>\\build\\synth.ys"
+   ],
+   [
+    "nextpnr",
+    "--device",
+    "xc7a100tcsg324-1",
+    "--chipdb",
+    "<BUNDLE>\\data\\chipdb\\chipdb-xc7a100t.bin",
+    "--json",
+    "<PROJECT>\\build\\led4.json",
+    "--vopt",
+    "xdc=<PROJECT>\\led4.xdc",
+    "--vopt",
+    "fasm=<PROJECT>\\build\\led4.fasm",
+    "--freq",
+    "100",
+    "--timing-allow-fail",
+    "--report",
+    "<PROJECT>\\build\\led4_report.json",
+    "-l",
+    "<PROJECT>\\build\\pnr.log"
+   ],
+   [
+    "fpga-as",
+    "--part",
+    "xc7a100tcsg324-1",
+    "--prjxray_db_path",
+    "<BUNDLE>\\data\\prjxray-db\\artix7"
+   ]
+  ],
+  "synth_script": "read_verilog <PROJECT>/led4.v\nsynth_xilinx -flatten -top led4 -run :prepare\nproc\nflatten\ntribuf -logic\nsynth_xilinx -flatten -top led4 -run prepare:map_luts\nopt_expr -mux_undef -noclkinv\nabc -luts 2:2,3,6:5,10,20\nclean\nxilinx_srl -fixed -minlen 3\ntechmap -map +/xilinx/lut_map.v -map +/xilinx/cells_map.v -D LUT_WIDTH=6\nxilinx_dffopt\nopt_lut_ins -tech xilinx\nsynth_xilinx -run finalize:\ntee -q -o <PROJECT>/build/stat.txt stat\nwrite_json <PROJECT>/build/led4.json\n",
+  "fasm_sha256": "f60117680cf12cccb9082ce6dfe6c44c5f022a4126df4aca3019bb5325f1897c",
+  "config_sha256": "311836b80383986ca7c01c8e3f3a77518b72d094d33303766cac2c4f50ff4b75"
+ },
+ "mini-cpu": {
+  "exit": 0,
+  "messages": [],
+  "commands": [
+   [
+    "yosys",
+    "-l",
+    "<PROJECT>\\build\\yosys.log",
+    "<PROJECT>\\build\\synth.ys"
+   ],
+   [
+    "nextpnr",
+    "--device",
+    "xc7a100tcsg324-1",
+    "--chipdb",
+    "<BUNDLE>\\data\\chipdb\\chipdb-xc7a100t.bin",
+    "--json",
+    "<PROJECT>\\build\\mini_board_top.json",
+    "--vopt",
+    "xdc=<PROJECT>\\mini_cpu.xdc",
+    "--vopt",
+    "fasm=<PROJECT>\\build\\mini_board_top.fasm",
+    "--freq",
+    "100",
+    "--timing-allow-fail",
+    "--report",
+    "<PROJECT>\\build\\mini_board_top_report.json",
+    "-l",
+    "<PROJECT>\\build\\pnr.log"
+   ],
+   [
+    "fpga-as",
+    "--part",
+    "xc7a100tcsg324-1",
+    "--prjxray_db_path",
+    "<BUNDLE>\\data\\prjxray-db\\artix7"
+   ]
+  ],
+  "synth_script": "read_slang --top mini_board_top <PROJECT>/mini_alu.sv <PROJECT>/mini_board_top.sv <PROJECT>/mini_ce_gen.sv <PROJECT>/mini_cpu.sv <PROJECT>/mini_ctrl.sv <PROJECT>/mini_debounce.sv <PROJECT>/mini_ram.sv <PROJECT>/mini_rom.sv <PROJECT>/mini_sync.sv\nsynth_xilinx -flatten -top mini_board_top -run :prepare\nproc\nflatten\ntribuf -logic\nsynth_xilinx -flatten -top mini_board_top -run prepare:map_luts\nopt_expr -mux_undef -noclkinv\nabc -luts 2:2,3,6:5,10,20\nclean\nxilinx_srl -fixed -minlen 3\ntechmap -map +/xilinx/lut_map.v -map +/xilinx/cells_map.v -D LUT_WIDTH=6\nxilinx_dffopt\nopt_lut_ins -tech xilinx\nsynth_xilinx -run finalize:\ntee -q -o <PROJECT>/build/stat.txt stat\nwrite_json <PROJECT>/build/mini_board_top.json\n",
+  "fasm_sha256": "1ba004ffb2d4a01532fb2f98c4453e127c3e8938eb7cacd2a8c9cd31cc9ca4b5",
+  "config_sha256": "90e8f277bbee2942ecffd107d2ecf33febdf41366e8792663b9f0356df313b85"
+ },
+ "blockram": {
+  "exit": 0,
+  "messages": [],
+  "commands": [
+   [
+    "yosys",
+    "-l",
+    "<PROJECT>\\build\\yosys.log",
+    "<PROJECT>\\build\\synth.ys"
+   ],
+   [
+    "nextpnr",
+    "--device",
+    "xc7a100tcsg324-1",
+    "--chipdb",
+    "<BUNDLE>\\data\\chipdb\\chipdb-xc7a100t.bin",
+    "--json",
+    "<PROJECT>\\build\\blockram.json",
+    "--vopt",
+    "xdc=<PROJECT>\\pins.xdc",
+    "--vopt",
+    "fasm=<PROJECT>\\build\\blockram.fasm",
+    "--freq",
+    "100",
+    "--timing-allow-fail",
+    "--report",
+    "<PROJECT>\\build\\blockram_report.json",
+    "-l",
+    "<PROJECT>\\build\\pnr.log"
+   ],
+   [
+    "fpga-as",
+    "--part",
+    "xc7a100tcsg324-1",
+    "--prjxray_db_path",
+    "<BUNDLE>\\data\\prjxray-db\\artix7"
+   ]
+  ],
+  "synth_script": "read_verilog <PROJECT>/blockram.v\nsynth_xilinx -flatten -top blockram -run :prepare\nproc\nflatten\ntribuf -logic\nsynth_xilinx -flatten -top blockram -run prepare:map_luts\nopt_expr -mux_undef -noclkinv\nabc -luts 2:2,3,6:5,10,20\nclean\nxilinx_srl -fixed -minlen 3\ntechmap -map +/xilinx/lut_map.v -map +/xilinx/cells_map.v -D LUT_WIDTH=6\nxilinx_dffopt\nopt_lut_ins -tech xilinx\nsynth_xilinx -run finalize:\ntee -q -o <PROJECT>/build/stat.txt stat\nwrite_json <PROJECT>/build/blockram.json\n",
+  "fasm_sha256": "58883d99445a8e96e659e6c9837cd78375278e36a722e129fc0734ee70508564",
+  "config_sha256": "b37672044f04d7774d2f17e9007fa2c8854b1ab51eb8304d7bb2449191995807"
+ },
+ "unknown-module": {
+  "exit": 1,
+  "messages": [
+   "YOS-001"
+  ],
+  "commands": [
+   [
+    "yosys",
+    "-l",
+    "<PROJECT>\\build\\yosys.log",
+    "<PROJECT>\\build\\synth.ys"
+   ]
+  ],
+  "synth_script": "read_verilog <PROJECT>/broken.v\nsynth_xilinx -flatten -top broken -run :prepare\nproc\nflatten\ntribuf -logic\nsynth_xilinx -flatten -top broken -run prepare:map_luts\nopt_expr -mux_undef -noclkinv\nabc -luts 2:2,3,6:5,10,20\nclean\nxilinx_srl -fixed -minlen 3\ntechmap -map +/xilinx/lut_map.v -map +/xilinx/cells_map.v -D LUT_WIDTH=6\nxilinx_dffopt\nopt_lut_ins -tech xilinx\nsynth_xilinx -run finalize:\ntee -q -o <PROJECT>/build/stat.txt stat\nwrite_json <PROJECT>/build/broken.json\n",
+  "fasm_sha256": null,
+  "config_sha256": null
+ }
+}

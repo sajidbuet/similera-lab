@@ -1,0 +1,124 @@
+{
+ "format": 1,
+ "board": "tang_nano_4k",
+ "columns": 30,
+ "parts": [
+  {
+   "id": "R3",
+   "kind": "resistor",
+   "pins": [
+    "b4",
+    "b8"
+   ],
+   "ohm": 330
+  },
+  {
+   "id": "LED3",
+   "kind": "led",
+   "pins": [
+    "c8",
+    "c9"
+   ],
+   "label": "led[2]",
+   "color": "red"
+  },
+  {
+   "id": "R2",
+   "kind": "resistor",
+   "pins": [
+    "b12",
+    "b16"
+   ],
+   "ohm": 330
+  },
+  {
+   "id": "LED2",
+   "kind": "led",
+   "pins": [
+    "c16",
+    "c17"
+   ],
+   "label": "led[1]",
+   "color": "red"
+  },
+  {
+   "id": "R1",
+   "kind": "resistor",
+   "pins": [
+    "b20",
+    "b24"
+   ],
+   "ohm": 330
+  },
+  {
+   "id": "LED1",
+   "kind": "led",
+   "pins": [
+    "c24",
+    "c25"
+   ],
+   "label": "led[0]",
+   "color": "red"
+  },
+  {
+   "id": "S1",
+   "kind": "button",
+   "pins": [
+    "e27"
+   ],
+   "label": "reset"
+  }
+ ],
+ "wires": [
+  {
+   "from": "board.GND",
+   "to": "T-1",
+   "color": "black"
+  },
+  {
+   "from": "board.GND/2",
+   "to": "B-1",
+   "color": "black"
+  },
+  {
+   "from": "board.41",
+   "to": "a4",
+   "color": "green"
+  },
+  {
+   "from": "a9",
+   "to": "B-9",
+   "color": "black"
+  },
+  {
+   "from": "board.42",
+   "to": "a12",
+   "color": "yellow"
+  },
+  {
+   "from": "a17",
+   "to": "B-17",
+   "color": "black"
+  },
+  {
+   "from": "board.43",
+   "to": "a20",
+   "color": "blue"
+  },
+  {
+   "from": "a25",
+   "to": "B-25",
+   "color": "black"
+  },
+  {
+   "from": "board.44",
+   "to": "j27",
+   "color": "orange"
+  },
+  {
+   "from": "j29",
+   "to": "T-29",
+   "color": "black"
+  }
+ ]
+}

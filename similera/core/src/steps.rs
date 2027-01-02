@@ -80,7 +80,7 @@ pub fn key_of_run(target: &str, tool: &str) -> Option<&'static str> {
         "iverilog" | "vvp" => Some(if t.contains("waveform") { "waveform" } else { "simulate" }),
         "yosys" => Some("synthesize"),
         "nextpnr-himbaechel" | "nextpnr" => Some("implement"),
-        "fpga-as" => Some("bitstream"),
+        "fpga-as" | "gowin_pack" => Some("bitstream"),
         "openfpgaloader" | "ofl" => Some("program"),
         _ => None,
     }

@@ -44,6 +44,9 @@ extern "C" {
     fn js_fast_status() -> Result<JsValue, JsValue>;
 }
 
+/// What the answer of a comparison goes to (called once, on the page's thread).
+pub type TruthDone = Box<dyn FnOnce(Result<crate::truth::Truth, String>)>;
+pub type CompareDone = Box<dyn FnOnce(Result<crate::breadboard::compare::Compared, String>)>;
 /// What a board run's answer goes to (called once, on the page's thread).
 pub type BoardDone = Box<dyn FnOnce(Result<BoardResult, String>)>;
 
@@ -52,6 +55,8 @@ pub type BoardDone = Box<dyn FnOnce(Result<BoardResult, String>)>;
 #[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct LiveIo {
     pub inputs: Vec<String>, pub vcd: String,
+    /// the folder of the VGA pictures: each finished one arrives while the run goes on (`similera_live_file`)
+    pub frames: String,
     /// run it in the fast engine (web/js/fast) when the design is in its checked set; otherwise Icarus runs it as always
     pub fast: bool,
 }
@@ -74,7 +79,7 @@ impl FastState {
     }
 }
 
-enum To { Flow(Sender<Event>), Board(BoardDone) }
+enum To { Flow(Sender<Event>), Board(BoardDone), Compare(CompareDone), Truth(TruthDone) }
 struct Pending { to: To, notify: Notify, dir: PathBuf, keep: usize }
 
 thread_local! {
@@ -93,6 +98,8 @@ fn fail(p: Pending, sev: Sev, text: String) {
     match p.to {
         To::Flow(tx) => { line(&tx, sev, text); let _ = tx.send(Event::Done { ok: false }); }
         To::Board(done) => done(Err(text)),
+        To::Compare(done) => done(Err(text)),
+        To::Truth(done) => done(Err(text)),
     }
     (p.notify)();
 }
@@ -126,7 +133,7 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
     let req = FlowReq {
         dir: c.dir.display().to_string().replace('\\', "/"), steps, verbosity: Some(c.verbosity.as_str().to_string()),
         vwf_tb: c.vwf_tb.as_ref().map(|p| p.display().to_string().replace('\\', "/")), record: Some(c.record),
-        sim_timeout_s: Some(c.sim_limits.timeout.map_or(0, |d| d.as_secs())), board: None,
+        sim_timeout_s: Some(c.sim_limits.timeout.map_or(0, |d| d.as_secs())), board: None, breadboard: false, truth: None,
     };
     send(&req, &c.dir, Pending { to: To::Flow(tx), notify, dir: c.dir.clone(), keep: c.keep_runs }, None);
     Job { rx, cancel: Arc::new(AtomicBool::new(false)), total }
@@ -137,6 +144,18 @@ pub fn start(notify: Notify, steps: Vec<Step>, c: Cfg) -> Job {
 pub fn start_board(notify: Notify, dir: &Path, keep_runs: usize, req: BoardReq, live: Option<LiveIo>, done: BoardDone) {
     let r = FlowReq { dir: dir.display().to_string().replace('\\', "/"), board: Some(req), ..Default::default() };
     send(&r, dir, Pending { to: To::Board(done), notify, dir: dir.to_path_buf(), keep: keep_runs }, live);
+}
+
+/// Compares the truth table of the breadboard of the project in `dir` with its Verilog, in the simulation Worker.
+pub fn start_compare(notify: Notify, dir: &Path, done: CompareDone) {
+    let r = FlowReq { dir: dir.display().to_string().replace('\\', "/"), breadboard: true, ..Default::default() };
+    send(&r, dir, Pending { to: To::Compare(done), notify, dir: dir.to_path_buf(), keep: usize::MAX }, None);
+}
+
+/// Makes the truth table of `module` of the project in `dir`, in the simulation Worker.
+pub fn start_truth(notify: Notify, dir: &Path, module: &str, done: TruthDone) {
+    let r = FlowReq { dir: dir.display().to_string().replace('\\', "/"), truth: Some(module.into()), ..Default::default() };
+    send(&r, dir, Pending { to: To::Truth(done), notify, dir: dir.to_path_buf(), keep: usize::MAX }, None);
 }
 
 /// Whether a live board run can start in this page: `Err` with the reason when it cannot (no SharedArrayBuffer: the page is not cross-origin
@@ -182,6 +201,8 @@ pub fn similera_flow_reply(id: u32, resp_json: &str, files: &[u8]) {
             (Ok(()), Some(b)) => Ok(b),
             (Ok(()), None) => Err("the simulation worker answered without a board simulation result".into()),
         }),
+        To::Truth(done) => done(resp.truth.unwrap_or_else(|| Err("the simulation worker answered without a truth table".into()))),
+        To::Compare(done) => done(resp.breadboard.unwrap_or_else(|| Err("the simulation worker answered without a comparison".into()))),
     }
     (p.notify)();
 }
@@ -210,7 +231,7 @@ pub fn similera_live_inputs(id: u32) -> Vec<u8> {
     webproto::pack(&files)
 }
 
-/// Whether the engine of SimileraWeb has arrived in this page; it is loaded in the background after the window has started.
+/// Whether the engine of Celox has arrived in this page; it is loaded in the background after the window has started.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FastLoad { /** this build has none */ Absent, /** percent */ Loading(u8), Ready, Failed(String) }
 
@@ -230,6 +251,17 @@ pub fn fast_state() -> FastState { FAST.with(|x| x.borrow().clone()) }
 #[wasm_bindgen]
 pub fn similera_live_info(id: u32, text: &str) {
     if LIVE.with(|x| x.borrow().contains_key(&id)) { FAST.with(|x| *x.borrow_mut() = FastState::of_line(text)); }
+}
+
+/// Called by web/js/flow-client.js with a finished VGA picture of live run `id`, or the index of them, for the VGA monitor of the board pane.
+#[wasm_bindgen]
+pub fn similera_live_file(id: u32, path: &str, bytes: &[u8]) {
+    let Some(dir) = LIVE.with(|x| x.borrow().get(&id).map(|l| l.frames.clone())) else { return };
+    if dir.is_empty() || !path.strip_prefix(&dir).is_some_and(|r| r.starts_with('/') && !r[1..].contains('/')) { return; }
+    let _ = crate::fsx::create_dir_all(&dir);
+    let _ = crate::fsx::write(path, bytes);
+    // a browser tab in the background draws nothing, so the window does not delete the old ones then
+    crate::boardsim::sweep_pictures(Path::new(&dir), crate::boardsim::LIVE_PICTURE_BYTES);
 }
 
 /// Called by web/js/flow-client.js with a piece of live run `id`'s VCD: appended to the page's copy of the VCD (the board pane reads it at its

@@ -20,7 +20,8 @@ The Lab edition has no command line, so everything below is also in the window.
 1. Run the simulation, or open a VCD file in the Waveform or Simulation view.
 2. Arrange the view: the rows you want, in the order you want, each bus in the radix you want (right-click a bus > Radix), buses expanded
    to bits where you want single bits, cursors A and B, and your markers. Zoom to the range you want in the figure.
-3. Click the camera button (**Export image**) in the waveform toolbar. Under **Figure for a document**:
+3. Open the controls of the waveform (the **...** button left of *Name*; a maximized waveform shows them all the time) and click the camera
+   button (**Export image**). Open **Figure for a document (SVG or LaTeX)** in that window:
    - **Format:** SVG, TikZ (a `.tex` document you can compile as it is) or TikZ picture only (for `\input` in your own document).
    - **Style:** *Choose...* picks a style file (JSON); the file is checked at once and an error names the wrong key. *Built-in* goes back to
      the neutral style.

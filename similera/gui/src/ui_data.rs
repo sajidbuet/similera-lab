@@ -231,7 +231,7 @@ impl DataPage {
 
     /// The Settings page.
     pub fn page(&mut self, ui: &mut Ui, ctx: &egui::Context, p: &Palette) {
-        ui.add(egui::Label::new(RichText::new("The X-Ray data and chip databases of FPGA parts. The default part (Nexys A7-100T) comes with the program. Other parts are imported from a data pack: a .zip file or a folder that someone prepared. Nothing is downloaded.").size(12.5).color(p.dim)).wrap());
+        ui.add(egui::Label::new(RichText::new("The X-Ray data and chip databases of FPGA parts. The data of the Nexys A7-100T and, when the program has the tools for them, the Tang Nano boards come with the program. Other parts are imported from a data pack: a .zip file or a folder that someone prepared. Nothing is downloaded.").size(12.5).color(p.dim)).wrap());
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| { ui.label(RichText::new("Data folder").color(p.dim)); ui.add(egui::Label::new(RichText::new(self.data_dir.display().to_string()).monospace().size(12.0)).selectable(true)); });
         if !self.data_dir.fs_is_dir() { ui.label(RichText::new("The data folder does not exist: set the tool folder under Tools and paths.").color(p.err)); }

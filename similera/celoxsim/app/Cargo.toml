@@ -1,0 +1,37 @@
+# The simulator Celox of the desktop's live board runs (phase 9h). Outside the workspace: it brings about 350 packages that no other part needs,
+# and Celox itself from a pinned commit with a small patch. Build: tools/build-celox.sh (fetches Celox into celox/src).
+[package]
+name = "similera-celox"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "similera-celox"
+path = "src/main.rs"
+
+[dependencies]
+similera-fastsim = { path = "../../fastsim" }
+celox = { path = "../celox/src/crates/celox", default-features = false }
+celox-design = { path = "../celox/src/crates/celox-design" }
+celox-heap = { path = "../celox/src/crates/celox-heap" }
+serde_json = "1"
+wasmtime = { version = "=52.0.1", default-features = false, features = ["cranelift", "runtime", "std"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+
+# for work on the program itself: links in seconds
+[profile.quick]
+inherits = "release"
+lto = false
+opt-level = 2
+incremental = true
+
+[workspace]
+
+[patch.crates-io]
+veryl-std = { path = "../celox/std-stub" }

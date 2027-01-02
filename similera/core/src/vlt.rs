@@ -120,11 +120,10 @@ pub fn key(parts: &[&str]) -> String {
     format!("{:016x}", h.finish())
 }
 
-/// The runtime cache folder of these tools and this kind (under `%LOCALAPPDATA%\SIMILERA`, else the temp folder).
+/// The runtime cache folder of these tools and this kind (under `datapack::cache_dir`).
 pub fn runtime_dir(t: &VltTools, kind: Kind) -> PathBuf {
-    let base = std::env::var("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|_| crate::fsx::temp_dir());
     let k = key(&[&stamp(&t.verilator), &t.gpp.display().to_string(), &stamp(&t.gpp), &cxx_flags(t, kind).join(" ")]);
-    base.join("SIMILERA").join("verilator-rt").join(k)
+    crate::datapack::cache_dir().join("verilator-rt").join(k)
 }
 
 /// One g++ call, outside the run log (the compiles run in parallel); returns the output lines on failure.

@@ -51,13 +51,23 @@ impl State {
         let mut out = Out::default();
         let Some(xi) = xdc_index(proj) else {
             ui.add_space(16.0);
-            ui.label(RichText::new("The project has no constraints file (.xdc): add one (Pin Assignment writes it).").color(p.dim));
+            ui.label(RichText::new(format!("The project has no constraints file (.{}): add one (Pin Assignment writes it).", proj.pin_file())).color(p.dim));
             return out;
         };
         let mtime = similera_core::fsx::metadata(proj.dir.join("build").join("pnr.log")).and_then(|m| m.modified()).ok();
         if mtime != self.rep_time { self.rep_time = mtime; self.rep = mtime.map(|_| similera_core::report::load(&proj.dir)); }
         let rep = self.rep.as_ref();
         let doc = &proj.docs[xi];
+        // the pin file of the Gowin boards holds no timing: the tools aim at the clock of the board
+        if similera_core::board::is_cst(&doc.name) {
+            ui.label(RichText::new(format!("Constraints file: {}", doc.name)).strong().color(p.text));
+            ui.add_space(6.0);
+            let t = timingcons::no_timing_text(&proj.part);
+            ui.label(RichText::new(format!("{}{}", t[..1].to_uppercase(), &t[1..])).color(p.dim));
+            ui.add_space(10.0);
+            egui::ScrollArea::vertical().id_salt("timing_tab").show(ui, |ui| last_run(ui, p, rep, pll_name(&proj.part)));
+            return out;
+        }
         let ports: Vec<String> = proj.top_ports().into_iter().map(|x| x.name).collect();
         let items = timingcons::check(&doc.text, &ports);
         let defs = clockcfg::parse_clocks(&doc.text);
@@ -144,24 +154,32 @@ impl State {
                 }
             });
             ui.add_space(10.0);
-            // ---- the last run
-            ui.label(RichText::new("THE LAST IMPLEMENTATION").small().strong().color(p.dim));
-            match rep.and_then(|r| r.timing.as_ref().map(|t| (r, t))) {
-                None => { ui.label(RichText::new("Run Implementation: the clocks an MMCM or PLL derives and the paths between clocks appear here.").color(p.dim)); }
-                Some((r, t)) => {
-                    for c in &r.clocks {
-                        let tag = if t.derived.iter().any(|d| d.0 == c.clock) { "  derived by an MMCM/PLL" } else if t.default_clocks.contains(&c.clock) { "  no create_clock: default 100 MHz" } else { "" };
-                        ui.label(RichText::new(format!("{}: {:.2} MHz achieved, {:.2} MHz target, {}{tag}", c.clock, c.achieved_mhz, c.target_mhz, if c.pass { "met" } else { "NOT met" })).monospace().color(if c.pass { p.text } else { p.err }));
-                    }
-                    if !t.crossings.is_empty() {
-                        ui.label(RichText::new("Paths between clocks (worst per pair; a path between unrelated clocks needs a synchroniser, see lint LNT-011):").color(p.dim));
-                        for (a, b, ns) in &t.crossings { ui.label(RichText::new(format!("  {a} -> {b}: {ns:.3} ns")).monospace().color(p.text)); }
-                    }
-                }
-            }
-            ui.add_space(8.0);
-            for n in TIMING_LIMITS { ui.label(RichText::new(format!("Note: {n}")).small().color(p.dim)); }
+            last_run(ui, p, rep, pll_name(&proj.part));
         });
         out
     }
+}
+
+/// What makes derived clocks in a part: Gowin parts have PLLs only.
+fn pll_name(part: &str) -> &'static str { if part.to_ascii_uppercase().starts_with("GW") { "an rPLL" } else { "an MMCM/PLL" } }
+
+/// The timing the last implementation rests on.
+fn last_run(ui: &mut Ui, p: &Palette, rep: Option<&RunReport>, pll: &str) {
+    ui.label(RichText::new("THE LAST IMPLEMENTATION").small().strong().color(p.dim));
+    let derived = format!("  derived by {pll}");
+    match rep.and_then(|r| r.timing.as_ref().map(|t| (r, t))) {
+        None => { ui.label(RichText::new(format!("Run Implementation: the clocks made by {pll} and the paths between clocks appear here.")).color(p.dim)); }
+        Some((r, t)) => {
+            for c in &r.clocks {
+                let tag = if t.derived.iter().any(|d| d.0 == c.clock) { derived.as_str() } else if t.default_clocks.contains(&c.clock) { "  no create_clock: default 100 MHz" } else { "" };
+                ui.label(RichText::new(format!("{}: {:.2} MHz achieved, {:.2} MHz target, {}{tag}", c.clock, c.achieved_mhz, c.target_mhz, if c.pass { "met" } else { "NOT met" })).monospace().color(if c.pass { p.text } else { p.err }));
+            }
+            if !t.crossings.is_empty() {
+                ui.label(RichText::new("Paths between clocks (worst per pair; a path between unrelated clocks needs a synchroniser, see lint LNT-011):").color(p.dim));
+                for (a, b, ns) in &t.crossings { ui.label(RichText::new(format!("  {a} -> {b}: {ns:.3} ns")).monospace().color(p.text)); }
+            }
+        }
+    }
+    ui.add_space(8.0);
+    for n in TIMING_LIMITS { ui.label(RichText::new(format!("Note: {n}")).small().color(p.dim)); }
 }

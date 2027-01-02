@@ -79,8 +79,7 @@ impl State {
         self.refresh(vcd);
         if self.mems.is_empty() {
             ui.add_space(16.0);
-            ui.label(RichText::new("The waveform file holds no memory words.").color(p.text));
-            ui.label(RichText::new("Run Simulation names every word of the design's memories (unpacked arrays such as logic [7:0] mem [16]) when it finds them in the design files. The run's log (Consoles) says why when it did not (for example a testbench that opens its dump after a delay).").color(p.dim));
+            crate::dlgutil::brief(ui, p, "The waveform file holds no memory words.", "Run Simulation names every word of the design's memories (unpacked arrays such as logic [7:0] mem [16]) when it finds them in the design files. The run's log (Consoles) says why when it did not (for example a testbench that opens its dump after a delay).");
             return out;
         }
         self.sel = self.sel.min(self.mems.len() - 1);
@@ -111,8 +110,7 @@ impl State {
             if ui.add_enabled(next.is_some(), egui::Button::new("Next write >")).on_hover_text("move cursor A of the Simulation view to the next time a word of this memory changes").clicked() { out.set_cursor = next; }
         });
         let fmt_t = |ns: f64| if ns >= 1000.0 { format!("{:.3} us", ns / 1000.0) } else { format!("{ns:.0} ns") };
-        ui.label(RichText::new(format!("{} words of {} bits at {} (cursor A of the Simulation view); {} write time(s) in the run; highlighted: written at this time",
-            m.words.len(), m.width, fmt_t(t), writes.len())).color(p.dim));
+        crate::dlgutil::brief(ui, p, &format!("{} words of {} bits at {}, {} write time(s)", m.words.len(), m.width, fmt_t(t), writes.len()), "The contents at cursor A of the Simulation view. Highlighted: the words written at this time. Click a word for its history.");
         // the grid
         let per_row = if self.radix == Radix::Bin && m.width > 8 { 4 } else if m.words.len() > 64 && self.radix != Radix::Bin { 16 } else { 8 };
         let cell_chars = match self.radix { Radix::Hex => ((m.width as usize + 3) / 4).max(2), Radix::Dec => (m.width as f64 * 0.302).ceil() as usize + 1, Radix::Bin => m.width as usize, Radix::Ascii => 1 };

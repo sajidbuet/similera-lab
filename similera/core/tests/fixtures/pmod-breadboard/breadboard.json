@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "board": "nexys_a7_100",
+  "columns": 30,
+  "parts": [
+    {
+      "id": "LED1",
+      "kind": "led",
+      "pins": [
+        "c10",
+        "c11"
+      ],
+      "label": "led",
+      "color": "red"
+    },
+    {
+      "id": "R1",
+      "kind": "resistor",
+      "pins": [
+        "b11",
+        "b15"
+      ],
+      "ohm": 330
+    },
+    {
+      "id": "S1",
+      "kind": "button",
+      "pins": [
+        "e22"
+      ],
+      "label": "btn_n"
+    }
+  ],
+  "wires": [
+    {
+      "from": "board.JA1",
+      "to": "a10",
+      "color": "yellow"
+    },
+    {
+      "from": "board.JA5",
+      "to": "B-1",
+      "color": "black"
+    },
+    {
+      "from": "a15",
+      "to": "B-15",
+      "color": "black"
+    },
+    {
+      "from": "board.JB1",
+      "to": "j22",
+      "color": "green"
+    },
+    {
+      "from": "j24",
+      "to": "T-25",
+      "color": "black"
+    },
+    {
+      "from": "T-1",
+      "to": "B-3",
+      "color": "black"
+    }
+  ]
+}

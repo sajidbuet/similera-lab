@@ -5,7 +5,7 @@
 //!
 //! How: the tabs of a pane are taken out of the egui_dock tree (`DockState::retain_tabs`, which also removes the emptied leaves) and kept here, with the size
 //! they had; expanding splits them in again at the same edge with that size. egui_dock itself is not modified and never sees a hidden pane, which is the least
-//! fragile way to do it (there is no "zero width leaf"). The persisted form is `Saved` (layout2.json): the dock tree and these slots.
+//! fragile way to do it (there is no "zero width leaf"). The persisted form is `Saved` (layout3.json): the dock tree and these slots.
 use eframe::egui::{self, epaint::TextShape, pos2, vec2, Color32, CursorIcon, FontId, Rect, Sense, Stroke, Ui};
 use egui_dock::{DockState, LeafNode, Node, NodeIndex, SurfaceIndex, TabIndex, Tree};
 use serde::{Deserialize, Serialize};
@@ -37,10 +37,10 @@ pub struct Docks<T> { pub left: Slot<T>, pub right: Slot<T>, pub bottom: Slot<T>
 
 impl<T> Default for Docks<T> { fn default() -> Self { Docks { left: Slot::default(), right: Slot::default(), bottom: Slot::default() } } }
 
-/// What layout2.json holds: the dock tree and the collapsed panes, and (GS-15) the project directory the layout was saved for: a layout saved for another
+/// What layout3.json holds: the dock tree and the collapsed panes, and (GS-15) the project directory the layout was saved for: a layout saved for another
 /// project does not keep its editor tabs or the split of the central area (`#[serde(default)]`: a file without the key loads as before).
 #[derive(Clone, Serialize, Deserialize)]
-pub struct Saved<T> { pub dock: DockState<T>, #[serde(default = "Docks::default")] pub docks: Docks<T>, #[serde(default)] pub project: String }
+pub struct Saved<T> { pub dock: DockState<T>, #[serde(default = "Docks::default")] pub docks: Docks<T>, #[serde(default)] pub project: String, /** the mode of the title bar the layout was arranged for */ #[serde(default)] pub mode: crate::modes::Mode }
 
 /// A snapshot of a dock tree, used to rebuild it. egui_dock 0.23's own removal (`retain_tabs`, `remove_tab`) can leave a corrupt tree when the node that survives
 /// is itself a split (its `balance` swaps a node with its sibling without moving the sibling's children); rebuilding the tree from a snapshot never does.
@@ -165,7 +165,9 @@ impl<T: Clone + PartialEq> Docks<T> {
 
     /// Last open size of the pane along its axis (the sum over its groups; the default when it was never measured).
     pub fn size(&self, s: Side) -> f32 {
-        let v: f32 = self.slot(s).groups.iter().map(|g| g.size).sum();
+        // the groups of the left and the right pane are stacked, so the pane is as wide as its widest group
+        let g = self.slot(s).groups.iter().map(|g| g.size);
+        let v: f32 = if s == Side::Bottom { g.sum() } else { g.fold(0.0, f32::max) };
         if v.is_finite() && v > 20.0 { v } else { s.default_size() }
     }
 
@@ -198,6 +200,7 @@ impl<T: Clone + PartialEq> Docks<T> {
         let groups = std::mem::take(&mut self.slot_mut(side).groups);
         self.slot_mut(side).collapsed = false;
         let fin = |v: f32, d: f32| if v.is_finite() && v > 50.0 { v } else { d };
+        #[allow(unused_variables)]
         let set_active = |tree: &mut egui_dock::Tree<T>, n: NodeIndex, g: &Group<T>| { if let Node::Leaf(l) = &mut tree[n] { l.active = TabIndex(g.active.min(l.tabs.len().saturating_sub(1))); } };
         let tree = dock.main_surface_mut();
         if tree.root_node().is_none() {
@@ -208,16 +211,17 @@ impl<T: Clone + PartialEq> Docks<T> {
         }
         match side {
             Side::Left => {
-                let mut node = NodeIndex::root();
-                let mut remain = fin(total, 1000.0);
-                for g in &groups {
-                    if g.tabs.is_empty() { continue; }
-                    let f = (g.size / remain).clamp(0.06, 0.6);
-                    let [old, new] = tree.split_left(node, f, g.tabs.clone());
-                    set_active(tree, new, g);
-                    node = old;
-                    remain = (remain - g.size).max(200.0);
+                // one column (2.0.0 phase 9c): the first group (the Flow Navigator) above the others, as wide as the widest group
+                let _ = set_active;
+                let gs: Vec<&Group<T>> = groups.iter().filter(|g| !g.tabs.is_empty()).collect();
+                let w = gs.iter().map(|g| g.size).fold(0.0f32, f32::max);
+                let mut col: Option<Lay<T>> = None;
+                for g in gs.iter().rev() {
+                    let leaf = Lay::Leaf { tabs: g.tabs.clone(), active: g.active.min(g.tabs.len() - 1) };
+                    col = Some(match col.take() { None => leaf, Some(below) => Lay::Split { horizontal: false, frac: crate::modes::NAV, a: Box::new(leaf), b: Box::new(below) } });
                 }
+                let f = (w / fin(total, 1000.0)).clamp(0.06, 0.6);
+                if let Some(col) = col { edit(dock, &mut |root| Some(Lay::Split { horizontal: true, frac: f, a: Box::new(col.clone()), b: Box::new(root) })); }
             }
             Side::Right | Side::Bottom => {
                 // GS-15: the pane sits next to the whole central area (the smallest subtree holding every leaf with a central tab), so two central panes stay together;
@@ -350,7 +354,7 @@ mod tests {
         assert!(d.find_tab(&T::Flow).is_none() && d.find_tab(&T::Sources).is_none());
         assert_eq!(k.tabs(Side::Left), vec![T::Flow, T::Sources]);
         assert_eq!(k.holder(&T::Sources), Some(Side::Left));
-        assert!((k.size(Side::Left) - 420.0).abs() < 1e-3, "sizes of the two groups add up");
+        assert!((k.size(Side::Left) - 240.0).abs() < 1e-3, "one column, as wide as its widest group");
         assert!(k.expand(&mut d, Side::Left, &anchor, 1200.0, (800.0, 500.0)));
         assert_eq!(count(&d), 7);
         assert!(d.find_tab(&T::Flow).is_some() && d.find_tab(&T::Sources).is_some());
@@ -396,7 +400,7 @@ mod tests {
         // egui_dock leaves hold their last drawn rectangles; before the first frame they are infinite, which JSON writes as null (the application saves only after a frame has drawn)
         fn finite(v: &mut serde_json::Value) { match v { serde_json::Value::Array(a) => for x in a { if x.is_null() { *x = serde_json::json!(0.0); } else { finite(x); } }, serde_json::Value::Object(o) => for (k, x) in o { if x.is_null() && (k == "x" || k == "y") { *x = serde_json::json!(0.0); } else { finite(x); } }, _ => {} } }
         let fix = |j: String| -> String { let mut v: serde_json::Value = serde_json::from_str(&j).unwrap(); finite(&mut v); v.to_string() };
-        let s = Saved { dock: d.clone(), docks: k.clone(), project: "C:/p".into() };
+        let s = Saved { dock: d.clone(), docks: k.clone(), project: "C:/p".into(), mode: Default::default() };
         let j = fix(serde_json::to_string(&s).unwrap());
         let back: Saved<T> = serde_json::from_str(&j).unwrap();
         assert_eq!(back.docks, k);

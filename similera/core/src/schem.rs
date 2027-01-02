@@ -308,12 +308,17 @@ fn kind_of(ty: &str) -> (&'static str, Cat) {
     }
 }
 
-/// N-03: the class of a mapped Xilinx primitive (what synth_xilinx writes), None for any other type.
+/// N-03: the class of a mapped primitive (what synth_xilinx or synth_gowin writes), None for any other type.
 pub fn prim_of(ty: &str) -> Option<(&'static str, bool)> {
     // (type, symbol class): the bool is true for the primitives that are drawn as a plain box with their type name
     const T: &[&str] = &["LUT1", "LUT2", "LUT3", "LUT4", "LUT5", "LUT6", "INV", "CARRY4", "DSP48E1", "IBUF", "OBUF", "IOBUF", "OBUFT", "IBUFG", "BUFG", "BUFGCTRL", "BUFH", "BUFR", "BUFGCE", "BUFGMUX",
         "MMCME2_ADV", "MMCME2_BASE", "PLLE2_ADV", "PLLE2_BASE", "FDRE", "FDSE", "FDCE", "FDPE", "LDCE", "LDPE", "MUXF7", "MUXF8", "RAM32M", "RAM64M", "RAM32X1D", "RAM64X1D", "RAM128X1D",
-        "RAM256X1S", "RAM32X1S", "RAM64X1S", "RAM128X1S", "RAMB18E1", "RAMB36E1", "SRL16E", "SRLC32E", "XADC", "STARTUPE2", "VCC", "GND"];
+        "RAM256X1S", "RAM32X1S", "RAM64X1S", "RAM128X1S", "RAMB18E1", "RAMB36E1", "SRL16E", "SRLC32E", "XADC", "STARTUPE2", "VCC", "GND",
+        // Gowin
+        "ALU", "DFF", "DFFE", "DFFS", "DFFSE", "DFFR", "DFFRE", "DFFP", "DFFPE", "DFFC", "DFFCE", "DFFN", "DFFNE", "DFFNS", "DFFNSE", "DFFNR", "DFFNRE", "DFFNP", "DFFNPE", "DFFNC", "DFFNCE",
+        "DL", "DLN", "DLE", "DLNE", "DLC", "DLCE", "DLNC", "DLNCE", "DLP", "DLPE", "DLNP", "DLNPE", "MUX2_LUT5", "MUX2_LUT6", "MUX2_LUT7", "MUX2_LUT8", "TBUF",
+        "RAM16S1", "RAM16S2", "RAM16S4", "RAM16SDP1", "RAM16SDP2", "RAM16SDP4", "SP", "SPX9", "DP", "DPX9", "DPB", "DPX9B", "SDP", "SDPX9", "SDPB", "SDPX9B", "pROM", "pROMX9",
+        "MULT9X9", "MULT18X18", "MULT36X36", "MULTALU18X18", "MULTALU36X18", "MULTADDALU18X18", "ALU54D", "rPLL", "PLLVR", "CLKDIV", "CLKDIV2", "DQCE", "DCS", "OSC", "GSR"];
     T.iter().find(|t| **t == ty).map(|t| (*t, true))
 }
 
@@ -321,11 +326,11 @@ pub fn prim_of(ty: &str) -> Option<(&'static str, bool)> {
 fn kind_tm(ty: &str, tm: bool) -> (&'static str, Cat) {
     if tm {
         if let Some((name, _)) = prim_of(ty) {
-            let cat = if name.starts_with("FD") || name.starts_with("LD") { Cat::Reg }
-                else if name.starts_with("MUXF") { Cat::Mux }
-                else if name.starts_with("RAM") || name.starts_with("SRL") { Cat::Mem }
-                else if name == "CARRY4" || name == "DSP48E1" { Cat::Arith }
-                else if name == "VCC" || name == "GND" { Cat::Skip }
+            let cat = if name.starts_with("FD") || name.starts_with("LD") || name.starts_with("DFF") || crate::report::is_latch(name) { Cat::Reg }
+                else if name.starts_with("MUXF") || name.starts_with("MUX2_LUT") { Cat::Mux }
+                else if ["RAM", "SRL", "SP", "SDP", "DP", "pROM"].iter().any(|p| name.starts_with(p)) { Cat::Mem }
+                else if name == "CARRY4" || name == "DSP48E1" || name.starts_with("ALU") || name.starts_with("MULT") { Cat::Arith }
+                else if matches!(name, "VCC" | "GND" | "GSR" | "BANDGAP") { Cat::Skip }
                 else { Cat::Logic };
             return (name, cat);
         }

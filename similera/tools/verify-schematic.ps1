@@ -100,9 +100,9 @@ try {
     Stop-App; Start-Sleep -Seconds 2
     $p = Start-It
     $t2 = Tabs-Field
-    Row 'restart: the Schematic tab comes back from layout2.json' 'tabs contain Schematic, boxes=0 until generated' ("tabs=[$t2] boxes=" + (Boxes)) ($t2 -match 'Schematic' -and (Boxes) -le 0)
+    Row 'restart: the Schematic tab comes back from layout3.json' 'tabs contain Schematic, boxes=0 until generated' ("tabs=[$t2] boxes=" + (Boxes)) ($t2 -match 'Schematic' -and (Boxes) -le 0)
     # ---- GS-6v, the full viewer: a second session whose settings file asks for the clusters level (the Settings key schem_detail) and a simulation for the cross-probing
-    Stop-App; Start-Sleep -Seconds 2; Remove-Item -LiteralPath "$cfg\layout2.json" -ErrorAction SilentlyContinue   # the saved split would leave the editor as the focused pane
+    Stop-App; Start-Sleep -Seconds 2; Remove-Item -LiteralPath "$cfg\layout3.json" -ErrorAction SilentlyContinue   # the saved split would leave the editor as the focused pane
     Set-Content -LiteralPath "$cfg\gui.cfg" -Value "last=$proj`nschem_detail=clusters" -Encoding ascii
     $p = Start-It
     function Pt([string]$f) { $v = Schem-Field $f; if ($v -and $v -match '^\(?(-?\d+),(-?\d+)\)?$') { [pscustomobject]@{ X = [int]$Matches[1]; Y = [int]$Matches[2] } } else { $null } }

@@ -59,3 +59,14 @@ fn log_ref_points_at_the_line() {
     assert_eq!(t[0].log_ref, Some((0, 1)));
     assert_eq!(t[1].log_ref, Some((0, 2)));
 }
+
+/// 2.0.0: a design too big for the Tang Nano 9K, in flip-flops (9,000 of 6,480) and in carry cells: both real logs give one message with the reason.
+#[test]
+fn a_design_that_does_not_fit_is_named() {
+    for (log, word) in [("gowin_full_dff.log", "'DFF'"), ("gowin_full_alu.log", "ALUs")] {
+        let m = parse_log("nextpnr", &fx(log));
+        let e: Vec<_> = m.iter().filter(|x| x.sev == Sev::Error).collect();
+        assert_eq!(e.len(), 1, "{log}: {:?}", ids(&m));
+        assert!(e[0].id == "NPR-003" && e[0].text.contains(word), "{log}: {}", e[0].text);
+    }
+}

@@ -88,6 +88,22 @@ pub fn timing_toggle(ui: &mut Ui, p: &Palette, proj: &mut Project) -> bool {
     proj.save_proj_file().is_ok()
 }
 
+/// A5: "Faster place and route (experimental)" (`pnr_fast=1` in similera.proj), for Artix-7 projects. Saves similera.proj on a change; true then.
+pub fn pnr_fast_toggle(ui: &mut Ui, p: &Palette, proj: &mut Project) -> bool {
+    use similera_core::flow::{pnr_fast, pnr_fast_offered, PNR_FAST_ARG, PNR_FAST_KEY};
+    if !pnr_fast_offered(&proj.part) {
+        ui.add(egui::Label::new(RichText::new("No options for this chip: its place and route takes seconds.").size(12.0).color(p.dim)).wrap());
+        return false;
+    }
+    let mut on = pnr_fast(proj);
+    let r = ui.checkbox(&mut on, "Faster place and route (experimental)")
+        .on_hover_text(format!("Saved in the project ({PNR_FAST_KEY}=1 in similera.proj). On: nextpnr runs with {PNR_FAST_ARG}, which its authors call a prototype. Two large sample designs were built in about half and a third of the time, with a clock 4 % and 12 % slower. Off (the default): the usual, tested settings. Small designs gain nothing."));
+    ui.add(egui::Label::new(RichText::new("For large designs that take minutes. The clock reached can be lower: look at the timing report.").size(12.0).color(p.dim)).wrap());
+    if !r.changed() { return false; }
+    proj.set(PNR_FAST_KEY, if on { "1" } else { "" });
+    proj.save_proj_file().is_ok()
+}
+
 /// B2-06 (author 2026-12-19): Run Simulation compiles with `-Wall` when on (`sim_wall=1` in similera.proj); off by default. Saves
 /// similera.proj on a change; true then.
 pub fn wall_toggle(ui: &mut Ui, p: &Palette, proj: &mut Project) -> bool {
@@ -141,7 +157,7 @@ pub fn new_defaults_page(ui: &mut Ui, p: &Palette, d: &mut crate::config::NewDef
             ui.end_row();
         }
         ui.label("Constraints");
-        egui::ComboBox::from_id_salt("np_cons").selected_text(NewDefaults::CONSTRAINTS.iter().find(|s| s.0 == d.constraints).map_or("", |s| s.1)).width(320.0).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt("np_cons").selected_text(NewDefaults::CONSTRAINTS.iter().find(|s| s.0 == d.constraints).map_or("", |s| s.1)).width(320.0).truncate().show_ui(ui, |ui| {
             for (k, l) in NewDefaults::CONSTRAINTS { ui.selectable_value(&mut d.constraints, k.to_string(), l); }
         });
         ui.end_row();

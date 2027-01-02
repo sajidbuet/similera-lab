@@ -135,7 +135,8 @@ fn ask_persist() {
 /// Writes the changed files of `/home` to the store (one transaction).
 fn flush() {
     let g = fsx::mem::global().generation();
-    let snap = fsx::mem::global().snapshot_under(ROOT);
+    // the VGA pictures of a run are large and made again by the next run
+    let snap: Vec<_> = fsx::mem::global().snapshot_under(ROOT).into_iter().filter(|(p, _)| !p.contains("/build/board_vga/")).collect();
     let now_map: HashMap<String, u64> = snap.iter().map(|(p, b)| (p.clone(), hash(b))).collect();
     let (writes, deletes) = ST.with(|s| {
         let s = s.borrow();

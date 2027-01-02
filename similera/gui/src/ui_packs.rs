@@ -54,7 +54,7 @@ impl State {
     pub fn registry(&self) -> Option<&Registry> { self.reg.as_ref() }
 }
 
-fn state_label(s: EntryState) -> &'static str { match s { EntryState::Ok => "ok", EntryState::Incomplete => "incomplete", EntryState::Refused => "refused" } }
+fn state_label(s: EntryState) -> &'static str { match s { EntryState::Ok | EntryState::Incomplete => "ready", EntryState::Refused => "refused" } }
 
 /// The "Device packs" page of Settings (Application, U-4a): the discovered packs and boards, and Rescan. Saves nothing.
 pub fn settings_page(ui: &mut Ui, st: &mut State, p: &Palette, tools: &Tools) {
@@ -70,17 +70,24 @@ pub fn settings_page(ui: &mut Ui, st: &mut State, p: &Palette, tools: &Tools) {
     ui.add_space(6.0);
     ui.label(RichText::new("INSTALLED").size(11.5).color(p.dim));
     for e in reg.listing() {
-        let (col, ink) = match e.state { EntryState::Ok => (p.ok, p.text), EntryState::Incomplete => (p.warn, p.text), EntryState::Refused => (p.dim, p.dim) };
+        let (col, ink) = match e.state { EntryState::Ok | EntryState::Incomplete => (p.ok, p.text), EntryState::Refused => (p.dim, p.dim) };
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(format!("{:<10}", state_label(e.state))).monospace().size(12.0).color(col));
             ui.label(RichText::new(format!("{} {}", e.kind, e.id)).color(ink).strong());
             let d = if e.title.is_empty() { e.detail.clone() } else if e.detail.is_empty() { e.title.clone() } else { format!("{}  ({})", e.title, e.detail) };
             ui.add(egui::Label::new(RichText::new(d).size(12.5).color(p.dim)).wrap());
         }).response.on_hover_text(format!("folder: {}", e.folder));
+        // review F7: the open points of a pack that works are for developers; only a refused pack shows its reasons at once
+        if e.state == EntryState::Incomplete {
+            egui::CollapsingHeader::new(RichText::new(format!("Notes for developers ({})", e.reasons.len())).size(12.0).color(p.dim)).id_salt(("pack_notes", &e.kind, &e.id)).show(ui, |ui| {
+                for r in &e.reasons { ui.add(egui::Label::new(RichText::new(format!("{} {}: {}", r.id, r.key, r.text)).size(12.0).color(p.dim)).wrap()); }
+            });
+            continue;
+        }
         for r in &e.reasons {
             ui.horizontal_wrapped(|ui| {
                 ui.add_space(24.0);
-                ui.add(egui::Label::new(RichText::new(format!("{} {}: {}", r.id, r.key, r.text)).size(12.0).color(if e.state == EntryState::Refused { p.err } else { p.warn })).wrap());
+                ui.add(egui::Label::new(RichText::new(format!("{} {}: {}", r.id, r.key, r.text)).size(12.0).color(p.err)).wrap());
             });
         }
     }

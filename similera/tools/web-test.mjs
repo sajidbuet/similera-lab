@@ -41,7 +41,8 @@
 //   {"sweep":"label", ...}  (clicks every item of a menu or ribbon tab once, each from a fresh start: see the comment of function sweep)
 //   Probe hooks: window.__wtRuns / __wtEnded / __wtTerminated count the simulation Worker's runs, answers and Stops; with localStorage
 //   "wt-fail-idb" set, indexedDB.open throws (storage failure check). A scenario's "forceDsf" starts Edge with --force-device-scale-factor.
-//   Viewport options: "keepStorage":true (default: this origin's storage is cleared before the viewport starts), "settleMs".
+//   Viewport options: "keepStorage":true (default: this origin's storage is cleared before the viewport starts), "settleMs",
+//   "mbytesPerS" (the page's downloads are held to this rate: what is seen while something loads does not depend on the PC).
 import http from "node:http";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -446,6 +447,7 @@ const KEYS = { Escape: 27, Enter: 13, Tab: 9, Backspace: 8, Delete: 46, Space: 3
   Home: 36, End: 35, PageUp: 33, PageDown: 34, F1: 112, F2: 113, F3: 114, F4: 115, F5: 116, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121, F11: 122, F12: 123 };
 function keyInfo(k) {
   if (KEYS[k] !== undefined) return { key: k === "Space" ? " " : k, code: k, vk: KEYS[k], text: k === "Enter" ? "\r" : k === "Space" ? " " : "" };
+  if (k === "/") return { key: k, code: "Slash", vk: 191, text: k };
   if (k.length === 1) {
     const up = k.toUpperCase(), isLetter = /[A-Z]/.test(up), isDigit = /[0-9]/.test(k);
     return { key: k, code: isLetter ? `Key${up}` : isDigit ? `Digit${k}` : "", vk: isLetter || isDigit ? up.charCodeAt(0) : 0, text: k };
@@ -747,6 +749,7 @@ async function runViewport(ctx, vp) {
   try {
     for (const d of ["Runtime.enable", "Log.enable", "Network.enable", "Page.enable", "Performance.enable", "Inspector.enable"]) await page.send(d);
     await page.send("Network.setCacheDisabled", { cacheDisabled: true });
+    if (vp.mbytesPerS) await page.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: vp.mbytesPerS * 1e6, uploadThroughput: -1 });
     // "dsf": 0 keeps the browser's own device scale factor (e.g. --force-device-scale-factor) while the size and mobile flag are emulated
     if (vp.emulate !== false) await page.send("Emulation.setDeviceMetricsOverride", { width: vp.width, height: vp.height, deviceScaleFactor: vp.dsf ?? 1, mobile: !!vp.mobile });
     if (vp.touch) await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });

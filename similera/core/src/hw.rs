@@ -21,9 +21,11 @@ use std::time::Duration;
 
 /// Cable name of the Nexys A7 (FT2232 with the Digilent JTAG layout), `gate:M3` command class.
 pub const CABLE: &str = "digilent";
+/// The same for a Tang Nano.
+pub const CABLE_TANG: &str = "ft2232";
 /// `idcode -> part` (spec 4.1). Only IDCODEs that were read from a board are listed. The xc7a50t IDCODE is **Could not verify** (no 50T
 /// board exists, decision 5 of `41`): it must not be added from memory.
-pub const IDCODES: &[(u32, &str)] = &[(0x0363_1093, "xc7a100t")];
+pub const IDCODES: &[(u32, &str)] = &[(0x0363_1093, "xc7a100t"), (0x0100_481b, "Gowin GW1N-9C"), (0x0000_081b, "Gowin GW2A-18"), (0x0100_981b, "Gowin GW1NSR-4C"), (0x0100_681b, "Gowin GW1NZ-1")];
 /// Time the loader may take before it is stopped: a detect or scan returns at once, a load of this FPGA takes seconds.
 pub const DETECT_TIMEOUT: Duration = Duration::from_secs(15);
 pub const LOAD_TIMEOUT: Duration = Duration::from_secs(120);
@@ -58,7 +60,7 @@ impl BoardState {
     /// One line for the student: what happened and what to do. No board and wrong driver have different fixes.
     pub fn hint(&self) -> String {
         match self {
-            BoardState::NoBoard => "No board found. Check the USB cable, the power switch and the port, then try again.".into(),
+            BoardState::NoBoard => "No board found. Check the USB cable, the power switch (if the board has one) and the port, then try again.".into(),
             BoardState::WrongDriver => "A board is plugged in but the programmer cannot open it: the USB driver of the JTAG interface is not the one the loader needs. Run the driver step of the first-run guide.".into(),
             BoardState::CannotOpen => "The board could not be opened. Close any other program that uses it (a second load, a terminal on the same port) and try again; if nothing else is running, the USB driver of the JTAG interface is wrong: run the driver step of the first-run guide.".into(),
             BoardState::NoFpgaOnChain => "The board's USB chip answers, but no FPGA answers on the JTAG chain. Check that the board's power switch is on and its power light is lit, and that its power-source jumper, if it has one, fits the way it is powered (USB). Check the USB cable, then try again. (On the Nexys A7 the programming-mode jumper does not matter for this.)".into(),
@@ -122,7 +124,7 @@ fn ldr_id(line: &str) -> Option<&'static str> {
 /// Order: an IDCODE means `Ready`; a driver failure means `WrongDriver` (a bound FTDI driver also hides the device from the scan);
 /// `-3 (device not found)` or an empty scan means `NoBoard`; anything else is `Unknown`.
 pub fn classify(detect_text: &str, scan_text: &str) -> BoardState {
-    if let Some((idcode, family)) = parse_idcode(detect_text) { return BoardState::Ready { idcode, family, cable: CABLE.into() }; }
+    if let Some((idcode, family)) = parse_idcode(detect_text) { return BoardState::Ready { idcode, family, cable: if maker(idcode) == Some(GOWIN) { CABLE_TANG } else { CABLE }.into() }; }
     let both = format!("{detect_text}\n{scan_text}");
     // D2XX backend (DEC-103): its own ids; no-FPGA-on-chain keeps the frequency-line state, everything else is shown with its own hint (`Unknown`)
     if detect_text.contains("LDR-005") { return BoardState::NoFpgaOnChain; }
@@ -147,6 +149,26 @@ pub fn base_part(part: &str) -> String {
 
 pub fn part_of_idcode(idcode: u32) -> Option<&'static str> { IDCODES.iter().find(|(i, _)| *i == idcode).map(|(_, p)| *p) }
 
+/// The name of a project part's chip in `IDCODES`.
+pub fn chip_of(part: &str) -> String { crate::pack::gowin_chip(part).map_or_else(|| base_part(part), |c| format!("Gowin {c}")) }
+
+/// openFPGALoader's name of the USB chip on the board of a part.
+pub fn cable_of(part: &str) -> &'static str { if crate::pack::gowin_chip(part).is_some() { CABLE_TANG } else { CABLE } }
+
+/// The maker's code in an IDCODE (bits 11 to 1; IEEE 1149.1). `None`: not a chip's answer (bit 0 is always 1, and all ones is an open line).
+fn maker(idcode: u32) -> Option<u32> { let m = idcode >> 1 & 0x7ff; if idcode & 1 == 0 || m == 0x7ff { None } else { Some(m) } }
+/// AMD (Xilinx): the maker of every `xc7` part.
+const AMD: u32 = 0x049;
+/// Gowin.
+const GOWIN: u32 = 0x40d;
+
+/// Why a design for this part cannot be loaded into a board by this version; `None`: it can.
+pub fn no_load(part: &str) -> Option<String> {
+    if crate::pack::can_load(part) { return None; }
+    let b = crate::board::BoardPack::for_part(part);
+    Some(format!("SIMILERA builds the bitstream for the {}, but cannot load it into the board yet", b.map_or(part.to_string(), |b| b.title)))
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Guard {
     /// the board's part equals the project's part
@@ -159,11 +181,13 @@ pub enum Guard {
 }
 
 pub fn guard(state: &BoardState, project_part: &str) -> Guard {
-    let want = base_part(project_part);
+    let want = chip_of(project_part);
     match state {
         BoardState::Ready { idcode, .. } => match part_of_idcode(*idcode) {
             Some(p) if p == want => Guard::Match { part: p.into() },
             Some(p) => Guard::Mismatch { detected: p.into(), project: want },
+            // a chip of another maker is never the right board, so "I know this is the right board" is not offered for it
+            None if want.starts_with("xc7") && maker(*idcode).is_some_and(|m| m != AMD) => Guard::Mismatch { detected: format!("chip of another maker (IDCODE 0x{idcode:07x})"), project: want },
             None => Guard::CannotCheck { reason: format!("the board's IDCODE 0x{idcode:07x} is not in the table of verified IDCODEs (the xc7a50t IDCODE is Could not verify: no 50T board has been read)") },
         },
         other => Guard::CannotCheck { reason: format!("no verified board state ({})", other.name()) },
@@ -197,6 +221,8 @@ pub trait Loader {
     fn run(&mut self, args: &[String], timeout: Duration, run: &mut Option<Run>) -> LoaderRun;
     /// The program named in the command line shown after a load (board run 2026-12-14: a D2XX load printed `openFPGALoader.exe`).
     fn exe_label(&self) -> &'static str { "openFPGALoader.exe" }
+    /// The project's part, said before a detect or a load: with several boards connected the one with that chip is used.
+    fn for_part(&mut self, _part: &str) {}
 }
 
 pub(crate) fn step_script(exe: &Path, args: &[String], cwd: &Path) -> String { exec::step_script(exe, args, cwd, None, None) }
@@ -257,9 +283,14 @@ impl Loader for FakeLoader {
 pub struct Detect { pub state: BoardState, pub devices: Vec<UsbDev>, pub detect_text: String, pub scan_text: String }
 
 /// `--scan-usb` then `--detect`; both are loader runs that write nothing to the device.
-pub fn detect(loader: &mut dyn Loader, run: &mut Option<Run>) -> Detect {
+pub fn detect(loader: &mut dyn Loader, run: &mut Option<Run>) -> Detect { detect_at(loader, run, CABLE) }
+
+/// `detect` for the board of a project's part.
+pub fn detect_for(loader: &mut dyn Loader, run: &mut Option<Run>, part: &str) -> Detect { loader.for_part(part); detect_at(loader, run, cable_of(part)) }
+
+fn detect_at(loader: &mut dyn Loader, run: &mut Option<Run>, cable: &str) -> Detect {
     let scan = loader.run(&scan_args(), DETECT_TIMEOUT, run);
-    let det = loader.run(&detect_args(CABLE), DETECT_TIMEOUT, run);
+    let det = loader.run(&detect_args(cable), DETECT_TIMEOUT, run);
     let mut state = classify(&det.text, &scan.text);
     if det.timed_out { state = BoardState::Unknown("the loader did not answer within 15 s".into()); }
     if !det.started && !scan.started { state = BoardState::Unknown(first_line(&det.text)); }
@@ -292,11 +323,13 @@ pub fn program(loader: &mut dyn Loader, run: &mut Option<Run>, bit: &Path, proje
 /// detect commands keep their arguments: their text is what the classifier reads.
 pub fn program_at(loader: &mut dyn Loader, run: &mut Option<Run>, bit: &Path, project_part: &str, allow_unverified: bool, level: crate::verbosity::Level) -> ProgramResult {
     let refuse = |det: Option<Detect>, g: Option<Guard>, id: &'static str, why: String| ProgramResult { detect: det, guard: g, outcome: Outcome::Refused { id, why }, load: None, command: None };
+    if let Some(why) = no_load(project_part) { return refuse(None, None, "HW-007", why); }
     if !bit.fs_is_file() { return refuse(None, None, "HW-003", format!("the bitstream file {} does not exist or is not a file", bit.display())); }
     let mut args = crate::verbosity::args("openfpgaloader", level);
-    args.extend(load_args(CABLE, bit));
+    args.extend(load_args(cable_of(project_part), bit));
+    loader.for_part(project_part);
     if !is_sram_only(&args) { return refuse(None, None, "HW-005", "a flash option was refused: flash programming is version 2".into()); }
-    let det = detect(loader, run);
+    let det = detect_at(loader, run, cable_of(project_part));
     if !matches!(det.state, BoardState::Ready { .. }) {
         let id = det.state.id();
         let why = det.state.hint();
@@ -306,7 +339,7 @@ pub fn program_at(loader: &mut dyn Loader, run: &mut Option<Run>, bit: &Path, pr
     let g = guard(&det.state, project_part);
     match &g {
         Guard::Mismatch { detected, project } => {
-            let why = format!("the connected board is an {detected} and the project is for {project}: nothing was loaded");
+            let why = format!("the chip of the connected board is not the project's (found: {detected}; the project is for {project}): nothing was loaded");
             return refuse(Some(det), Some(g.clone()), "HW-001", why);
         }
         Guard::CannotCheck { reason } if !allow_unverified => {
@@ -336,6 +369,33 @@ mod tests {
     const UNKNOWN_ID: &str = include_str!("../tests/fixtures/hw/detect_unknown_idcode.txt");
     const LOAD_OK: &str = include_str!("../tests/fixtures/hw/load_ok_k1.txt");
 
+    /// "I know this is the right board" is for a chip nobody could check, never for a chip of another maker, and a board without a loader is refused
+    /// before anything is started.
+    #[test]
+    fn a_chip_of_another_family_is_never_loaded() {
+        let ready = |id: u32| BoardState::Ready { idcode: id, family: String::new(), cable: CABLE.into() };
+        for id in [0x0100_481b, 0x1100_481b, 0x020f_30dd] { assert!(matches!(guard(&ready(id), "xc7a100tcsg324-1"), Guard::Mismatch { .. }), "{id:08x}"); assert!(matches!(guard(&ready(id), "xc7a50tcsg324-1"), Guard::Mismatch { .. })); }
+        for id in [0, 0xffff_ffff, 0x0362_d093] { assert!(matches!(guard(&ready(id), "xc7a50tcsg324-1"), Guard::CannotCheck { .. }), "{id:08x}"); }
+        let d = std::env::temp_dir().join(format!("similera-hwfam-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let bit = d.join("x.bit"); std::fs::write(&bit, "x").unwrap();
+        let gowin = READY.replace("0x3631093", "0x100481b");
+        assert_ne!(gowin, READY);
+        let mut l = FakeLoader::new(SCAN_READY, &gowin);
+        assert!(matches!(program(&mut l, &mut None, &bit, "xc7a50tcsg324-1", true).outcome, Outcome::Refused { id: "HW-001", .. }));
+        assert!(l.calls.iter().all(|c| c.iter().any(|a| a == "--scan-usb" || a == "--detect")), "{:?}", l.calls);
+        // a Tang Nano nobody has loaded yet: refused before the loader is called at all, with the reason
+        let mut l = FakeLoader::new(SCAN_READY, &gowin);
+        let r = program(&mut l, &mut None, &bit, "GW2AR-LV18QN88C8/I7", true);
+        assert!(matches!(&r.outcome, Outcome::Refused { id: "HW-007", why } if why.contains("Tang Nano 20K")) && l.calls.is_empty(), "{:?}", r.outcome);
+        // the 9K is loaded, and a Nexys A7 in its place is refused
+        let r = program(&mut l, &mut None, &bit, "GW1NR-LV9QN88PC6/I5", false);
+        assert!(matches!(r.outcome, Outcome::Loaded { .. }) && r.command.as_ref().is_some_and(|c| c.contains("ft2232")), "{:?}", r);
+        let mut l = FakeLoader::new(SCAN_READY, READY);
+        assert!(matches!(program(&mut l, &mut None, &bit, "GW1NR-LV9QN88PC6/I5", true).outcome, Outcome::Refused { id: "HW-001", .. }));
+        assert!(no_load("xc7a100tcsg324-1").is_none() && no_load("xc7a50tcsg324-1").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
     #[test]
     fn classify_real_captures() {
         assert_eq!(classify(READY, SCAN_READY), BoardState::Ready { idcode: 0x0363_1093, family: "artix a7 100t".into(), cable: "digilent".into() });

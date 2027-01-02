@@ -25,13 +25,21 @@ fn walk(dir: &Path, virt: &str, out: &mut Vec<(String, PathBuf)>) {
     }
 }
 
+/// The folders of `dir` that hold `file` (a device pack: `pack.json`; a board pack: `board.json`), by name.
+fn folders_with(dir: &Path, file: &str) -> Vec<String> {
+    let Ok(rd) = std::fs::read_dir(dir) else { panic!("folder missing: {}", dir.display()) };
+    let mut v: Vec<String> = rd.flatten().filter(|e| e.path().join(file).is_file()).map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    v.sort();
+    v
+}
+
 fn main() {
     let ws = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("..");
     let ws = ws.canonicalize().unwrap_or(ws);
     let mut files = vec![];
-    walk(&ws.join("packs").join("artix7"), "/bundle/packs/artix7", &mut files);
+    for d in folders_with(&ws.join("packs"), "pack.json") { walk(&ws.join("packs").join(&d), &format!("/bundle/packs/{d}"), &mut files); }
     files.push(("/bundle/packs/README.md".into(), ws.join("packs").join("README.md")));
-    for b in ["nexys_a7_100", "nexys_a7_50"] { walk(&ws.join("boards").join(b), &format!("/bundle/boards/{b}"), &mut files); }
+    for b in folders_with(&ws.join("boards"), "board.json") { walk(&ws.join("boards").join(&b), &format!("/bundle/boards/{b}"), &mut files); }
     walk(&ws.join("core").join("templates"), "/bundle/templates", &mut files);
     for s in ["logo-breaker", "lab-station"] { walk(&ws.join("core").join("tests").join("fixtures").join(s), &format!("/bundle/samples/{s}"), &mut files); }
 

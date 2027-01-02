@@ -7,7 +7,7 @@
 // tile grid of the bundle.
 use crate::theme::Palette;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2};
-use similera_core::floorplan::{self, Floorplan, Grid, Kind, Placed, NO_SOURCE};
+use similera_core::floorplan::{self, Family, Floorplan, Grid, Kind, Placed, NO_SOURCE};
 use std::path::PathBuf;
 use std::sync::{mpsc, Arc};
 
@@ -26,6 +26,9 @@ pub struct State {
     pub zoom: f32,
     pub pan: Vec2,
     fit_pending: bool,
+    /// the canvas size of the last fit; a new size fits again until the user zooms or pans
+    fit_size: Vec2,
+    moved: bool,
     /// what the next fit shows: the used tiles (the first view after a load) or the whole die
     fit_design: bool,
     pub sel: Option<usize>,
@@ -36,7 +39,7 @@ pub struct State {
 }
 
 impl Default for State {
-    fn default() -> Self { State { job: None, data: None, err: None, grid_cache: None, color_by: ColorBy::Type, zoom: 4.0, pan: Vec2::ZERO, fit_pending: true, fit_design: true, sel: None, hover: None, loads: 0, probe: None } }
+    fn default() -> Self { State { job: None, data: None, err: None, grid_cache: None, color_by: ColorBy::Type, zoom: 4.0, pan: Vec2::ZERO, fit_pending: true, fit_size: Vec2::ZERO, moved: false, fit_design: true, sel: None, hover: None, loads: 0, probe: None } }
 }
 
 /// What the panel asks the shell to do.
@@ -69,16 +72,12 @@ impl State {
         // SIMILERA Web (EW-4): the placed design comes from nextpnr, which a browser does not have (the view says why)
         if crate::web::WEB { self.err = Some(crate::web::text(crate::web::Need::Device)); return; }
         let (tx, rx) = mpsc::channel();
-        let device = floorplan::device_of(&part);
-        let cached = self.grid_cache.clone().filter(|g| g.device == device);
+        let cached = self.grid_cache.clone();
         let c = ctx.clone();
         similera_core::task::spawn(move || {
             let t0 = web_time::Instant::now();
             let r = (|| -> Result<Loaded, String> {
-                if top.trim().is_empty() { return Err("the project has no top module".into()); }
-                let (_, rerun) = floorplan::ensure_placed(&project, &top, &nextpnr)?;
-                let placed = Placed::load(&project.join("build"), &top)?;
-                let grid = match cached { Some(g) => g, None => Arc::new(Grid::load(&xray_db, &device)?) };
+                let (grid, placed, rerun) = floorplan::load(&project, &top, &part, &xray_db, &nextpnr, cached)?;
                 let plan = Floorplan::new(&grid, &placed);
                 Ok(Loaded { grid, placed, plan, rerun, secs: t0.elapsed().as_secs_f32() })
             })();
@@ -167,7 +166,7 @@ impl State {
                 let (u, a) = (d.plan.used_of(&d.grid, k), d.grid.count(k));
                 let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
                 ui.painter().rect_filled(r, CornerRadius::same(2), kind_colour(k));
-                ui.label(RichText::new(format!("{} {u} / {a} tiles", k.label())).color(p.text));
+                ui.label(RichText::new(format!("{} {u} / {a} tiles", d.grid.label(k))).color(p.text));
                 ui.add_space(6.0);
             }
             ui.label(RichText::new(format!("{} cells", d.placed.cells.len())).color(p.dim));
@@ -192,6 +191,7 @@ impl State {
         let (rect, resp) = ui.allocate_exact_size(vec2((avail.x - side_w).max(120.0), avail.y.max(120.0)), Sense::click_and_drag());
         crate::a11y::name(&resp, "Device floorplan", true);
         let (gw, gh) = (d.grid.w as f32, d.grid.h as f32);
+        if !self.moved && (self.fit_size - rect.size()).length() > 1.0 { self.fit_pending = true; }
         if self.fit_pending && rect.width() > 10.0 {
             // the box to show, in tiles: the used tiles with a margin of 4 tiles, or the whole die
             let (mut x0, mut y0, mut x1, mut y1) = (0.0f32, 0.0f32, gw, gh);
@@ -199,14 +199,16 @@ impl State {
                 (x0, y0, x1, y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
                 for &ti in d.plan.used.keys() {
                     let t = &d.grid.tiles[ti];
-                    x0 = x0.min(t.x as f32); x1 = x1.max(t.x as f32 + 1.0);
-                    y0 = y0.min(t.y as f32 + 1.0 - t.kind.rows() as f32); y1 = y1.max(t.y as f32 + 1.0);
+                    x0 = x0.min(t.x as f32); x1 = x1.max((t.x + t.cols) as f32);
+                    y0 = y0.min(t.y as f32 + 1.0 - t.rows as f32); y1 = y1.max(t.y as f32 + 1.0);
                 }
                 (x0, y0, x1, y1) = ((x0 - 4.0).max(0.0), (y0 - 4.0).max(0.0), (x1 + 4.0).min(gw), (y1 + 4.0).min(gh));
             }
             self.zoom = ((rect.width() - 16.0) / (x1 - x0)).min((rect.height() - 16.0) / (y1 - y0)).clamp(0.5, 60.0);
             self.pan = vec2((rect.width() - (x1 - x0) * self.zoom) * 0.5 - x0 * self.zoom, (rect.height() - (y1 - y0) * self.zoom) * 0.5 - y0 * self.zoom);
             self.fit_pending = false;
+            self.fit_size = rect.size();
+            self.moved = false;
         }
         // wheel zoom at the pointer, drag pan
         if let Some(pp) = resp.hover_pos() {
@@ -217,17 +219,18 @@ impl State {
                 let local = pp - rect.min - self.pan;
                 self.pan += local - local * (nz / self.zoom);
                 self.zoom = nz;
+                self.moved = true;
             }
         }
-        if resp.dragged() { self.pan += resp.drag_delta(); }
+        if resp.dragged() { self.pan += resp.drag_delta(); self.moved = true; }
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, CornerRadius::ZERO, p.editor);
         let o = rect.min + self.pan;
         let z = self.zoom;
         painter.rect_stroke(Rect::from_min_size(o, vec2(gw * z, gh * z)), CornerRadius::ZERO, Stroke::new(1.0, p.border), StrokeKind::Outside);
         let tile_rect = |t: &floorplan::Tile| -> Rect {
-            let rows = t.kind.rows() as f32;
-            Rect::from_min_size(pos2(o.x + t.x as f32 * z, o.y + (t.y as f32 + 1.0 - rows) * z), vec2(z, z * rows))
+            let rows = t.rows as f32;
+            Rect::from_min_size(pos2(o.x + t.x as f32 * z, o.y + (t.y as f32 + 1.0 - rows) * z), vec2(z * t.cols as f32, z * rows))
         };
         let gap = if z >= 4.0 { 0.6 } else { 0.0 };
         let pointer = resp.hover_pos();
@@ -237,7 +240,7 @@ impl State {
             if matches!(t.kind, Kind::Interconnect | Kind::Other) { continue; }
             let used = d.plan.used.contains_key(&i);
             // a used tile is drawn at least 3 points wide, so a small design stays visible when the whole die is shown
-            let r = if used && z < 3.0 { Rect::from_center_size(tile_rect(t).center(), vec2(3.0, (3.0f32).max(z * t.kind.rows() as f32))) } else { tile_rect(t) };
+            let r = if used && z < 3.0 { Rect::from_center_size(tile_rect(t).center(), vec2(3.0, (3.0f32).max(z * t.rows as f32))) } else { tile_rect(t) };
             if !r.intersects(rect) { continue; }
             let c = if used { self.used_colour(d, &files, i) } else { dim(kind_colour(t.kind), 38) };
             painter.rect_filled(r.shrink(gap), CornerRadius::ZERO, c);
@@ -249,10 +252,10 @@ impl State {
             let t = &d.grid.tiles[h];
             painter.rect_stroke(tile_rect(t).expand(1.0), CornerRadius::ZERO, Stroke::new(1.0, p.accent), StrokeKind::Outside);
             let cells = d.plan.used.get(&h).map(|v| v.as_slice()).unwrap_or(&[]);
-            let mut tip = format!("{} ({}, clock region {})\nsites: {}", t.name, t.kind.label(), if t.region.is_empty() { "-" } else { &t.region }, t.sites.join(", "));
+            let mut tip = if d.grid.family == Family::Map { format!("{} ({})", t.name, place(&d.grid, t)) } else { format!("{} ({})\nsites: {}", t.name, place(&d.grid, t), t.sites.join(", ")) };
             if cells.is_empty() { tip.push_str("\nnot used"); } else {
                 tip.push_str(&format!("\n{} cell(s):", cells.len()));
-                for &ci in cells.iter().take(8) { let c = &d.placed.cells[ci]; tip.push_str(&format!("\n  {} {} ({})", c.bel, c.ty, c.group)); }
+                for &ci in cells.iter().take(8) { let c = &d.placed.cells[ci]; tip.push_str(&format!("\n  {}: {} at {} ({})", short_name(&c.name), c.ty, c.bel, c.group)); }
                 if cells.len() > 8 { tip.push_str(&format!("\n  ... {} more (click the tile)", cells.len() - 8)); }
             }
             let _ = resp.clone().on_hover_text_at_pointer(tip);
@@ -274,7 +277,7 @@ impl State {
                     ui.label(RichText::new(&t.name).strong().color(p.text));
                     if crate::wave::chip_button(ui, p, "Close") { close = true; }
                 });
-                ui.label(RichText::new(format!("{}; clock region {}", t.kind.label(), if t.region.is_empty() { "-" } else { &t.region })).color(p.dim));
+                ui.label(RichText::new(place(&d.grid, t)).color(p.dim));
                 egui::ScrollArea::vertical().id_salt("device_cells").show(ui, |ui| {
                     for &ci in d.plan.used.get(&s).map(|v| v.as_slice()).unwrap_or(&[]) {
                         let c = &d.placed.cells[ci];
@@ -287,6 +290,14 @@ impl State {
         }
         out
     }
+}
+
+/// A cell's name for the tooltip: the end of a long one (the names synthesis makes begin with its own bookkeeping).
+fn short_name(n: &str) -> String { let c = n.chars().count(); if c <= 44 { n.to_string() } else { format!("\u{2026}{}", n.chars().skip(c - 43).collect::<String>()) } }
+
+/// The kind of a tile in words: with its clock region on a chip with X-Ray data, with its exact type where the grid is a tile map.
+fn place(g: &Grid, t: &floorplan::Tile) -> String {
+    match g.family { Family::Map if t.kind == Kind::Clb => g.label(t.kind).replace("logic", &t.ty), Family::Map => t.ty.clone(), Family::Xray => format!("{}, clock region {}", t.kind.label(), if t.region.is_empty() { "-" } else { &t.region }) }
 }
 
 fn file_colour(files: &[(String, usize)], g: &str) -> Color32 {

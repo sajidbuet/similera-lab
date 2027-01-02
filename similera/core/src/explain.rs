@@ -23,6 +23,7 @@ const TEXT: &str = include_str!("../explanations.md");
 /// `(id, key)` pairs raised outside `messages.rs` and `pack::PCK_ROWS`: the pin checks of `board.rs` and the script refusal of `exec.rs`.
 pub const OTHER_KEYS: &[(&str, &str)] = &[
     ("PIN-001", "pin-unassigned"), ("PIN-002", "pin-duplicate"), ("PIN-003", "pin-direction"), ("PIN-004", "pin-not-on-board"), ("PIN-005", "port-unknown"), ("PIN-006", "port-range-offset"),
+    ("PIN-007", "pin-file-line"), ("PIN-008", "pin-setting"), ("PIN-009", "pin-voltage"),
     ("FLW-002", "cmd-metachar"),
     ("SIM-001", "tb-hierarchical"), ("SIM-002", "netlist-mismatch"), ("SIM-003", "signal-absent"), ("SIM-004", "vcd-too-large"),
 ];
@@ -155,6 +156,7 @@ mod tests {
         s.extend(crate::clockcfg::CLK_ROWS.iter().map(|r| (r.0.to_string(), r.1.to_string())));
         s.extend(crate::timingcons::TIM_ROWS.iter().map(|r| (r.0.to_string(), r.1.to_string())));
         s.extend(crate::datapack::DAT_ROWS.iter().map(|r| (r.0.to_string(), r.1.to_string())));
+        s.extend(crate::breadboard::checks::BB_ROWS.iter().map(|r| (r.0.to_string(), r.1.to_string())));
         s.extend(crate::simsch::SCH_ROWS.iter().map(|r| (r.0.to_string(), r.1.to_string())));
         s
     }
@@ -192,7 +194,7 @@ mod tests {
             include_str!("pack.rs"), include_str!("cli.rs"), include_str!("messages.rs"), include_str!("runlog.rs"), include_str!("project.rs"),
             include_str!("templates.rs"), include_str!("simnet.rs"), include_str!("lint.rs"), include_str!("newproject.rs"), include_str!("doctor.rs"),
             include_str!("rundiff.rs"), include_str!("clockcfg.rs"), include_str!("datapack.rs"), include_str!("d2xx_backend.rs"), include_str!("../../loader/src/transport.rs"),
-            include_str!("simsch.rs"),
+            include_str!("simsch.rs"), include_str!("breadboard.rs"), include_str!("breadboard/checks.rs"),
         ];
         // ids used only to test the "unknown id" paths
         let not_real = ["HW-099"];

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Sajid Muhaimin Choudhury.
-// File > New Board Pack... (spec 5.1.8, GS-13): the window of the New board wizard. It reads an XDC file (or a CSV `name,pin,standard`), groups the
+// Settings > Device packs > New Board Pack... (spec 5.1.8, GS-13): the window of the New board wizard. It reads an XDC file (or a CSV `name,pin,standard`), groups the
 // pins by name pattern, asks for the device pack, the part and the licence of the pin data (required), writes the board pack folder with
 // `similera_core::boardwiz::create` and shows the same report as `validate-pack`. In version 1 the wizard writes into a folder the instructor
 // chooses; the instructor copies it into `<exe>/boards/` when building the bundle (the shipped folders are read-only: DEC-21).

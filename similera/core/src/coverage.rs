@@ -205,7 +205,7 @@ pub fn line_run(dir: &std::path::Path, tools: &crate::bundle::Tools, cancel: Opt
     let tb = cfg.sims.iter().find(|s| crate::fsx::read_to_string(s).map_or(false, |t| crate::project::module_names(&t).contains(&top))).cloned().ok_or_else(|| format!("no file declares the testbench module {top}"))?;
     let mut sources: Vec<(std::path::PathBuf, String)> = vec![];
     for s in cfg.designs.iter().chain(cfg.sims.iter()).filter(|s| **s != tb) { sources.push((s.clone(), crate::fsx::read_to_string(s).unwrap_or_default())); }
-    let cache = std::env::var("LOCALAPPDATA").map(std::path::PathBuf::from).unwrap_or_else(|_| crate::fsx::temp_dir()).join("SIMILERA").join("verilator-cov");
+    let cache = crate::datapack::cache_dir().join("verilator-cov");
     let b = crate::vlt::build(&vt, crate::vlt::Kind::Coverage, &cache, &tb, &top, None, &sources, dir, &mut None, cancel, log)?;
     let run_dir = cfg.build.join("coverage");
     let _ = crate::fsx::create_dir_all(&run_dir);

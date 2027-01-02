@@ -14,6 +14,13 @@ use std::path::Path;
 
 /// The shipped Nexys A7-100T pin data (generated from the vendor's master XDC, 161 resources).
 pub const NEXYS_A7_100: &str = include_str!("../../boards/nexys_a7_100/board.json");
+/// The Sipeed Tang Nano 9K pin data (`boards/tang_nano_9k/provenance.md`): built and loaded by SIMILERA (run on a board on 2027-01-02).
+pub const TANG_NANO_9K: &str = include_str!("../../boards/tang_nano_9k/board.json");
+/// The boards in the program: (id, pack text).
+pub const BUILTIN: &[(&str, &str)] = &[("nexys_a7_100", NEXYS_A7_100), ("nexys_a7_50", NEXYS_A7_50), ("tang_nano_9k", TANG_NANO_9K),
+    // the smaller and the larger Tang Nano (`provenance.md` in each folder): as the 9K, bitstreams are built, nothing is loaded yet
+    ("tang_nano_20k", include_str!("../../boards/tang_nano_20k/board.json")), ("tang_nano_4k", include_str!("../../boards/tang_nano_4k/board.json")),
+    ("tang_nano_1k", include_str!("../../boards/tang_nano_1k/board.json"))];
 /// The Nexys A7-50T pin data: data only, build only (no 50T board to test, IDCODE Could not verify; OQ-18).
 pub const NEXYS_A7_50: &str = include_str!("../../boards/nexys_a7_50/board.json");
 
@@ -33,6 +40,11 @@ pub struct Resource {
     /// empty: active high. Board data, so the simulation does not depend on the drawing (report 61 L3; the Nexys A7 levels confirmed by the
     /// author on 2026-12-06, report 55 D3).
     #[serde(default)] pub active: String,
+    /// the group of pins with one supply voltage, where the pin file has rules for it (Gowin)
+    #[serde(default)] pub bank: Option<u32>,
+    /// pull resistor and drive strength the board's pin wants in the pin file (`UP`; 8 mA), where the family writes them
+    #[serde(default)] pub pull: String,
+    #[serde(default)] pub drive: Option<u32>,
 }
 impl Resource {
     pub fn active_low(&self) -> bool { self.active == "low" }
@@ -45,7 +57,7 @@ impl Resource {
 }
 
 #[derive(Clone, Debug, Deserialize, Default)]
-pub struct PartInfo { #[serde(default)] pub name: String }
+pub struct PartInfo { #[serde(default)] pub name: String, #[serde(default)] pub package: String, #[serde(default)] pub speed: String }
 #[derive(Clone, Debug, Deserialize, Default)]
 pub struct ClockInfo { #[serde(default)] pub resource: String, #[serde(default)] pub port: String, #[serde(default)] pub pin: String, #[serde(default)] pub mhz: f64, #[serde(default)] pub std: String }
 #[derive(Clone, Debug, Deserialize, Default)]
@@ -71,6 +83,14 @@ impl RoleRes {
     pub fn list(&self) -> Vec<&str> { match self { RoleRes::One(s) => vec![s.as_str()], RoleRes::Many(v) => v.iter().map(|s| s.as_str()).collect() } }
 }
 
+/// What is known about the board itself (`status` of `board.json`).
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Status {
+    #[serde(default)] pub tested_on_board: bool, #[serde(default)] pub build_only: bool,
+    /// what a `build_only` board cannot do yet, in words for the user (else the text for a board nobody could test)
+    #[serde(default)] pub note: String,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct BoardPack {
     #[serde(default)] pub pack_format: u32,
@@ -82,8 +102,13 @@ pub struct BoardPack {
     #[serde(default)] pub clock: ClockInfo,
     pub resources: Vec<Resource>,
     #[serde(default)] pub licence: Licence,
+    #[serde(default)] pub status: Status,
     /// the parts the board simulation models (optional; a pack without them simulates the generic resources only: report 61 A3)
     #[serde(default)] pub parts: Vec<PartDecl>,
+    /// chip pins a design must not use on this board: pin numbers separated by blanks -> what they are for
+    #[serde(default)] pub reserved_pins: BTreeMap<String, String>,
+    /// the virtual breadboard is offered beside this board (the small boards, DEC-132)
+    #[serde(default)] pub breadboard: bool,
 }
 
 impl BoardPack {
@@ -93,12 +118,11 @@ impl BoardPack {
         Ok(b)
     }
     pub fn builtin(id: &str) -> Option<BoardPack> {
-        let t = match id { "nexys_a7_100" => NEXYS_A7_100, "nexys_a7_50" => NEXYS_A7_50, _ => return None };
-        BoardPack::parse(t).ok()
+        BUILTIN.iter().find(|b| b.0 == id).and_then(|b| BoardPack::parse(b.1).ok())
     }
     /// The shipped board whose part is `part` (`xc7a100tcsg324-1`).
     pub fn for_part(part: &str) -> Option<BoardPack> {
-        ["nexys_a7_100", "nexys_a7_50"].iter().filter_map(|i| BoardPack::builtin(i)).find(|b| b.part.name == part)
+        BUILTIN.iter().filter_map(|b| BoardPack::parse(b.1).ok()).find(|b| b.part.name == part)
             // else a board pack the program discovered (GS-13): the first one built on that part
             .or_else(|| crate::pack::installed(|r| r.boards().iter().filter_map(|b| r.board_pack(&b.id)).find(|b| b.part.name == part)).flatten())
     }
@@ -108,6 +132,8 @@ impl BoardPack {
     pub fn display_name(&self) -> String { display_name(&self.title, &self.vendor) }
     pub fn by_id(&self, id: &str) -> Option<&Resource> { self.resources.iter().find(|r| r.id == id) }
     pub fn by_pin(&self, pin: &str) -> Option<&Resource> { self.resources.iter().find(|r| r.pin.eq_ignore_ascii_case(pin)) }
+    /// What the chip pin `pin` is for, when the board keeps it for itself.
+    pub fn reserved(&self, pin: &str) -> Option<&str> { self.reserved_pins.iter().find(|(k, _)| k.split_whitespace().any(|x| x == pin)).map(|(_, v)| v.as_str()) }
     /// No pin may be used by two resources.
     pub fn duplicate_pins(&self) -> Vec<String> {
         let mut seen: BTreeMap<String, usize> = BTreeMap::new();
@@ -142,6 +168,23 @@ pub fn port_bits(ports: &[Port]) -> Vec<PortBit> {
         else { for i in 0..p.width as usize { v.push(PortBit { name: format!("{}[{}]", p.name, decl(i)), base: p.name.clone(), index: Some(decl(i)), off: Some(i), input: p.input, inout: p.inout }); } }
     }
     v
+}
+
+/// The port bits of module `top` in a netlist (Yosys `write_json`): exact widths and numbers, whatever the source calls them.
+pub fn netlist_bits(json: &str, top: &str) -> Option<Vec<PortBit>> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let mut out = vec![];
+    for (name, p) in v["modules"][top]["ports"].as_object()? {
+        let (dir, n) = (p["direction"].as_str().unwrap_or(""), p["bits"].as_array()?.len());
+        let (off, up) = (p["offset"].as_i64().unwrap_or(0), p["upto"].as_u64().unwrap_or(0) == 1);
+        let mk = |nm: String, index, o| PortBit { name: nm, base: name.clone(), index, off: o, input: dir == "input", inout: dir == "inout" };
+        if n == 1 && off == 0 { out.push(mk(name.clone(), None, None)); continue; }
+        for i in 0..n {
+            let k = usize::try_from(if up { off + (n - 1 - i) as i64 } else { off + i as i64 }).unwrap_or(i);
+            out.push(mk(format!("{name}[{k}]"), Some(k), Some(i)));
+        }
+    }
+    Some(out)
 }
 
 /// `PIN-006` for each port whose range does not start at 0 or is ascending (`JA[4:1]`, `[0:3]`): its bits keep their declared indices.
@@ -212,6 +255,31 @@ pub fn xdc_pullups(text: &str) -> std::collections::BTreeSet<String> {
         })
         .filter_map(port_of).collect()
 }
+
+/// The XDC text with port `bit` on resource `r` (`None`: on no pin), with the pin's own pull-up when `pull`. Only the lines go that set this one port's
+/// pin, standard or pull; comments, clocks and lines for a whole bus stay.
+pub fn set_xdc_pin(text: &str, bit: &str, r: Option<&Resource>, pull: bool) -> String {
+    let own = |raw: &str| {
+        let l = raw.trim();
+        if !l.starts_with("set_property") || l.matches("set_property").count() > 1 || port_of(l).as_deref() != Some(bit) { return false; }
+        let u = l.to_ascii_uppercase();
+        ["PACKAGE_PIN", "IOSTANDARD", "PULLTYPE", "PULLUP", "PULLDOWN", "KEEPER"].iter().any(|k| u.contains(k))
+    };
+    let mut o: String = text.split_inclusive('\n').filter(|l| !own(l)).collect();
+    if let Some(r) = r {
+        if !o.is_empty() && !o.ends_with('\n') { o.push('\n'); }
+        o += &format!("set_property -dict {{ PACKAGE_PIN {} IOSTANDARD {} }} [get_ports {{ {bit} }}]\n", r.pin, if r.std.is_empty() { "LVCMOS33" } else { &r.std });
+        if pull { o += &format!("set_property PULLTYPE PULLUP [get_ports {{ {bit} }}]\n"); }
+    }
+    o
+}
+
+/// The pins a constraints file names: a `.cst` (`cst::read`) or an `.xdc` (`read_xdc`), by the file's ending.
+pub fn read_pins(file: &str, text: &str) -> Vec<XdcPin> { if is_cst(file) { crate::cst::read(text) } else { read_xdc(text) } }
+/// The ports a constraints file gives a pull-up.
+pub fn pullups(file: &str, text: &str) -> std::collections::BTreeSet<String> { if is_cst(file) { crate::cst::pullups(text) } else { xdc_pullups(text) } }
+/// Is this the pin file of the Gowin family, by its ending?
+pub fn is_cst(file: &str) -> bool { file.rsplit_once('.').is_some_and(|x| x.1.eq_ignore_ascii_case(crate::cst::CST)) }
 
 /// The XDC text as the bundle's nextpnr reads it (report 67 section 7.1, measured 2026-12-09): nextpnr takes a pull only as `PULLTYPE
 /// PULLUP|PULLDOWN|KEEPER` and ignores `PULLUP true`, so `PULLUP`, `PULLDOWN` and `KEEPER` with true, 1 or yes (any case, plain or in a
@@ -324,6 +392,7 @@ fn same_name(p: &str, r: &str) -> bool {
     if p == r || p.replace('_', "") == r.replace('_', "") { return true; }
     let alias = |set: &[&str], a: &str, b: &str| set.contains(&a) && set.contains(&b);
     if r == "clk100mhz" && CLOCK_ALIASES.contains(&p.as_str()) { return true; }
+    if r == "clk" && ["clock", "sysclk", "sys_clk", "clk27", "clk27m", "clk27mhz", "clk_27mhz"].contains(&p.as_str()) { return true; }
     if r == "cpu_resetn" && RESET_ALIASES.contains(&p.as_str()) { return true; }
     alias(&["led", "leds", "ld"], &p, &r) || alias(&["sw", "switch", "switches"], &p, &r) || alias(&["an", "anode", "anodes"], &p, &r)
 }
@@ -348,14 +417,17 @@ impl PinTable {
     pub fn from_project(p: &Project, b: &BoardPack) -> PinTable {
         let xdc = p.get("constraints").and_then(|c| p.docs.iter().find(|d| d.name == c)).or_else(|| p.docs.iter().find(|d| d.kind == Kind::Constraint));
         let ports = Self::top_ports(p);
-        let mut t = PinTable::from_xdc(port_bits(&ports), b, xdc.map(|d| d.text.as_str()).unwrap_or(""));
+        let mut t = PinTable::from_pins(port_bits(&ports), b, &xdc.map(|d| read_pins(&d.name, &d.text)).unwrap_or_default());
         t.import_msgs.extend(range_warnings(&ports));
         t
     }
 
-    pub fn from_xdc(bits: Vec<PortBit>, b: &BoardPack, xdc: &str) -> PinTable {
+    pub fn from_xdc(bits: Vec<PortBit>, b: &BoardPack, xdc: &str) -> PinTable { PinTable::from_pins(bits, b, &read_xdc(xdc)) }
+
+    /// The table of the pins a constraints file names.
+    pub fn from_pins(bits: Vec<PortBit>, b: &BoardPack, pins: &[XdcPin]) -> PinTable {
         let mut t = PinTable { bits, ..Default::default() };
-        for x in read_xdc(xdc) {
+        for x in pins {
             let Some(pin) = &x.pin else { continue };
             if !t.bits.iter().any(|bit| bit.name == x.port) {
                 t.import_msgs.push(msg("PIN-005", "port-unknown", Sev::Warning, format!("the constraints file names port `{}` (line {}), which the top module does not have", x.port, x.line)));
@@ -420,6 +492,9 @@ impl PinTable {
         out
     }
 
+    /// The constraints file of this assignment in the form the part's family reads (`ending` as `pack::pin_file` gives it).
+    pub fn write(&self, b: &BoardPack, ending: &str) -> String { if ending == crate::cst::CST { crate::cst::write(self, b) } else { self.write_xdc(b) } }
+
     /// The constraints file the native flow builds (the dialect of `gate:S3`): one `PACKAGE_PIN` and one `IOSTANDARD` line per assigned bit and a
     /// `create_clock` for the port that sits on the board's clock resource. Valid for the Vivado fallback too.
     pub fn write_xdc(&self, b: &BoardPack) -> String {
@@ -451,14 +526,15 @@ pub fn package_pins(xdc: &str) -> Vec<(String, String)> {
 }
 
 /// Writes `text` as the project's constraints file: the document named by `constraints=` (or the first constraints document), or a new
-/// `<top>.xdc` that is added to the project and to `similera.proj`. Returns the file name. The project folder is the only place written.
+/// `<top>.xdc` (or the family's ending) that is added to the project and to `similera.proj`. Returns the file name. The project folder is the only place written.
 pub fn apply_xdc(p: &mut Project, text: &str) -> Result<String, String> {
     let idx = p.get("constraints").and_then(|c| p.docs.iter().position(|d| d.name == c)).or_else(|| p.docs.iter().position(|d| d.kind == Kind::Constraint));
     let name = match idx {
         Some(i) => { p.docs[i].text = text.to_string(); p.docs[i].name.clone() }
         None => {
-            let name = format!("{}.xdc", p.top);
-            let (lang, kind) = crate::project::classify(&name).ok_or("not a constraints file name")?;
+            let pins = crate::pack::pin_file(&p.part, p.get("pack"));
+            let name = format!("{}.{pins}", p.top);
+            let (lang, kind) = crate::project::classify_for(&name, &pins).ok_or("not a constraints file name")?;
             p.docs.push(crate::project::Doc { name: name.clone(), path: p.dir.join(&name), lang, kind, text: text.to_string(), saved: String::new() });
             p.set("constraints", &name);
             name
@@ -473,7 +549,7 @@ pub fn apply_xdc(p: &mut Project, text: &str) -> Result<String, String> {
 fn load_board(p: &Project, a: &[String]) -> Result<BoardPack, String> {
     let id = a.iter().position(|x| x == "--board").and_then(|i| a.get(i + 1)).cloned();
     match id {
-        Some(i) => BoardPack::builtin(&i).ok_or_else(|| format!("no board `{i}` (shipped: nexys_a7_100, nexys_a7_50)")),
+        Some(i) => BoardPack::builtin(&i).ok_or_else(|| format!("no board `{i}` (shipped: {})", BUILTIN.iter().map(|b| b.0).collect::<Vec<_>>().join(", "))),
         None => BoardPack::for_part(&p.part).ok_or_else(|| format!("no shipped board for part {}", p.part)),
     }
 }
@@ -508,7 +584,7 @@ pub fn cli(a: &[String]) -> i32 {
             if m.iter().any(|x| x.sev == Sev::Error) { 1 } else { println!("pin table ok: {} port bits, {} assigned", t.bits.len(), t.assign.len()); 0 }
         }
         "write" => {
-            let x = t.write_xdc(&board);
+            let x = t.write(&board, &crate::pack::pin_file(&proj.part, proj.get("pack")));
             match a.iter().position(|v| v == "--out").and_then(|i| a.get(i + 1)) {
                 Some(f) => match crate::fsx::write(f, &x) { Ok(_) => { println!("wrote {f}"); 0 } Err(e) => { eprintln!("cannot write {f}: {e}"); 1 } },
                 None => { print!("{x}"); 0 }
@@ -521,6 +597,14 @@ pub fn cli(a: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn netlist_ports_keep_their_widths_and_numbers() {
+        let j = r#"{"modules":{"t":{"ports":{"clk":{"direction":"input","bits":[2]},"q":{"direction":"output","bits":[3,4]},"ja":{"direction":"inout","offset":1,"bits":[5,6]},"r":{"direction":"output","offset":0,"upto":1,"bits":[7,8]},"one":{"direction":"input","offset":3,"bits":[9]}}}}}"#;
+        let v: Vec<String> = netlist_bits(j, "t").unwrap().iter().map(|b| b.name.clone()).collect();
+        for n in ["clk", "q[0]", "q[1]", "ja[1]", "ja[2]", "r[1]", "r[0]", "one[3]"] { assert!(v.iter().any(|x| x == n), "{n} in {v:?}"); }
+        assert!(v.len() == 8 && netlist_bits(j, "other").is_none() && netlist_bits("x", "t").is_none());
+    }
 
     /// Report 67 section 7.1: the pull lines nextpnr ignores are rewritten as PULLTYPE; the pull-up reader takes both forms.
     #[test]

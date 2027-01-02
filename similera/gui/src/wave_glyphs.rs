@@ -119,22 +119,6 @@ pub fn step_button(ui: &mut Ui, p: &Palette, left: bool, tip: &str) -> bool {
     resp.on_hover_text(tip).clicked()
 }
 
-/// A read-only value box of the info strip: a label and a monospace value in a sunken frame.
-pub fn info_box(ui: &mut Ui, p: &Palette, label: &str, value: &str, col: Color32) {
-    // label and box are one unit (a nested horizontal), so a wrapping parent row never separates them
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        if !label.is_empty() { ui.label(egui::RichText::new(label).color(p.dim).size(12.0)); }
-        let g = ui.painter().layout_no_wrap(value.to_string(), FontId::monospace(12.5), col);
-        let w = g.size().x.max(64.0) + 14.0;
-        let (r, _) = ui.allocate_exact_size(vec2(w, 22.0), Sense::hover());
-        let pt = ui.painter();
-        pt.rect_filled(r, CornerRadius::same(3), p.editor);
-        pt.rect_stroke(r, CornerRadius::same(3), Stroke::new(1.0, p.border), StrokeKind::Inside);
-        pt.text(pos2(r.left() + 7.0, r.center().y), Align2::LEFT_CENTER, value, FontId::monospace(12.5), col);
-    });
-}
-
 /// A short level mark: a line along the bottom (low) or the top (high) of the button.
 fn level_mark(pt: &Painter, r: Rect, high: bool, col: Color32) {
     let y = if high { r.top() + 5.0 } else { r.bottom() - 5.0 };

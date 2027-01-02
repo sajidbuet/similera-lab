@@ -16,7 +16,7 @@ import { unpack } from './pack.js';
 export const LIVE_SYNC_MS = 20;
 export const LIVE_STOP_MS = 5000;
 
-// The engine of SimileraWeb (fast/celox.wasm), loaded once by the page and given to the Worker with each run, so that a run going on or a
+// The engine of Celox (fast/celox.wasm), loaded once by the page and given to the Worker with each run, so that a run going on or a
 // Worker that was ended does not stop or repeat the loading. parts.json (build-webflow.ps1) says whether this build has it, and its size.
 export class FastLoader {
   constructor(base = new URL('./', import.meta.url)) { this.base = base; this.state = 'loading'; this.got = 0; this.total = 0; this.why = ''; this.module = null; this.p = null; }
@@ -56,6 +56,7 @@ export class FlowClient {
       if (!p) return;
       if (m.type === 'started') p.onStarted?.();
       else if (m.type === 'live') p.onLive?.(m.chunk);
+      else if (m.type === 'file') p.onFile?.(m.path, m.bytes);
       else if (m.type === 'info') p.onInfo?.(m.text);
       else if (m.type === 'done') { this.pending.delete(m.id); p.resolve({ resp: m.resp, files: m.files, ms: m.ms, calls: m.calls }); }
       else if (m.type === 'error') { this.pending.delete(m.id); p.reject(new Error(m.error)); this.drop(); }
@@ -66,10 +67,10 @@ export class FlowClient {
   drop() { if (this.w) this.w.terminate(); this.w = null; }
   // load the Worker and Icarus now, before the first run
   load() { this.worker().postMessage({ type: 'load' }); }
-  // live: { sab, inputs, vcd } for a live board run; onLive(chunk) gets its VCD pieces
-  run(req, files, { id = this.next++, onStarted, live, onLive, onInfo } = {}) {
+  // live: { sab, inputs, vcd } for a live board run; onLive(chunk) gets its VCD pieces, onFile(path, bytes) its VGA pictures (live.frames)
+  run(req, files, { id = this.next++, onStarted, live, onLive, onInfo, onFile } = {}) {
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, onStarted, onLive, onInfo });
+      this.pending.set(id, { resolve, reject, onStarted, onLive, onInfo, onFile });
       const buf = files instanceof Uint8Array ? files : new Uint8Array(files || 0);
       this.worker().postMessage({ type: 'run', id, req, files: buf, live }, [buf.buffer]);
     });
@@ -78,7 +79,7 @@ export class FlowClient {
 }
 
 export function installFlowClient(app, client = new FlowClient(), fast = new FastLoader()) {
-  // the background loading: first the Worker with Icarus Verilog, then the engine of SimileraWeb
+  // the background loading: first the Worker with Icarus Verilog, then the engine of Celox
   client.onReady = () => { fast.load().then(() => { if (fast.module) client.w?.postMessage({ type: 'warm' }); }); };
   client.load();
   // the live run going on: { id, writer, timer, inputs }
@@ -102,7 +103,7 @@ export function installFlowClient(app, client = new FlowClient(), fast = new Fas
         live = { id, writer: new LiveWriter(sab), timer: 0, kill: 0 };
         syncLive();
         live.timer = setInterval(syncLive, LIVE_SYNC_MS);
-        opt = { id, live: { sab, inputs: cfg.inputs, vcd: cfg.vcd, fast: cfg.fast ? fast.module || `SimileraWeb is not ready: ${fast.status().replace('|', ' ')}${fast.state === 'loading' ? ' %' : ''}` : null }, onLive: (chunk) => app.similera_live_chunk(id, chunk), onInfo: (text) => app.similera_live_info(id, text) };
+        opt = { id, live: { sab, inputs: cfg.inputs, vcd: cfg.vcd, frames: cfg.frames, fast: cfg.fast ? fast.module || `Celox is not ready: ${fast.status().replace('|', ' ')}${fast.state === 'loading' ? ' %' : ''}` : null }, onLive: (chunk) => app.similera_live_chunk(id, chunk), onInfo: (text) => app.similera_live_info(id, text), onFile: (path, bytes) => app.similera_live_file(id, path, bytes) };
       }
       // the pack is a copy of wasm memory owned by JS (wasm-bindgen passes &[u8] as a view): copy before transferring
       client.run(reqJson, new Uint8Array(files), opt).then(

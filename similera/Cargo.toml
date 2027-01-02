@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "gui", "loader", "web", "webflow"]
+members = ["core", "gui", "loader", "web", "webflow", "fastsim"]
 resolver = "2"
 
 [profile.release]

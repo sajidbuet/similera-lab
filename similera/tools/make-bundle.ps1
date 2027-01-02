@@ -8,10 +8,13 @@
 #   <Out>\oss\bin\verilator_bin.exe, oss\share\verilator   Verilator 5.054 (own static build, Artistic-2.0; rc.4, author 2026-12-09) unless -NoVerilator
 #   <Out>\mingw64       the trimmed MinGW-Builds GCC 16.2.0 that compiles Verilator's simulations (trim-mingw.ps1; rc.4) unless -NoVerilator
 #   <Out>\xilinx        nextpnr-himbaechel.exe and fpga-as.exe (our Windows cross-builds, K2) + their DLLs
+#   <Out>\gowin         the tools of the Tang Nano boards (own nextpnr build, Apicula, a small Python; build-nextpnr-gowin.sh, gowin-bundle.py) unless -NoGowin
 #   <Out>\data\chipdb   chipdb-xc7a100t.bin (SHA-256 checked); the 50T chip database only with -With50T (optional, not default: DEC-49)
 #   <Out>\data\prjxray-db\artix7   the Project X-Ray database TRIMMED to the xc7a100t default set (docs/research/measurements/gui-specs/xray-trim/)
 #   <Out>\packs, boards, templates              pack seed, Nexys A7 board data, template files
 #   <Out>\samples\logo-breaker, lab-station     the two sample projects as files (U-6, D2), with their LICENSE-ARTWORK.txt; the Welcome cards copy them
+#   <Out>\celox         similera-celox.exe, the simulator Celox of the live board runs, with LICENSES.txt, SOURCE.txt and the source of its four MPL-2.0
+#                       packages (build-celox.sh, then gen-fast-licenses.mjs --exe; phase 9h) unless -NoCelox
 #   <Out>\samples\<s>\prebuilt                  each sample's Verilator program built with this bundle (report 74; not with -NoVerilator)
 #   <Out>\LICENSES, NOTICES.md, SOURCE-OFFER.md, THIRD_PARTY.md, CHANGELOG.md, README-bundle.txt, SHA256SUMS.txt, bundle-manifest.json
 #
@@ -39,6 +42,12 @@ param(
   [string]$VerilatorDir = 'C:\Research\similera-bundle-inputs\verilator-5.054',
   [string]$MingwDir = 'C:\Research\similera-bundle-inputs\mingw64',
   [switch]$NoVerilator,
+  # 2.0.0-alpha (phase 4b): the work folder of build-nextpnr-gowin.sh (its out\ and dl\)
+  [string]$GowinDir = 'C:\Research\similera-bundle-inputs\gowin',
+  [switch]$NoGowin,
+  # the folder made by gen-fast-licenses.mjs --exe
+  [string]$CeloxDir = 'C:\Research\similera-bundle-inputs\celox',
+  [switch]$NoCelox,
   [string]$AppDir = 'C:\Research\similera-p1-target-gs1\release',
   [string]$ProvenanceDir = 'C:\Research\similera\docs\research\measurements\gui-specs\r6-provenance',
   [string]$Objdump = "$env:USERPROFILE\scoop\apps\mingw\current\bin\objdump.exe",
@@ -173,6 +182,22 @@ $report | Set-Content "$Out\bundle-report.txt"
 # ---- nextpnr and fpga-as (cross-builds) ---------------------------------------------------------------------------------------------
 Get-ChildItem -LiteralPath $XilinxDir -File | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination "$Out\xilinx\" -Force }
 
+# ---- Tang Nano tools (own build; every download checked by SHA-256 in gowin-bundle.py; pack.json carries the chip databases') ------------
+if (-not $NoGowin) {
+  Need "$GowinDir\out\nextpnr-himbaechel.exe" 'own Gowin nextpnr (sh similera/tools/build-nextpnr-gowin.sh; or pass -NoGowin)'
+  & python "$Repo\similera\tools\gowin-bundle.py" $GowinDir $Out | Out-Host
+  if ($LASTEXITCODE -ne 0) { throw 'gowin-bundle.py failed' }
+}
+
+# ---- Celox (phase 9h): only a program that belongs to its licence files ----------------------------------------------------------------
+if (-not $NoCelox) {
+  Need "$CeloxDir\similera-celox.exe" 'Celox for the live board runs (sh similera/tools/build-celox.sh, then node similera/tools/gen-fast-licenses.mjs --exe; or pass -NoCelox)'
+  Need "$CeloxDir\LICENSES.txt" 'the licence texts of Celox'; Need "$CeloxDir\source" 'the source of the MPL-2.0 packages of Celox'
+  $h = (Get-FileHash -Algorithm SHA256 -LiteralPath "$CeloxDir\similera-celox.exe").Hash.ToLower()
+  if (-not (Select-String -LiteralPath "$CeloxDir\SOURCE.txt" -SimpleMatch "sha256 $h" -Quiet)) { throw "SOURCE.txt in $CeloxDir does not belong to its similera-celox.exe" }
+  Copy-Item -LiteralPath $CeloxDir -Destination "$Out\celox" -Recurse -Force
+}
+
 # ---- Verilator and the trimmed GCC (rc.4; vlt.rs finds them at oss\ and mingw64\) ----------------------------------------------------
 if (-not $NoVerilator) {
   Need "$VerilatorDir\bin\verilator_bin.exe" 'verilator_bin.exe (docs/research/measurements/v2-toolchain/build-verilator.sh)'
@@ -213,10 +238,26 @@ $xrayFull = SizeMB $xroot; $xrayTrim = SizeMB $xd
 # ---- the program, packs, boards, templates ------------------------------------------------------------------------------------------
 Copy-Item -LiteralPath "$AppDir\similera.exe" -Destination "$Out\similera.exe"
 if ($Edition -eq 'Full') { Copy-Item -LiteralPath $CliExe -Destination "$Out\similera-cli.exe" }   # DEC-120: the lab edition ships no command line
-New-Item -ItemType Directory -Force -Path "$Out\packs\artix7", "$Out\boards" | Out-Null
-Get-ChildItem -LiteralPath "$Repo\similera\packs\artix7" -File | Where-Object { $_.Name -ne '.gitignore' } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination "$Out\packs\artix7\" }
+# every device pack and every board pack of the repository; a board is left out when its part needs an optional chip database that this bundle does not
+# carry (the Nexys A7-50T without -With50T)
+New-Item -ItemType Directory -Force -Path "$Out\packs", "$Out\boards" | Out-Null
+$packDirs = Get-ChildItem -LiteralPath "$Repo\similera\packs" -Directory | Where-Object { Test-Path -LiteralPath "$($_.FullName)\pack.json" }
+$partsOut = @()
+foreach ($d in $packDirs) {
+  New-Item -ItemType Directory -Force -Path "$Out\packs\$($d.Name)" | Out-Null
+  Get-ChildItem -LiteralPath $d.FullName -File | Where-Object { $_.Name -ne '.gitignore' } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination "$Out\packs\$($d.Name)\" }
+  $pj = Get-Content -LiteralPath "$($d.FullName)\pack.json" -Raw -Encoding utf8 | ConvertFrom-Json
+  if ($NoGowin -and $d.Name -eq 'gowin') { $partsOut += @($pj.parts | ForEach-Object { $_.name }) }
+  foreach ($c in $pj.chipdbs) {
+    if ($c.optional -and -not (Test-Path -LiteralPath "$Out\data\chipdb\$(Split-Path $c.file -Leaf)")) { $partsOut += @($pj.parts | Where-Object { $_.chipdb -eq $c.id } | ForEach-Object { $_.name }) }
+  }
+}
 Copy-Item -LiteralPath "$Repo\similera\packs\README.md" -Destination "$Out\packs\README.md" -ErrorAction SilentlyContinue
-foreach ($b in (@('nexys_a7_100') + $(if ($With50T) { @('nexys_a7_50') } else { @() }))) { Copy-Item -LiteralPath "$Repo\similera\boards\$b" -Destination "$Out\boards\$b" -Recurse -Force }
+foreach ($d in (Get-ChildItem -LiteralPath "$Repo\similera\boards" -Directory | Where-Object { Test-Path -LiteralPath "$($_.FullName)\board.json" })) {
+  $bj = Get-Content -LiteralPath "$($d.FullName)\board.json" -Raw -Encoding utf8 | ConvertFrom-Json
+  if ($partsOut -contains $bj.part.name) { continue }
+  Copy-Item -LiteralPath $d.FullName -Destination "$Out\boards\$($d.Name)" -Recurse -Force
+}
 Copy-Item -LiteralPath "$Repo\similera\core\templates" -Destination "$Out\templates" -Recurse -Force
 # the sample projects (U-6, D2): the bitmaps ship as files beside LICENSE-ARTWORK.txt, not inside the program. A run in the fixture folder
 # leaves build\, runs\, board-state\ and waveform dumps there: they are not copied.
@@ -287,7 +328,7 @@ $files = Get-ChildItem -LiteralPath $Out -Recurse -File -Force | Where-Object { 
 $sums = foreach ($f in $files) { $rel = $f.FullName.Substring($Out.Length).TrimStart('\'); "{0}  {1}" -f (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower(), $rel }
 Set-Content "$Out\SHA256SUMS.txt" $sums
 $parts = [ordered]@{}
-foreach ($p in 'oss\bin', 'oss\lib', 'oss\share', 'mingw64', 'xilinx', 'data\chipdb', 'data\prjxray-db', 'packs', 'boards', 'templates', 'LICENSES', 'SOURCES') { $parts[$p] = SizeMB "$Out\$p" }
+foreach ($p in 'oss\bin', 'oss\lib', 'oss\share', 'mingw64', 'xilinx', 'gowin', 'celox', 'data\chipdb', 'data\prjxray-db', 'packs', 'boards', 'templates', 'LICENSES', 'SOURCES') { $parts[$p] = SizeMB "$Out\$p" }
 $total = [math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)
 $man = [ordered]@{ built = (Get-Date -Format s); version = $appVersion; edition = $Edition.ToLower(); files = $files.Count; total_mb = $total; parts_mb = $parts; xray_full_mb = $xrayFull; xray_trimmed_mb = $xrayTrim; with_50t = [bool]$With50T; warnings = @($warnings); oss_cad_suite_build = '20261007 (per the suite folder; see NOTICES.md)'; exe_mb = [math]::Round((Get-Item "$Out\similera.exe").Length / 1MB, 1) }
 ($man | ConvertTo-Json -Depth 5) | Set-Content "$Out\bundle-manifest.json"

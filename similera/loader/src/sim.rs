@@ -25,9 +25,30 @@ pub struct SimCfg {
     pub init_after_polls: u32,
     /// configuration data the device must receive (compared bit for bit); `None` accepts any non-empty data
     pub expect: Option<Vec<u8>>,
+    /// a Gowin GW1N chip behind Sipeed's USB firmware instead: 8-bit instructions, its status register, and no command but plain shifts,
+    /// the divisor, loop-back off, the low pins and "send now"
+    pub gowin: Option<GowinSim>,
 }
 
-impl Default for SimCfg { fn default() -> SimCfg { SimCfg { idcode: 0x1363_1093, no_fpga: false, stuck_tdo: true, mute: false, init_after_polls: 3, expect: None } } }
+#[derive(Clone, Debug, Default)]
+pub struct GowinSim {
+    /// the sum the chip's user code shows when it holds the right data
+    pub checksum: u16,
+    /// status reads until the erase is over
+    pub erase_polls: u32,
+    /// the chip never leaves this step (for the error paths)
+    pub stuck: bool,
+    /// bytes the USB chip still takes as data of a block that an ended program left unfinished
+    pub owed: usize,
+    /// an interrupted load left the chip with a CRC error and not ready: no design starts until the restart (0x3C)
+    pub wedged: bool,
+}
+
+/// The state of the Gowin model (the instructions as in `gowin.rs`).
+#[derive(Clone, Debug, Default)]
+struct GowinState { edit: bool, leave: bool, erase: Option<u32>, erased: bool, write: bool, ended: bool, sum: Option<u32>, done: bool, started: bool }
+
+impl Default for SimCfg { fn default() -> SimCfg { SimCfg { idcode: 0x1363_1093, no_fpga: false, stuck_tdo: true, mute: false, init_after_polls: 3, expect: None, gowin: None } } }
 
 #[derive(Clone, Debug, Default)]
 pub struct SimStats {
@@ -43,6 +64,10 @@ pub struct SimStats {
     pub done: bool,
     pub tms_pin_writes: u32,
     pub tck_total: u64,
+    /// commands the USB chip does not know (Gowin model)
+    pub refused: Vec<u8>,
+    /// clocks in Run-Test/Idle after each instruction were at least 6 (Gowin model)
+    pub short_idle: u32,
 }
 
 pub struct SimFpga {
@@ -59,6 +84,8 @@ pub struct SimFpga {
     jprogram_seen: bool,
     polls_since_jprogram: u32,
     init: bool,
+    g: GowinState,
+    idle: u32,
     cfg_ok: bool,
     cfg_wait: bool,
     jstart_latched: bool,
@@ -69,7 +96,8 @@ pub struct SimFpga {
 
 impl SimFpga {
     pub fn new(cfg: SimCfg) -> SimFpga {
-        SimFpga { cfg, stats: SimStats::default(), tck_hz: 6_000_000, state: Tap::TestLogicReset, ir: IDCODE_IR, ir_sr: 0, dr_sr: 0, dr_len: 32, tms_pin: true, tdi_pin: true,
+        let first = if cfg.gowin.is_some() { 0x11 } else { IDCODE_IR };
+        SimFpga { g: GowinState::default(), idle: 6, cfg, stats: SimStats::default(), tck_hz: 6_000_000, state: Tap::TestLogicReset, ir: first, ir_sr: 0, dr_sr: 0, dr_len: 32, tms_pin: true, tdi_pin: true,
             jprogram_seen: false, polls_since_jprogram: 0, init: false, cfg_ok: true, cfg_wait: false, jstart_latched: false, pending: vec![], out: VecDeque::new(), write_log: vec![] }
     }
 
@@ -90,12 +118,14 @@ impl SimFpga {
         let tdo = self.tdo();
         self.stats.tck_total += 1;
         match self.state {
-            Tap::ShiftIr => { self.ir_sr = (self.ir_sr >> 1) | ((tdi as u8) << 5); }
+            Tap::ShiftIr => { self.ir_sr = (self.ir_sr >> 1) | ((tdi as u8) << if self.cfg.gowin.is_some() { 7 } else { 5 }); }
             Tap::ShiftDr => {
-                if self.ir == CFG_IN_IR { self.stats.cfg_bits.push(tdi); }
+                if self.cfg.gowin.is_some() { if self.ir == 0x17 && self.g.write { self.stats.cfg_bits.push(tdi); } }
+                else if self.ir == CFG_IN_IR { self.stats.cfg_bits.push(tdi); }
                 self.dr_sr = (self.dr_sr >> 1) | ((tdi as u64) << (self.dr_len - 1));
             }
             Tap::RunTestIdle => {
+                self.idle += 1;
                 if self.cfg_wait { self.stats.rti_clocks_before_cfg_in += 1; }
                 if self.jstart_latched { self.stats.rti_clocks_after_jstart += 1; self.try_finish(); }
             }
@@ -104,7 +134,10 @@ impl SimFpga {
         let n = tap::next(self.state, tms);
         self.state = n;
         match n {
-            Tap::TestLogicReset => { self.ir = IDCODE_IR; }
+            Tap::TestLogicReset => { self.ir = if self.cfg.gowin.is_some() { 0x11 } else { IDCODE_IR }; }
+            Tap::CaptureDr if self.cfg.gowin.is_some() => { self.dr_len = 32; self.dr_sr = self.gowin_register() as u64; }
+            Tap::UpdateDr if self.cfg.gowin.is_some() => if self.ir == 0x0A { self.g.sum = Some(self.dr_sr as u32); },
+            Tap::UpdateIr if self.cfg.gowin.is_some() => { self.gowin_latch(self.ir_sr); }
             Tap::CaptureIr => {
                 self.polls_since_jprogram += self.jprogram_seen as u32;
                 if self.jprogram_seen && !self.init && self.polls_since_jprogram > self.cfg.init_after_polls { self.init = true; self.stats.init_seen = true; self.cfg_wait = true; self.stats.rti_clocks_before_cfg_in = 0; }
@@ -119,6 +152,47 @@ impl SimFpga {
             _ => {}
         }
         tdo
+    }
+
+    fn gowin_register(&mut self) -> u32 {
+        let c = self.cfg.gowin.clone().unwrap_or_default();
+        match self.ir {
+            0x11 => self.cfg.idcode,
+            0x13 => if self.g.done { c.checksum as u32 } else { 0 },
+            0x41 => {
+                if let Some(n) = &mut self.g.erase { if *n == 0 && !c.stuck { self.g.erase = None; self.g.erased = true; self.stats.cfg_bits.clear(); self.g.done = false; self.g.started = false; } else { *n = n.saturating_sub(1); } }
+                (self.g.edit as u32) << 7 | (self.g.erased as u32) << 5 | (self.g.done as u32) << 13 | (self.g.started as u32) << 14 | 1 << 15 | (c.wedged as u32) << 10
+            }
+            _ => 0,
+        }
+    }
+
+    fn gowin_latch(&mut self, ir: u8) {
+        if self.idle < 6 { self.stats.short_idle += 1; }
+        self.idle = 0;
+        self.ir = ir;
+        self.stats.ir_log.push(ir);
+        let g = &mut self.g;
+        match ir {
+            0x15 => { g.edit = true; g.leave = false; }
+            0x3C => if let Some(c) = &mut self.cfg.gowin { c.wedged = false; },
+            0x3A => g.leave = true,
+            0x02 if g.leave => {
+                g.leave = false; g.edit = false; g.write = false;
+                if std::mem::take(&mut g.ended) {
+                    let bytes: Vec<u8> = self.stats.cfg_bits.chunks(8).map(|c| c.iter().fold(0u8, |a, b| (a << 1) | *b as u8)).collect();
+                    // as the real chip: DONE also with data missing, but the design does not start
+                    g.done = !bytes.is_empty() && g.sum == self.cfg.gowin.as_ref().map(|c| c.checksum as u32);
+                    g.started = g.done && !self.cfg.gowin.as_ref().map_or(false, |c| c.wedged) && self.cfg.expect.as_ref().map_or(true, |e| *e == bytes);
+                    self.stats.done = g.started;
+                }
+            }
+            0x05 if g.edit => { g.erased = false; g.erase = Some(self.cfg.gowin.as_ref().map_or(0, |c| c.erase_polls)); }
+            // the data are taken only by an erased chip, from the first address
+            0x12 if g.edit => g.write = g.erased,
+            0x08 if g.edit => g.ended = true,
+            _ => {}
+        }
     }
 
     fn latch(&mut self, ir: u8) {
@@ -163,6 +237,7 @@ impl SimFpga {
         let b = self.pending.clone();
         let op = b[p];
         let need = |n: usize| -> Option<()> { if b.len() >= p + n { Some(()) } else { None } };
+        if self.cfg.gowin.is_some() && (op & 0x80 != 0 && ![SET_BITS_LOW, LOOPBACK_END, SEND_IMMEDIATE, TCK_DIVISOR].contains(&op)) { self.stats.refused.push(op); return Some(1); }
         match op {
             SET_BITS_LOW => { need(3)?; self.tms_pin = b[p + 1] & 0x08 != 0; self.tdi_pin = b[p + 1] & 0x02 != 0; self.stats.tms_pin_writes += 1; Some(3) }
             SET_BITS_HIGH => { need(3)?; Some(3) }
@@ -203,7 +278,8 @@ impl SimFpga {
                     let hdr = 3;
                     if write { need(hdr + n)?; }
                     let mut replies = Vec::new();
-                    for k in 0..n {
+                    // the USB chip of a Tang Nano loses what is over 1024 bytes (measured)
+                    for k in 0..if self.cfg.gowin.is_some() { n.min(1024) } else { n } {
                         let d = if write { b[p + hdr + k] } else { 0 };
                         let mut v = 0u8;
                         for i in 0..8 {
@@ -232,7 +308,8 @@ impl Transport for SimFpga {
     fn write(&mut self, data: &[u8]) -> Result<(), LdrError> {
         self.write_log.push(data.to_vec());
         if self.cfg.mute { return Ok(()); }
-        self.feed(data);
+        let skip = self.cfg.gowin.as_mut().map_or(0, |g| { let k = g.owed.min(data.len()); g.owed -= k; k });
+        self.feed(&data[skip..]);
         Ok(())
     }
     fn read(&mut self, n: usize) -> Result<Vec<u8>, LdrError> {

@@ -8,12 +8,14 @@
 //! * [`transport`]: the byte pipe to the chip (`Transport`) and its error type [`LdrError`] with message ids LDR-002..LDR-010.
 //! * [`jtag`]: JTAG operations (reset, shift IR/DR, clocks) over a `Transport`.
 //! * [`programmer`]: IDCODE detect and the SRAM load sequence of AMD UG470 v1.17 Table 10-4.
+//! * [`gowin`]: the SRAM load of a Gowin GW1N chip (Tang Nano 9K) and its `.fs` file.
 //! * [`bitfile`]: the `.bit` container parser.
 //! * [`d2xx`]: the D2XX transport, with `ftd2xx.dll` loaded at run time (a missing DLL is an error value, never a start-up failure).
 //! * [`sim`]: a model of the chip, the TAP and a 7-series configuration port that decodes the MPSSE byte stream; it proves the command
 //!   sequence and the bit order against UG470 **in the model**. It is not the real chip: nothing here is a claim about a board.
 pub mod bitfile;
 pub mod d2xx;
+pub mod gowin;
 pub mod idcode;
 pub mod jtag;
 pub mod mpsse;

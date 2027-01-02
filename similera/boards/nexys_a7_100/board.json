@@ -1811,6 +1811,7 @@
     ]
   },
   "default_xdc": "default.xdc",
+  "breadboard": true,
   "drawing": null,
   "examples": [
     "examples/led4",

@@ -63,7 +63,8 @@ self.onmessage = async (ev) => {
     const t0 = performance.now();
     current = [];
     const resp = runLive(m.live, (chunk) => self.postMessage({ type: 'live', id: m.id, chunk }, [chunk.buffer]),
-      () => flow.flow_run(typeof m.req === 'string' ? m.req : JSON.stringify(m.req), m.files || new Uint8Array(0)), undefined, engine);
+      () => flow.flow_run(typeof m.req === 'string' ? m.req : JSON.stringify(m.req), m.files || new Uint8Array(0)), undefined, engine,
+      (path, bytes) => self.postMessage({ type: 'file', id: m.id, path, bytes }, [bytes.buffer]));
     const files = flow.flow_take_files();
     const calls = current; current = null;
     self.postMessage({ type: 'done', id: m.id, resp, files, ms: Math.round(performance.now() - t0), calls }, [files.buffer]);

@@ -1,0 +1,98 @@
+{
+  "pack_format": 2,
+  "kind": "device",
+  "revision": 1,
+  "id": "standin",
+  "title": "Stand-in family (test programs of SIMILERA)",
+  "family": "standin",
+  "parts": [
+    {
+      "name": "standin-9",
+      "package": "P8",
+      "speed": "",
+      "chipdb": "chipdb-standin",
+      "settings": {
+        "family": "S9"
+      }
+    },
+    {
+      "name": "standin-9-silent",
+      "package": "P8",
+      "speed": "",
+      "chipdb": "chipdb-standin",
+      "settings": {
+        "family": "SILENT"
+      }
+    }
+  ],
+  "chipdbs": [
+    {
+      "id": "chipdb-standin",
+      "file": "chipdb/chipdb-standin.bin",
+      "bytes": 23,
+      "sha256": "7d50388ababea2af0c5971de3bbe881720099cc6c979c032b4925612d4e87ae8"
+    }
+  ],
+  "files": {
+    "bit": "{top}.sbs",
+    "routed": "{top}_routed.json"
+  },
+  "flow": {
+    "synth": {
+      "tool": "yosys",
+      "script": "synth.ys.tpl",
+      "args": [
+        "{verbosity_args}",
+        "-l",
+        "{build}/yosys.log",
+        "{build}/synth.ys"
+      ]
+    },
+    "place_route": {
+      "tool": "standin-pnr",
+      "program": "standin/standin-pnr.exe",
+      "args": [
+        "--device",
+        "{part}",
+        "--family",
+        "{settings.family}",
+        "--chipdb",
+        "{chipdb}",
+        "--json",
+        "{json}",
+        "--pins",
+        "{pins}",
+        "--freq",
+        "{freq_mhz}",
+        "-o",
+        "{routed}",
+        "-l",
+        "{build}/pnr.log"
+      ],
+      "output": "{routed}"
+    },
+    "bitstream": {
+      "tool": "standin-pack",
+      "program": "standin/standin-pack.exe",
+      "args": [
+        "-d",
+        "{settings.family}",
+        "-o",
+        "{bit}",
+        "{routed}"
+      ],
+      "output": "{bit}"
+    }
+  },
+  "programmer": {
+    "tool": "openfpgaloader",
+    "modes": [
+      "sram"
+    ],
+    "idcodes": []
+  },
+  "constraints": {
+    "dialect": "standin-pins",
+    "file": "pins"
+  }
+}

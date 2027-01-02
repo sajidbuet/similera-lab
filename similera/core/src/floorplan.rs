@@ -7,6 +7,8 @@
 //   `--placed-svg` of this nextpnr build writes an empty picture [M], so the drawing is ours.
 // - A cell's group (its colour) is the design file of its `src` attribute (248 of 445 MINI-CPU cells have one [M]), else the first level of
 //   its hierarchical name, else "(no source)" (cells that synthesis made, named `$auto...` / `$abc...`).
+// - Chips without X-Ray data (Gowin): the tile map in `core/tiles/<chip>.json`, made from Apicula's chip data by `tools/gowin-tiles.py`. nextpnr names
+//   their bels `X<column>Y<row>/<bel>`, so the tile is the site; the routed netlist of the run (`{routed}`) is the placed design, no rerun is needed.
 use crate::fsx::PathExt as _;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -35,11 +37,15 @@ impl Kind {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Tile { pub name: String, pub x: u16, pub y: u16, pub kind: Kind, pub ty: String, pub region: String, pub sites: Vec<String> }
+pub struct Tile { pub name: String, pub x: u16, pub y: u16, /* covered to the right, and upwards */ pub cols: u16, pub rows: u16, pub kind: Kind, pub ty: String, pub region: String, pub sites: Vec<String> }
 
 /// The tile grid of a device.
 #[derive(Clone, Debug, Default)]
-pub struct Grid { pub device: String, pub w: u16, pub h: u16, pub tiles: Vec<Tile>, site_tile: HashMap<String, usize> }
+pub struct Grid { pub device: String, pub w: u16, pub h: u16, pub tiles: Vec<Tile>, pub family: Family, site_tile: HashMap<String, usize> }
+
+/// Where the tile grid comes from: it decides the words (CLB or CFU, clock regions or none).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Family { #[default] Xray, Map }
 
 #[derive(Deserialize)]
 struct RawTile { grid_x: u16, grid_y: u16, #[serde(rename = "type")] ty: String, #[serde(default)] clock_region: Option<String>, #[serde(default)] sites: HashMap<String, String> }
@@ -58,7 +64,7 @@ impl Grid {
             let mut sites: Vec<String> = t.sites.into_keys().collect();
             sites.sort();
             for s in &sites { g.site_tile.insert(s.clone(), g.tiles.len()); }
-            g.tiles.push(Tile { name, x: t.grid_x, y: t.grid_y, kind, ty: t.ty, region: t.clock_region.unwrap_or_default(), sites });
+            g.tiles.push(Tile { name, x: t.grid_x, y: t.grid_y, cols: 1, rows: kind.rows(), kind, ty: t.ty, region: t.clock_region.unwrap_or_default(), sites });
         }
         if g.tiles.is_empty() { return Err(format!("the tile grid of {device} has no tiles")); }
         Ok(g)
@@ -69,6 +75,31 @@ impl Grid {
         let t = crate::fsx::read_to_string(&f).map_err(|e| format!("cannot read {}: {e} (Settings > Device data installs the part's data)", f.display()))?;
         Grid::parse(device, &t)
     }
+
+    /// The grid of a tile map (`core/tiles`): column x and row y of the map are the tile `X<x>Y<y>`, which is also its only site. A block RAM or DSP
+    /// stands in its first tile and covers the auxiliary tiles right of it (3 and 9 columns).
+    pub fn from_map(m: &TileMap) -> Grid {
+        let mut g = Grid { device: m.chip.clone(), w: m.cols, h: m.rows, family: Family::Map, ..Default::default() };
+        for (y, row) in m.map.iter().enumerate() {
+            let row = row.as_bytes();
+            for (x, &c) in row.iter().enumerate() {
+                let (kind, ty, aux, max) = match c {
+                    b'L' => (Kind::Clb, "logic", 0, 1), b'M' => (Kind::Clb, "logic with RAM", 0, 1), b'I' => (Kind::Io, "I/O", 0, 1),
+                    b'B' => (Kind::Bram, "BSRAM", b'b', 3), b'D' => (Kind::Dsp, "DSP", b'd', 9),
+                    b'P' => (Kind::Clock, "PLL", 0, 1), b'C' => (Kind::Clock, "clock", 0, 1),
+                    _ => continue,
+                };
+                let cols = 1 + row[x + 1..].iter().take(max - 1).take_while(|&&a| aux != 0 && a == aux).count();
+                let name = format!("X{x}Y{y}");
+                g.site_tile.insert(name.clone(), g.tiles.len());
+                g.tiles.push(Tile { name: name.clone(), x: x as u16, y: y as u16, cols: cols as u16, rows: 1, kind, ty: ty.into(), region: String::new(), sites: vec![name] });
+            }
+        }
+        g
+    }
+
+    /// What a kind of tile is called on this device.
+    pub fn label(&self, k: Kind) -> &'static str { if self.family == Family::Map && k == Kind::Clb { "logic (CFU)" } else { k.label() } }
 
     /// The tile that holds a site.
     pub fn tile_of_site(&self, site: &str) -> Option<&Tile> { self.site_tile.get(site).map(|&i| &self.tiles[i]) }
@@ -85,6 +116,31 @@ pub fn tilegrid_path(xray_db: &Path, device: &str) -> PathBuf { xray_db.join(dev
 pub fn device_of(part: &str) -> String {
     let end = part.char_indices().skip(4).find(|(_, c)| *c == 't').map_or(part.len().min(8), |(i, _)| i + 1);
     part[..end].to_string()
+}
+
+/// `core/tiles/<chip>.json` (written by `tools/gowin-tiles.py`): one character per tile (L logic, M logic with RAM, B block RAM, D DSP, b and d their
+/// auxiliary tiles, P PLL, C clock and corner, I I/O), and for each package its I/O pins: pin number -> bank, tile, bel.
+#[derive(Clone, Debug, Deserialize)]
+pub struct TileMap { pub chip: String, pub cols: u16, pub rows: u16, pub map: Vec<String>, pub packages: std::collections::BTreeMap<String, std::collections::BTreeMap<String, (String, String, String)>> }
+
+/// The tile maps in the program, by the id of the chip database in the device pack.
+const TILE_MAPS: &[(&str, &str)] = &[("chipdb-GW1N-9C", include_str!("../tiles/GW1N-9C.json")), ("chipdb-GW2A-18C", include_str!("../tiles/GW2A-18C.json")),
+    ("chipdb-GW1NS-4", include_str!("../tiles/GW1NS-4.json")), ("chipdb-GW1NZ-1", include_str!("../tiles/GW1NZ-1.json"))];
+
+fn map_text(part: &str) -> Option<(&'static str, String)> {
+    let (db, package) = crate::pack::chip_of(part)?;
+    Some((TILE_MAPS.iter().find(|m| m.0 == db)?.1, package))
+}
+
+/// The tile map of a part and the name of its package, `None` for a part with X-Ray data or a chip without a map.
+pub fn tile_map(part: &str) -> Option<(TileMap, String)> {
+    let (text, package) = map_text(part)?;
+    Some((serde_json::from_str(text).ok()?, package))
+}
+
+/// Why there is no Device View for a part, `None` when there is one.
+pub fn no_device_view(part: &str) -> Option<&'static str> {
+    if crate::pack::pin_file(part, None) == crate::pack::XDC || map_text(part).is_some() { None } else { Some("There is no Device View for this chip yet.") }
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the placed design
@@ -119,7 +175,7 @@ pub fn group_of(name: &str, src: &str) -> String {
 
 impl Placed {
     /// Parses the `--write` JSON of nextpnr: the cells of the top module that have a `NEXTPNR_BEL` (the PSEUDO_GND / PSEUDO_VCC drivers at
-    /// `X0Y0` are left out: they are no site of the grid).
+    /// `X0Y0` , the global reset and the voltage reference are left out: they are no site of the grid).
     pub fn parse(text: &str) -> Result<Placed, String> {
         let j: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("the placed design cannot be read: {e}"))?;
         let mods = j.get("modules").and_then(|m| m.as_object()).ok_or("the placed design has no modules")?;
@@ -130,7 +186,7 @@ impl Placed {
                 let a = c.get("attributes");
                 let Some(bel) = a.and_then(|a| a.get("NEXTPNR_BEL")).and_then(|b| b.as_str()) else { continue };
                 let Some((site, b)) = bel.split_once('/') else { continue };
-                if site.starts_with("X0Y0") || b.starts_with("PSEUDO_") { continue; }
+                if site.starts_with("X0Y0") || b.starts_with("PSEUDO_") || matches!(b, "GSR" | "BANDGAP") { continue; }
                 let ty = c.get("type").and_then(|t| t.as_str()).unwrap_or("").to_string();
                 let src = a.and_then(|a| a.get("src")).and_then(|s| s.as_str()).unwrap_or("").to_string();
                 p.cells.push(Cell { group: group_of(name, &src), name: name.clone(), ty, site: site.to_string(), bel: b.to_string(), src });
@@ -140,8 +196,10 @@ impl Placed {
         Ok(p)
     }
 
-    pub fn load(build: &Path, top: &str) -> Result<Placed, String> {
-        let f = placed_path(build, top);
+    pub fn load(build: &Path, top: &str) -> Result<Placed, String> { Placed::read(&placed_path(build, top)) }
+
+    /// Reads a placed or routed netlist of nextpnr.
+    pub fn read(f: &Path) -> Result<Placed, String> {
         let t = crate::fsx::read_to_string(&f).map_err(|_| format!("no placed design ({}): run Implementation first", f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()))?;
         Placed::parse(&t)
     }
@@ -226,6 +284,22 @@ pub fn ensure_placed(project: &Path, top: &str, nextpnr: &Path) -> Result<(PathB
     Ok((placed, true))
 }
 
+/// The placed design and the tile grid of a project's last implementation, and whether nextpnr was run for it. `cached`: a grid read before.
+pub fn load(project: &Path, top: &str, part: &str, xray_db: &Path, nextpnr: &Path, cached: Option<std::sync::Arc<Grid>>) -> Result<(std::sync::Arc<Grid>, Placed, bool), String> {
+    if top.trim().is_empty() { return Err("the project has no top module".into()); }
+    if let Some((m, _)) = tile_map(part) {
+        let name = crate::pack::file_name(part, "routed", top).ok_or("the device pack names no routed netlist")?;
+        let placed = Placed::read(&project.join("build").join(name))?;
+        let grid = cached.filter(|g| g.device == m.chip).unwrap_or_else(|| std::sync::Arc::new(Grid::from_map(&m)));
+        return Ok((grid, placed, false));
+    }
+    let device = device_of(part);
+    let (_, rerun) = ensure_placed(project, top, nextpnr)?;
+    let placed = Placed::load(&project.join("build"), top)?;
+    let grid = match cached.filter(|g| g.device == device) { Some(g) => g, None => std::sync::Arc::new(Grid::load(xray_db, &device)?) };
+    Ok((grid, placed, rerun))
+}
+
 /// The design on the device: for every used tile its cells (indices into `Placed::cells`); cells whose site is not in the grid are counted.
 #[derive(Clone, Debug, Default)]
 pub struct Floorplan { pub used: HashMap<usize, Vec<usize>>, pub unplaced: Vec<usize> }
@@ -286,6 +360,37 @@ mod tests {
         assert_eq!(g.count(Kind::Clb), 1);
         assert_eq!(device_of("xc7a100tcsg324-1"), "xc7a100t");
         assert_eq!(device_of("xc7a50tcsg324-1"), "xc7a50t");
+    }
+
+    #[test]
+    fn the_tile_map_of_the_tang_nano_9k_is_the_chip_and_agrees_with_the_board_pack() {
+        let part = "GW1NR-LV9QN88PC6/I5";
+        let (m, package) = tile_map(part).unwrap();
+        let g = Grid::from_map(&m);
+        assert_eq!((g.w, g.h, g.count(Kind::Clb), g.count(Kind::Bram), g.count(Kind::Dsp)), (47, 29, 1080, 26, 5));
+        assert_eq!(g.tile_of_site("X0Y14").map(|t| t.kind), Some(Kind::Io));
+        let of = |k: Kind| g.tiles.iter().filter(|t| t.kind == k).map(|t| t.cols).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>();
+        assert_eq!((of(Kind::Bram), of(Kind::Dsp), of(Kind::Clb)), (vec![3], vec![9], vec![1]));
+        assert_eq!((g.label(Kind::Clb), Grid::parse("x", GRID).unwrap().label(Kind::Clb)), ("logic (CFU)", "logic (CLB)"));
+        // the banks of the package (Apicula) and of the board pack (the maker's schematic) were written down independently
+        let pins = &m.packages[&package];
+        let b: serde_json::Value = serde_json::from_str(include_str!("../../boards/tang_nano_9k/board.json")).unwrap();
+        for r in b["resources"].as_array().unwrap() {
+            let bank = r["bank"].as_str().map(str::to_string).unwrap_or_else(|| r["bank"].to_string());
+            assert_eq!(pins[r["pin"].as_str().unwrap()].0, bank, "{r}");
+        }
+        // phase 8: the chips of the other Tang Nano boards; numbers of logic tiles and block RAMs from the data sheets' LUT4 and BSRAM counts
+        for (part, board, clb, bram) in [("GW2AR-LV18QN88C8/I7", include_str!("../../boards/tang_nano_20k/board.json"), 2592, 46), ("GW1NSR-LV4CQN48PC6/I5", include_str!("../../boards/tang_nano_4k/board.json"), 576, 10), ("GW1NZ-LV1QN48C6/I5", include_str!("../../boards/tang_nano_1k/board.json"), 144, 4)] {
+            let (m, package) = tile_map(part).expect(part);
+            let g = Grid::from_map(&m);
+            assert_eq!((g.count(Kind::Clb), g.count(Kind::Bram)), (clb, bram), "{part}");
+            let b: serde_json::Value = serde_json::from_str(board).unwrap();
+            for r in b["resources"].as_array().unwrap() {
+                let bank = r["bank"].as_str().map(str::to_string).unwrap_or_else(|| r["bank"].to_string());
+                assert_eq!(m.packages[&package][r["pin"].as_str().unwrap()].0, bank, "{part}: {r}");
+            }
+        }
+        assert!(no_device_view(part).is_none() && no_device_view("xc7a100tcsg324-1").is_none() && tile_map("xc7a100tcsg324-1").is_none());
     }
 
     #[test]

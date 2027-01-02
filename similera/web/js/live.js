@@ -66,10 +66,11 @@ export class LiveReader {
 
 // The host's live hooks for one run (minwasi.js `live`): `inputs` the paths of the input files in slot order, `vcd` the path whose writes
 // are streamed to `onVcd(bytes)`.
-export function liveHooks(sab, inputs, vcd, onVcd) {
+// `frames`, `onFile(path, bytes)`: the folder of the VGA pictures and what gets each finished file of it.
+export function liveHooks(sab, inputs, vcd, onVcd, frames, onFile) {
   const r = new LiveReader(sab);
   const slot = new Map(inputs.map((p, i) => [p, i]));
-  return { reader: r, has: (p) => slot.has(p), read: (p) => r.read(slot.get(p)), stopped: () => r.stopped(), vcd, onVcd };
+  return { reader: r, has: (p) => slot.has(p), read: (p) => r.read(slot.get(p)), stopped: () => r.stopped(), vcd, onVcd, frames: onFile ? frames : null, onFile };
 }
 
 // Least time between two VCD pieces of a live run sent to the page (ms).
@@ -79,7 +80,8 @@ export const LIVE_POST_MS = 40;
 // (globalThis.simileraHost, host.js) gets the live hooks while it runs and the VCD pieces go to `post(chunk)`, at most every `postMs`
 // and the rest before the function returns. Used by flow-worker.js and the Node test.
 // `fast` (optional): the fast engine for this run ({ celox, compile, run, Refused, info(text) } or { error }, host.js fastRun).
-export function runLive(live, post, fn, postMs = LIVE_POST_MS, fast = null) {
+// `postFile(path, bytes)` (optional): gets the VGA pictures of the folder `live.frames`.
+export function runLive(live, post, fn, postMs = LIVE_POST_MS, fast = null, postFile = null) {
   const host = globalThis.simileraHost;
   if (!live || !host) return fn();
   let parts = [], n = 0, last = performance.now();
@@ -93,7 +95,7 @@ export function runLive(live, post, fn, postMs = LIVE_POST_MS, fast = null) {
   host.live = liveHooks(live.sab, live.inputs || [], live.vcd, (b) => {
     parts.push(b); n += b.length;
     if (performance.now() - last >= postMs) flush();
-  });
+  }, live.frames, postFile);
   host.live.fast = fast;
   try { return fn(); } finally { flush(); host.live = null; }
 }

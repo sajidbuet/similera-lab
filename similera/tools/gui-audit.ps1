@@ -126,9 +126,9 @@ function Do-Step([string]$Area, [string]$Label, [string]$Expected, [scriptblock]
 }
 function Has-New($d, [string]$pat) { @($d.New | Where-Object { $_ -match $pat }).Count -gt 0 }
 function Has-Gone($d, [string]$pat) { @($d.Gone | Where-Object { $_ -match $pat }).Count -gt 0 }
-# layout2.json is written at most every 2 s AND only in a frame that runs (the app repaints on events): reading it 1 s after a click saw the old file (regression 2026-12-05: 'collapsed panes 0 -> 0' on every chevron and Ctrl+B / Ctrl+Alt+B / Ctrl+J row); nudge the pointer inside the window to wake a frame, wait past the 2 s throttle, nudge again, then read
+# layout3.json is written at most every 2 s AND only in a frame that runs (the app repaints on events): reading it 1 s after a click saw the old file (regression 2026-12-05: 'collapsed panes 0 -> 0' on every chevron and Ctrl+B / Ctrl+Alt+B / Ctrl+J row); nudge the pointer inside the window to wake a frame, wait past the 2 s throttle, nudge again, then read
 function Nudge-Frame { try { $r = Win-Rect; $x = $r.L + [int]($r.W * 0.5); $y = $r.T + [int]($r.H * 0.5); Move-Mouse $x $y; Start-Sleep -Milliseconds 120; Move-Mouse ($x + 2) ($y + 1) } catch {} }
-function Layout-Collapsed { $f = "$Work\cfg\layout2.json"; if (Test-Path -LiteralPath $f) { Nudge-Frame; Start-Sleep -Milliseconds 2300; Nudge-Frame; Start-Sleep -Milliseconds 500; ([regex]::Matches((Get-Content -LiteralPath $f -Raw), '"collapsed":true')).Count } else { -1 } }
+function Layout-Collapsed { $f = "$Work\cfg\layout3.json"; if (Test-Path -LiteralPath $f) { Nudge-Frame; Start-Sleep -Milliseconds 2300; Nudge-Frame; Start-Sleep -Milliseconds 500; ([regex]::Matches((Get-Content -LiteralPath $f -Raw), '"collapsed":true')).Count } else { -1 } }
 
 $app = Start-App -Exe $Exe -Cfg "$Work\cfg" -State "$Work\state.txt" -Inject "$Work\inject.txt" -Bundle $Bundle
 Add-Row 'start' 'launch with private settings' 'window opens, UI Automation tree available' ("pid $($app.Id), window $((Win-Rect).W)x$((Win-Rect).H) px, elements $((Get-Els).Count)") $(if ((Get-Els).Count -gt 20) { 'OK' } else { 'broken' })
@@ -373,7 +373,7 @@ if ($Sections -contains 'docks') {
   foreach ($side in @(@('left', 'Fold the left pane'), @('right', 'Fold the right pane'), @('Output', 'Fold the Output pane'))) {
     $sd = $side[0]; $nm = $side[1]
     $n0 = Layout-Collapsed
-    Do-Step 'dock' "chevron: fold the $sd pane" 'pane folds into a strip' { Click (Find-El "^$nm") } { param($b2, $a, $d) Start-Sleep -Milliseconds 2600; @(((Layout-Collapsed) -gt $n0), "collapsed panes in layout2.json: $n0 -> $(Layout-Collapsed); new: $($d.New -join ' | ')") }
+    Do-Step 'dock' "chevron: fold the $sd pane" 'pane folds into a strip' { Click (Find-El "^$nm") } { param($b2, $a, $d) Start-Sleep -Milliseconds 2600; @(((Layout-Collapsed) -gt $n0), "collapsed panes in layout3.json: $n0 -> $(Layout-Collapsed); new: $($d.New -join ' | ')") }
     $strip = @((Get-Els) | Where-Object { $_.Name -match ': click to open as an overlay' }) | Select-Object -First 1
     if ($strip) { Do-Step 'dock' "strip title opens the $sd overlay" 'overlay with a Dock button' { Click $strip } { param($b2, $a, $d) @((Has-New $d 'Dock'), "new: $($d.New -join ' | ')") }; $dk = Find-El '^Dock the pane again'; if ($dk) { Do-Step 'dock' "Dock button restores the $sd pane" 'pane returns' { Click $dk } { param($b2, $a, $d) Start-Sleep -Milliseconds 2600; @(((Layout-Collapsed) -le $n0), "collapsed: $(Layout-Collapsed)") } } }
     else { Add-Row 'dock' "strip title ($sd)" 'strip title found' 'not found via UI Automation' 'not verified' }

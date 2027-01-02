@@ -37,6 +37,7 @@ impl ClockCard {
     pub fn apply(&mut self, proj: &Project) -> Result<(usize, String), clockcfg::ClockError> {
         let r: Result<(usize, String), clockcfg::ClockError> = (|| {
             let i = xdc_index(proj).ok_or(clockcfg::ClockError::NoClock)?;
+            if similera_core::board::is_cst(&proj.docs[i].name) { return Err(clockcfg::ClockError::NoClock); }   // no clock line in the pin file of this board
             let ns = clockcfg::parse_input(&self.value, self.unit)?;
             let text = clockcfg::set_period(&proj.docs[i].text, ns, clockcfg::guess_clock_port(proj).as_deref())?;
             Ok((i, text))

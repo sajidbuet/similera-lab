@@ -221,13 +221,13 @@ impl NetCmp {
             ui.label(RichText::new(simnet::NOTE_N1).italics().color(p.dim));
             ui.add_space(2.0);
             match self.result.clone() {
-                None => { ui.label(RichText::new("Nothing to compare yet: press Simulate mapped netlist. It needs a testbench that uses only the ports of the design (a file named <top>_ports.sv is picked first).").color(p.dim)); }
+                None => { crate::dlgutil::brief(ui, p, "Nothing to compare yet: press Simulate mapped netlist.", "It needs a testbench that uses only the ports of the design (a file named <top>_ports.sv is picked first). The two traces of every compared signal then appear above."); }
                 Some(s) => self.list(ui, p, &s),
             }
         });
         egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
             if has_view { out.reqs = self.wave.ui(ui, p); }
-            else { ui.add_space(24.0); ui.vertical_centered(|ui| { ui.label(RichText::new("No traces to show").size(16.0).color(p.dim)); ui.label(RichText::new("Run Simulate mapped netlist: the two traces of every compared signal appear here.").color(p.dim)); }); }
+            else { ui.add_space(24.0); ui.vertical_centered(|ui| { ui.label(RichText::new("No traces to show").size(16.0).color(p.dim)); }); }
         });
         out
     }

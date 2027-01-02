@@ -11,6 +11,8 @@ mod audio;
 mod config;
 mod docks;
 mod docviews;
+mod cmdsearch;
+mod edit_tools;
 mod editor;
 mod export;
 mod fonts;
@@ -24,6 +26,9 @@ mod stepstat;
 mod lab1;
 mod guide;
 mod labpc;
+mod helpwin; // 2.0.0 phase 9f: the Help window
+mod pin_picture; // 2.0.0 phase 9f: the board's picture in Pin Assignment
+mod ui_truth; // 2.0.0 phase 9f: truth table and Karnaugh map of a module
 mod leave;
 mod ui_ta;
 mod lint_gate;
@@ -36,6 +41,7 @@ mod ui_cause;
 mod live_check;
 mod clock_card;
 mod ui_data;
+mod modes; // 2.0.0 phase 9c: the switch Write | Simulate | Board | Build
 mod msgview;
 mod runs_view;
 mod syntax;
@@ -45,7 +51,9 @@ mod ui_board;
 mod ui_sensors;
 mod ui_vga;
 mod ui_boardwiz;
+mod ui_bread; // 2.0.0 phase 9: the virtual breadboard
 mod ui_netcmp;
+mod ui_openproj; // 2.0.0 phase 3b: the Open Project window
 mod ui_packs;
 mod ui_pins;
 mod ui_reports;
@@ -58,13 +66,15 @@ mod wave;
 pub mod dlgutil;   // SIMILERA Web: also used by the web crate (storage notices, explicit saves); S13, S20, S28: dialogs inside the work area, owned file dialogs, typed paths
 mod diskwatch; // S11: files changed on disk
 mod ui_addsrc; // S23: Add Sources asks for a name and a type
+mod ui_srcmenu; // 2.0.0 A2: the right-click menu of the Sources panel
 mod web;       // SIMILERA Web (report 78, EW-4): actions that need a desktop program explain themselves (WEB-001)
 
 use similera_core::{flow, messages, project, vcd};
 pub use similera_core::value4;
 use config::Config;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, CornerRadius, FontId, Margin, Rect, RichText, Sense, Stroke, StrokeKind, Ui};
-use egui_dock::{DockArea, DockState, NodeIndex, TabViewer};
+use egui_dock::{DockArea, DockState, TabViewer};
+#[cfg(test)] use egui_dock::NodeIndex;
 use flow::{Event, Job, Report, Sev, Step};
 use icons::Icon;
 use project::{Doc, Kind, Project};
@@ -76,7 +86,7 @@ use theme::Palette;
 
 /// `EditorView(doc, n)` (GS-15) is the n-th view (n >= 1) of a document that is shown in two panes at once; the first view of a document is `Editor(doc)`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-enum Tab { Welcome, Flow, Sources, Properties, Editor(usize), Waveform, SimView, Output, Pins, Hardware, EditorView(usize, u8), Schematic, NetCompare, Board, Serial, Device, Fsm, Mem, Timing, Cov, Cause, /** U-6: the project's README.md, read-only */ Readme, /** G-05: Lab 1, guided (right-hand pane) */ Lab, /** G-05: Lab 1 as a page (central area) */ LabPage }
+enum Tab { Welcome, Flow, Sources, Properties, Editor(usize), Waveform, SimView, Output, Pins, Hardware, EditorView(usize, u8), Schematic, NetCompare, Board, Serial, Device, Fsm, Mem, Timing, Cov, Cause, /** U-6: the project's README.md, read-only */ Readme, /** G-05: Lab 1, guided (right-hand pane) */ Lab, /** G-05: Lab 1 as a page (central area) */ LabPage, /** 2.0.0 phase 9: the virtual breadboard */ Bread }
 
 use messages::Msg;
 
@@ -84,11 +94,11 @@ use messages::Msg;
 enum Act {
     /** events for the next frame, as if they came from the keyboard (the editor's right-click menu) */ Keys(Vec<egui::Event>),
     Split(Tab, bool), MoveToOther(Tab), CloseTab(Tab), ToggleSplit, /** U-8a: maximize this tab's pane (None: the focused pane); when a pane is maximized, restore the panes */ MaxPane(Option<Tab>),
-    Run(Step), RunNoLint(Step), Lint, Device, Fsm, Mem, Timing, Cov, /** N-01: a step back for (VCD variable, time in ns); true: asked from the Cause panel */ Why(usize, f64, bool), Open(usize), Hardware, /** U-4a: a page of Settings; None: Application (its last page) */ Settings(Option<Section>), /** U-5: the Edit Project wizard */ EditProject, AddSource, Templates, Pins, Board, BoardDemo, SerialMonitor, ShowReports, ResetLayout, Save, SaveAll, Archive(bool, Option<PathBuf>), ExportVivado(Option<PathBuf>), NewTestbench(String), About, ToggleTheme, Stop, Find(bool),
-    NewProject, /** U-6: the New Project wizard at this example (a Welcome card) */ NewFromExample(String), NewBoardPack, OpenProjectDlg, OpenProject(PathBuf), Welcome, /** G-05: Lab 1, the guided panel; the page */ Lab, LabPage, /** Make Submission after Save All (true: replace the zip) */ LabSubmit(bool), /** Finish and clear, Save for later and clear: delete the project and these files for good */ LabClear(Vec<PathBuf>), /** Lab PC mode: open a saved project (.simlock or .zip) */ OpenSaved, SetTop(usize), Jump(String, usize), JumpKeep(String, usize), ShowSim, ShowWave,
-    WaveOpenVcd(bool), WaveSaveVcd(bool), WaveCompareVcd(bool), WavePorts, WaveCursors(u8), ToggleFull, ToggleRibbon, FontReset, FontStep(f32), SetTheme(String), TogglePin, ToggleDock(docks::Side), UsbHelp, LiveHelp,
+    /** 9f: the Truth Table window */ Truth, /** 9c: arrange the window */ Mode(modes::Mode), Run(Step), RunNoLint(Step), Lint, Device, Fsm, Mem, Timing, Cov, /** 2.0.0 phase 9: the Breadboard tab */ Bread, /** N-01: a step back for (VCD variable, time in ns); true: asked from the Cause panel */ Why(usize, f64, bool), Open(usize), Hardware, /** U-4a: a page of Settings; None: Application (its last page) */ Settings(Option<Section>), /** U-5: the Edit Project wizard */ EditProject, AddSource, Templates, Pins, Board, BoardDemo, SerialMonitor, ShowReports, ResetLayout, Save, SaveAll, Archive(bool, Option<PathBuf>), ExportVivado(Option<PathBuf>), NewTestbench(String), About, ToggleTheme, Stop, Find(bool),
+    /** R2: Find with the list of all files; the Go to line bar; a key of the editor given by the menu */ FindAll, GoTo, EditKey(egui::Key), /** W7: the command search */ Commands, NewProject, /** U-6: the New Project wizard at this example (a Welcome card) */ NewFromExample(String), NewBoardPack, OpenProjectDlg, OpenProject(PathBuf), Welcome, /** G-05: Lab 1, the guided panel; the page */ Lab, LabPage, /** Make Submission after Save All (true: replace the zip) */ LabSubmit(bool), /** Finish and clear, Save for later and clear: delete the project and these files for good */ LabClear(Vec<PathBuf>), /** Lab PC mode: open a saved project (.simlock or .zip) */ OpenSaved, SetTop(usize), Jump(String, usize), JumpKeep(String, usize), ShowSim, ShowWave,
+    WaveOpenVcd(bool), WaveSaveVcd(bool), WaveCompareVcd(bool), WavePorts, WaveCursors(u8), ToggleFull, ToggleRibbon, FontReset, FontStep(f32), SetTheme(String), TogglePin, ToggleDock(docks::Side), Help(helpwin::Topic),
     CheckEnv, Schematic, SchemProbe(Vec<String>), SchemSelect(String), SimNet(Option<String>),
-    NewSchematic, SimSchematic(usize),
+    NewSchematic, SimSchematic(usize), /** 2.0.0 A2: a command of the Sources panel's menu */ Src(ui_srcmenu::Cmd),
     /// U-2 + U-3a: a Board Simulation command (the ribbon's Board Sim tab); show the Cause panel; show a sub-tab of Output
     BoardCmd(ui_board::BoardCmd), Cause, ShowOutput(OutTab),
     /// U-3b: Detect or Program from the ribbon; the deep links of a build step: its log and its command lines in the last run, a section of
@@ -102,9 +112,47 @@ enum Act {
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum OutTab { #[default] Messages, Consoles, Reports }
 
-struct Find { open: bool, replace: bool, text: String, repl: String, idx: usize, focus: bool }
+struct Find { open: bool, replace: bool, text: String, repl: String, idx: usize, focus: bool,
+    /// R2: also list the matches of all files; the "Go to line" bar, its text, and the column a jump goes to
+    all: bool, goto: bool, goto_text: String, goto_col: Option<usize> }
+/// R2: the open list of word completions (Ctrl+Space): its view, the names, the chosen one, and where it was drawn.
+struct Compl { view: (usize, u8), items: Vec<String>, sel: usize, rect: Rect }
 
-struct Toast { text: String, sev: Sev, at: Instant }
+struct Toast { text: String, sev: Sev, /** since when it is shown (while it waits: when it came) */ at: Instant, shown: bool }
+
+/// W6: one notice at a time. Errors go first; a notice stays 4.5 s (an error 7 s), shorter while others wait. The first of `v` is the one to draw; returns the
+/// seconds it still has.
+fn toast_turn(v: &mut Vec<Toast>, now: Instant) -> Option<f32> {
+    loop {
+        v.sort_by_key(|t| t.sev != Sev::Error);
+        while v.len() > 4 { let k = v.iter().skip(1).position(|t| t.sev != Sev::Error).map_or(1, |k| k + 1); v.remove(k); }
+        let waiting = v.len() > 1;
+        let t = v.first_mut()?;
+        if !t.shown { t.shown = true; t.at = now; }
+        let life = match (t.sev == Sev::Error, waiting) { (true, false) => 7.0, (true, true) => 4.0, (false, false) => 4.5, (false, true) => 2.0 };
+        let left = life - now.saturating_duration_since(t.at).as_secs_f32();
+        if left > 0.0 { return Some(left); }
+        v.remove(0);
+    }
+}
+
+#[cfg(test)]
+mod toast_tests {
+    use super::*;
+    #[test]
+    fn notices_come_one_at_a_time_and_errors_first() {
+        let t0 = Instant::now(); let at = |s: f32| t0 + std::time::Duration::from_secs_f32(s);
+        let t = |s: &str, sev| Toast { text: s.into(), sev, at: t0, shown: false };
+        let mut v = vec![t("a", Sev::Info), t("b", Sev::Info), t("e", Sev::Error)];
+        assert!(toast_turn(&mut v, at(0.0)).is_some()); assert_eq!(v[0].text, "e");
+        toast_turn(&mut v, at(4.1)); assert_eq!(v[0].text, "a");
+        toast_turn(&mut v, at(6.2)); assert_eq!((v[0].text.as_str(), v.len()), ("b", 1));
+        assert!(toast_turn(&mut v, at(10.0)).is_some(), "the last one has its full time");
+        assert!(toast_turn(&mut v, at(11.0)).is_none() && v.is_empty());
+        let mut many: Vec<Toast> = (0..9).map(|i| t(&i.to_string(), Sev::Info)).collect();
+        toast_turn(&mut many, at(0.0)); assert_eq!((many.len(), many[0].text.as_str(), many[3].text.as_str()), (4, "0", "8"));
+    }
+}
 
 struct Shell {
     cfg: Config,
@@ -126,6 +174,7 @@ struct Shell {
     rep: ui_reports::State,
     pins: ui_pins::State,
     board: ui_board::State, // GS-20: the Board pane (Tab::Board)
+    bread: ui_bread::State, // 2.0.0 phase 9: the Breadboard tab (Tab::Bread)
     /// the Serial Monitor (Simulation) was closed by the user: it does not come back with Board Simulation until the Serial button or the View menu opens it
     serial_closed: bool,
     schem: ui_schem::State, // GS-6p: the schematic of the RTL design (Tab::Schematic)
@@ -144,7 +193,15 @@ struct Shell {
     data: ui_data::DataPage, // GS-17: Settings > Device data (import of data packs)
     wave: wave::Wave,
     simwave: wave::Wave,
+    /// R3: the last step that ran to its end and whether it was a success (the result line of Messages)
+    outcome: Option<(Step, bool)>,
     sec_open: [bool; 6],
+    /// 9c: the Flow Navigator row marked "next"
+    next: Option<&'static str>,
+    /// 9c: the arrangement chosen last in the title bar
+    mode: modes::Mode,
+    /// Board Simulation was opened in this project (the mark moves on to the build)
+    board_seen: bool,
     src_open: [bool; 3],
     job: Option<Job>,
     lint_job: Option<similera_core::lint::LintJob>, // a lint run (Check Design (Lint), or the automatic one before synthesis)
@@ -159,6 +216,8 @@ struct Shell {
     running: Option<Step>,
     run_started: Instant,
     steps_done: usize,
+    /// A4: when the running step started, its usual time (the last good run), the usual time of the steps after it, and nextpnr's phase
+    step_t0: Instant, step_est: Option<f32>, rest_est: Option<f32>, run_plan: Vec<Step>, phase: &'static str,
     cancelled: bool,
     state: [Option<bool>; 5],
     acts: Vec<Act>,
@@ -166,14 +225,15 @@ struct Shell {
     stepst: Vec<stepstat::StepStat>,
     stepst_at: Option<Instant>,
     find: Find,
+    compl: Option<Compl>,
+    cmds: cmdsearch::State,
     cur: (usize, usize),
     active_doc: usize,
     start: Instant,
     win_settings: bool,
     win_about: bool,
-    win_usb_help: bool,            // Help > USB driver for the board (core::drivers; DEC-105)
-    win_live_help: bool,           // Help > Live board runs and their speed (core::livehelp)
-    win_open: bool,
+    truth: ui_truth::State,
+    help: helpwin::State,          // the Help window with its topics
     /// what waits for the answer to "Save changes?", and the unsaved texts (`unsaved_mark`) the student chose to drop
     leave: Option<leave::To>,
     leave_ok: u64,
@@ -184,10 +244,12 @@ struct Shell {
     labpc: labpc::Session,         // Lab PC mode: who is at this shared PC
     ta: ui_ta::State,              // Check Submissions (TAs)
     ep: ui_editproj::State,        // Edit Project wizard (U-5)
+    one_pane: bool,                // SIMILERA Web on a phone: one pane at a time, the others behind the bar at the bottom
+    as_phone: bool,                // tests: a narrow window is treated as a phone also on the desktop
     maxed: Option<Tab>,            // U-8a: the maximized tab (the central panel draws it alone; the dock tree is untouched)
     tab_rects: Vec<Rect>,          // U-8a: the tabs drawn this frame (a double-click on a tab maximizes; on the rest of a side pane's bar it folds the pane)
     packs: ui_packs::State,        // discovered device packs and boards (GS-13); installed for the wizard's board chooser
-    nbw: ui_boardwiz::State,       // File > New Board Pack... (GS-13)
+    nbw: ui_boardwiz::State,       // Settings > Device packs > New Board Pack... (GS-13)
     doc: ui_doctor::State,         // Check Environment window (GS-1)
     renderer: Option<String>,      // name of the graphics adapter, read once from the GL context (shown by Check Environment)
     step_help: Option<String>,     // key of the flow step whose "Explain this step" popover is open (GS-12)
@@ -204,7 +266,9 @@ struct Shell {
     sync_y: Option<f32>,           // GS-15 sync scrolling: vertical offset of the pane that leads (the one under the pointer, else the one the user works in)
     sync_hover: Option<(usize, u8)>, // the editor view under the pointer in the last frame
     hover_cur: Option<(usize, u8)>,  // the editor view under the pointer in this frame
-    open_path: String,
+    /// the Open Project window, and the projects opened in this run (Lab PC mode lists only these)
+    op: ui_openproj::State,
+    opened: Vec<String>,
     fonts_note: String,
     toasts: Vec<Toast>,
     markers: Vec<(String, usize, Sev)>,
@@ -225,6 +289,7 @@ struct Shell {
     ribbon_h: f32,
     dock_h: f32,
     addsrc: ui_addsrc::State,      // S23: the Add Source prompt (name and type)
+    srcmenu: ui_srcmenu::State,    // 2.0.0 A2: the dialogs of the Sources panel's menu
     disk: diskwatch::DiskWatch,    // S11: open files changed on disk
 }
 
@@ -256,6 +321,39 @@ impl Shell {
         if !ok { return Some(false); }
         match self.tb_summary().map(|m| m.key.as_str()) { Some("tb-summary-fail") => Some(false), Some("tb-summary-none") => None, _ => Some(true) }
     }
+    /// R2: the names that complete the word before character `caret` of document `i`: this file's, the other files', the keywords.
+    fn completions(&self, i: usize, caret: usize) -> Vec<String> {
+        let d = &self.proj.docs[i];
+        if d.lang != Lang::Verilog { return vec![]; }
+        let (_, w) = edit_tools::word_before(&d.text, caret);
+        let mut t = vec![d.text.as_str()];
+        t.extend(self.proj.docs.iter().enumerate().filter(|(j, x)| *j != i && x.lang == Lang::Verilog && x.kind != Kind::Schematic).map(|(_, x)| x.text.as_str()));
+        edit_tools::complete(&w, &t, 10)
+    }
+    /// R3: the result line on top of Messages: good or not, what happened, and the button for what to do next (its text, its act).
+    fn result_line(&self) -> Option<(Option<bool>, String, Option<(&'static str, Act)>)> {
+        let (step, ok) = self.outcome?;
+        // the first error or failed check of this run with a place in a file
+        let from = self.run_marks.last().map_or(0, |m| m.0.min(self.msgs.len()));
+        let place = |worst: bool| self.msgs[from..].iter().find(|m| m.loc.is_some() && (m.sev == messages::Sev::Error || (!worst && m.sev != messages::Sev::Info))).and_then(|m| m.loc.clone());
+        if !ok {
+            let next = match place(true) { Some((f, l)) => ("Go to the first error", Act::JumpKeep(f, l)), None => ("Show the log", Act::ShowOutput(OutTab::Consoles)) };
+            return Some((Some(false), format!("{} failed", step.title()), Some(next)));
+        }
+        let web = web::WEB;
+        Some(match step {
+            Step::Sim => match self.tb_summary() {
+                Some(m) if m.key == "tb-summary-fail" => (Some(false), m.text.clone(), Some(match place(false) { Some((f, l)) => ("Go to the first failed check", Act::JumpKeep(f, l)), None => ("Show the waveform", Act::ShowSim) })),
+                Some(m) if m.key == "tb-summary-none" => (None, m.text.clone(), Some(("Show the waveform", Act::ShowSim))),
+                Some(m) => (Some(true), m.text.clone(), Some(("Next: Board Simulation", Act::Board))),
+                None => (Some(true), format!("{} completed", step.title()), Some(("Show the waveform", Act::ShowSim))),
+            },
+            Step::Vwf => (Some(true), "Waveform Simulation completed: the output traces are filled".into(), Some(("Show the waveform", Act::ShowWave))),
+            Step::Synth => (Some(true), "Run Synthesis completed".into(), (!web).then_some(("Next: Run Implementation", Act::Run(Step::Impl)))),
+            Step::Impl => (Some(true), "Run Implementation completed".into(), (!web).then_some(("Next: Generate Bitstream", Act::Run(Step::Bit)))),
+            Step::Bit => (Some(true), "Generate Bitstream completed".into(), no_load_tip(&self.proj.part).is_none().then_some(("Next: Program Device", Act::Hardware))),
+        })
+    }
     /// Editor font size in points, 8 to 40; persisted with the other settings; a small indicator toast shows the size.
     fn set_editor_pt(&mut self, pt: f32) {
         let pt = pt.clamp(config::EDITOR_PT_MIN, config::EDITOR_PT_MAX);
@@ -268,6 +366,8 @@ impl Shell {
 
     fn new(cfg: Config, p: Palette, fonts_note: String) -> Self {
         let root = config::dir().join("projects");
+        // the packs first: they say which files belong to the project that is opened next
+        if similera_core::pack::installed(|_| ()).is_none() { similera_core::pack::install_registry(similera_core::pack::default_registry(&similera_core::bundle::Tools::from_bundle(&cfg.bundle_dir()))); }
         // last project if it still exists, else the example project (created on first run)
         let mut proj = None;
         if !cfg.last.is_empty() && Path::new(&cfg.last).join("similera.proj").fs_exists() && !cfg.lab_pc_mode { proj = Project::load(Path::new(&cfg.last)).ok(); }
@@ -290,13 +390,13 @@ impl Shell {
         let mut cfg = cfg;
         if cfg.recent.is_empty() && !proj.dir.starts_with(start_dir()) { cfg.add_recent(&proj.dir); cfg.save(); }
         let mut s = Shell {
-            cfg, p, proj, sel_src: 0, msgs: vec![], con: consoles::Consoles::default(), hw: hardware::Hardware::default(), run_marks: vec![], msg_step: vec![], mark_pending: false, mark_prev: None, mv: msgview::MsgView::default(), jump_focus: true, out_tab: OutTab::Messages, report: None, cells: vec![], rep: Default::default(), pins: Default::default(), board: Default::default(), serial_closed: false, schem: ui_schem::State::new(), net: ui_netcmp::NetCmp::new(), clock: Default::default(), data: Default::default(),
+            cfg, p, proj, sel_src: 0, msgs: vec![], con: consoles::Consoles::default(), hw: hardware::Hardware::default(), run_marks: vec![], msg_step: vec![], mark_pending: false, mark_prev: None, mv: msgview::MsgView::default(), jump_focus: true, out_tab: OutTab::Messages, report: None, cells: vec![], rep: Default::default(), pins: Default::default(), bread: Default::default(), board: Default::default(), serial_closed: false, schem: ui_schem::State::new(), net: ui_netcmp::NetCmp::new(), clock: Default::default(), data: Default::default(),
             sch: Default::default(), sch_refs: Default::default(), sch_seq: 0, sch_posted: Default::default(), sch_conflict: None, vwf_dut: None,
-            wave: wave::Wave::new("Waveform", true), simwave: wave::Wave::new("Simulation", false), sec_open: [true; 6], src_open: [true; 3], job: None, lint_job: None, lint_pending: None, dev: Default::default(), fsm: ui_fsm::State::new(), mem: Default::default(), timing: Default::default(), cov: Default::default(), cause: Default::default(), live: Default::default(), running: None,
-            run_started: Instant::now(), steps_done: 0, cancelled: false, state: [None; 5], acts: vec![], stepst: vec![], stepst_at: None, find: Find { open: false, replace: false, text: String::new(), repl: String::new(), idx: 0, focus: false },
-            cur: (1, 1), active_doc: 0, start: Instant::now(), win_settings: false, win_about: false, win_usb_help: false, win_live_help: false, win_open: false, leave: None, leave_ok: 0,
-            tpl: Default::default(), wiz: ui_wizard::State::new(&root.display().to_string()), readme: None, lab: lab1::State::default(), labpc: labpc::Session::default(), ta: ui_ta::State::default(), ep: Default::default(), maxed: None, tab_rects: vec![], packs: Default::default(), nbw: Default::default(), doc: Default::default(), renderer: None, step_help: None, insert: None, cur_chars: (usize::MAX, 0, 0), undo: Default::default(), ed_path: Default::default(), active_view: (0, 0), drawn_views: vec![], jump_view: None, last_central: None, central_w: f32::NAN, central_n: 1, sync_y: None, sync_hover: None, hover_cur: None, open_path: String::new(), fonts_note, toasts: vec![], markers: vec![], jump: None, settings_dirty: false, ppp: 1.0, dbg_dbl: 0, dbg_in: [0; 5], dbg_pos: String::new(), hwnd: 0, logo: None, logo_full: None, logo_wm: None, logo_anim: logo::LogoAnim::new(),ribbon_tab: 0, ribbon_overlay: false, ribbon_strip: Rect::ZERO, ribbon_h: 0.0, dock_h: 0.0,
-            addsrc: Default::default(), disk: Default::default(),
+            wave: wave::Wave::new("Waveform", true), simwave: wave::Wave::new("Simulation", false), outcome: None, sec_open: [true, true, true, true, false, false], next: None, mode: modes::Mode::Write, board_seen: false, src_open: [true; 3], job: None, lint_job: None, lint_pending: None, dev: Default::default(), fsm: ui_fsm::State::new(), mem: Default::default(), timing: Default::default(), cov: Default::default(), cause: Default::default(), live: Default::default(), running: None,
+            run_started: Instant::now(), steps_done: 0, step_t0: Instant::now(), step_est: None, rest_est: None, run_plan: vec![], phase: "", cancelled: false, state: [None; 5], acts: vec![], stepst: vec![], stepst_at: None, compl: None, cmds: Default::default(), find: Find { all: false, goto: false, goto_text: String::new(), goto_col: None, open: false, replace: false, text: String::new(), repl: String::new(), idx: 0, focus: false },
+            cur: (1, 1), active_doc: 0, start: Instant::now(), win_settings: false, win_about: false, help: Default::default(), truth: Default::default(), leave: None, leave_ok: 0,
+            tpl: Default::default(), wiz: ui_wizard::State::new(&root.display().to_string()), readme: None, lab: lab1::State::default(), labpc: labpc::Session::default(), ta: ui_ta::State::default(), ep: Default::default(), one_pane: false, as_phone: false, maxed: None, tab_rects: vec![], packs: Default::default(), nbw: Default::default(), doc: Default::default(), renderer: None, step_help: None, insert: None, cur_chars: (usize::MAX, 0, 0), undo: Default::default(), ed_path: Default::default(), active_view: (0, 0), drawn_views: vec![], jump_view: None, last_central: None, central_w: f32::NAN, central_n: 1, sync_y: None, sync_hover: None, hover_cur: None, op: Default::default(), opened: vec![], fonts_note, toasts: vec![], markers: vec![], jump: None, settings_dirty: false, ppp: 1.0, dbg_dbl: 0, dbg_in: [0; 5], dbg_pos: String::new(), hwnd: 0, logo: None, logo_full: None, logo_wm: None, logo_anim: logo::LogoAnim::new(),ribbon_tab: 0, ribbon_overlay: false, ribbon_strip: Rect::ZERO, ribbon_h: 0.0, dock_h: 0.0,
+            addsrc: Default::default(), srcmenu: Default::default(), disk: Default::default(),
         };
         s.apply_schem_cfg();
         s.apply_board_cfg();
@@ -306,6 +406,7 @@ impl Shell {
     }
 
     fn after_open(&mut self) {
+        self.board_seen = false;
         // N-06: the findings of the last project go; the new one is checked once after the pause
         self.live.clear(); self.live.touch(Instant::now());
         // S27: the status bar counts from the latest mark; a mark without a run here keeps the last project's errors off it
@@ -327,7 +428,7 @@ impl Shell {
         self.undo.forget_all(); self.active_view = (self.sel_src, 0); self.jump_view = None; self.last_central = None;
         self.sch.clear(); self.sch_refs.clear(); self.sch_posted.clear(); self.sch_conflict = None; self.vwf_dut = None;
         self.disk.forget_all(); // S11: the stamps of the new project's files are read again
-        self.state = [None; 5];
+        self.state = [None; 5]; self.outcome = None;
         self.markers.clear();
         self.report = None; self.cells.clear();
         self.mv = msgview::MsgView::default();
@@ -351,7 +452,11 @@ impl Shell {
 
     fn stamp(&self) -> String { similera_core::timeutil::now().hms() }
     fn say(&mut self, sev: Sev, tool: &str, text: String) { let t = self.stamp(); self.msgs.push(Msg::status(sev.into(), tool, text, &t)); }
-    fn toast(&mut self, sev: Sev, text: impl Into<String>) { self.toasts.push(Toast { text: text.into(), sev, at: Instant::now() }); }
+    fn toast(&mut self, sev: Sev, text: impl Into<String>) {
+        let text = text.into();
+        if let Some(t) = self.toasts.iter_mut().find(|t| t.text == text) { t.at = Instant::now(); return; }
+        self.toasts.push(Toast { text, sev, at: Instant::now(), shown: false });
+    }
     /// SIMILERA Web: the answer to a click on an action that needs a desktop program: WEB-001 in Messages and a short toast.
     fn web_off(&mut self, n: web::Need) {
         let t = self.stamp(); self.msgs.push(web::msg(n, &t)); self.out_tab = OutTab::Messages;
@@ -386,6 +491,11 @@ impl Shell {
         if let Err(e) = self.proj.save_proj_file() { self.say(Sev::Error, "flow", format!("cannot save the project file: {e}")); }
     }
     fn modified(&self, i: usize) -> bool { i < self.proj.docs.len() && self.proj.docs[i].text != self.proj.docs[i].saved }
+    /// The recent projects every list shows (Open Project, File > Open Recent, Welcome). In Lab PC mode only those of this run: the others belong
+    /// to the students who were at the PC before.
+    fn recents(&self) -> Vec<String> { self.cfg.recent.iter().filter(|r| !self.cfg.lab_pc_mode || self.opened.contains(r)).cloned().collect() }
+    /// The folder where new projects go: the setting, else the projects folder.
+    fn new_location(&self) -> PathBuf { if self.cfg.np.location.trim().is_empty() { config::dir().join("projects") } else { PathBuf::from(self.cfg.np.location.trim()) } }
     /// The names of the files with unsaved edits.
     fn unsaved(&self) -> Vec<String> { (0..self.proj.docs.len()).filter(|&i| self.modified(i)).map(|i| self.proj.docs[i].name.clone()).collect() }
     /// A mark of the unsaved texts, 0 when everything is saved: "Don't save" holds for exactly these texts, so a later edit is asked about again.
@@ -486,9 +596,24 @@ impl Shell {
     fn upsert_doc(&mut self, path: &Path, text: &str) -> Option<usize> {
         if let Some(j) = self.proj.docs.iter().position(|d| d.path == path) { self.proj.docs[j].text = text.into(); self.proj.docs[j].saved = text.into(); return Some(j); }
         let name = path.file_name()?.to_string_lossy().to_string();
-        let (lang, kind) = project::classify_text(&name, text)?;
+        let (lang, kind) = self.proj.classify_text(&name, text)?;
         self.proj.docs.push(Doc { name, path: path.to_path_buf(), lang, kind, text: text.into(), saved: text.into() });
         Some(self.proj.docs.len() - 1)
+    }
+
+    /// Save File: writes document `i`; a schematic's Verilog follows.
+    fn save_one(&mut self, i: usize) {
+        if i >= self.proj.docs.len() { return; }
+        let d = &mut self.proj.docs[i];
+        match similera_core::fsx::write(&d.path, &d.text) {
+            Ok(_) => {
+                dlgutil::mark_saved();
+                d.saved = d.text.clone(); let n = d.name.clone(); let sch = d.kind == Kind::Schematic;
+                self.say(Sev::Info, "flow", format!("Saved {n}")); self.toast(Sev::Info, format!("Saved {n}"));
+                if sch { self.regen(i, false); self.regen_children(i); }
+            }
+            Err(e) => { let n = d.name.clone(); self.say(Sev::Error, "flow", format!("cannot save {n}: {e}")); self.toast(Sev::Error, format!("cannot save {n}")); }
+        }
     }
 
     /// The rule check of schematic `i` into the Messages panel; each finding gets a number that a click maps back to the part (`sch_refs`).
@@ -610,6 +735,14 @@ impl Shell {
             self.stepst_at = Some(Instant::now());
         }
     }
+    /// A4: a step of the run starts: its usual time and that of the steps after it, from the project's earlier runs.
+    fn begin_step(&mut self, s: Step) {
+        self.step_t0 = Instant::now(); self.phase = "";
+        let runs = similera_core::runlog::list_runs(&self.proj.dir);
+        self.step_est = stepstat::usual_secs(&self.proj, &runs, s);
+        let rest: Vec<Step> = self.run_plan.iter().skip_while(|x| **x != s).skip(1).copied().collect();
+        self.rest_est = rest.iter().map(|x| stepstat::usual_secs(&self.proj, &runs, *x)).sum();
+    }
     fn step_stat(&self, s: Step) -> Option<&stepstat::StepStat> { self.stepst.iter().find(|x| x.step == s) }
     /// G-05: what the Lab 1 checks read: the project, its runs, the constraints file in use, whether the bitstream is up to date.
     fn lab_facts(&mut self) -> similera_core::lab::Facts {
@@ -620,6 +753,21 @@ impl Shell {
         similera_core::lab::Facts { dir: p.dir.clone(), top: p.top.clone(), constraints, runs: similera_core::runlog::list_runs(&p.dir), bit_fresh, practice: similera_core::labrun::practice_results(&p.dir) }
     }
     /// The Flow Navigator's mark of a build step: this session's result, else the last run's while its output is up to date (U-3b).
+    /// 9c: the row of the Flow Navigator to do next: the first step of the lab that has no good result yet (none while something runs).
+    fn next_step(&mut self) -> Option<&'static str> {
+        if self.busy() || self.proj.docs.is_empty() || project_disabled_reason(&self.proj).is_some() { return None; }
+        let build = |after: &'static str| if web::WEB { None } else { Some(after) };
+        match (self.nav_state(3, Step::Bit), self.nav_state(2, Step::Impl), self.nav_state(1, Step::Synth)) {
+            (Some(true), ..) => return if no_load_tip(&self.proj.part).is_none() { build("Program Device") } else { None },
+            (Some(false), ..) | (None, Some(true), _) => return build("Generate Bitstream"),
+            (None, Some(false), _) | (None, None, Some(true)) => return build("Run Implementation"),
+            (None, None, Some(false)) => return build("Run Synthesis"),
+            _ => {}
+        }
+        if self.state[0] != Some(true) && self.proj.docs.iter().any(|d| d.kind == Kind::Sim) { return Some("Run Simulation"); }
+        if !self.board_seen && self.board.map_of(&self.proj).is_some() { return Some("Board Simulation"); }
+        build("Run Synthesis")
+    }
     fn nav_state(&self, ix: usize, s: Step) -> Option<bool> { self.state[ix].or_else(|| self.step_stat(s).and_then(|x| x.nav_state())) }
     /// The navigator's tooltip of a build step with its status line (U-3b).
     fn nav_tip(&self, tip: &str, s: Step) -> String { match self.step_stat(s) { Some(x) => format!("{tip}\n\n{}", x.line()), None => tip.to_string() } }
@@ -707,11 +855,21 @@ impl Shell {
         if !self.cfg.msgs_keep { self.drop_step_msgs(&steps); }
         let t = self.stamp();
         self.run_marks.push((self.msgs.len(), None)); self.mark_pending = true; self.mark_prev = consoles::Consoles::latest_run_id(&self.proj.dir);
-        self.steps_done = 0; self.cancelled = false;
+        // a pin table that was changed but not written is not in this run
+        if self.pins.dirty && steps.iter().any(|s| matches!(s, Step::Synth | Step::Impl | Step::Bit)) {
+            self.say(Sev::Warning, "flow", "Pin Assignment has changes that are not written yet: this run uses the pin file as it is (Write constraints in Pin Assignment saves them)".into());
+        }
+        self.steps_done = 0; self.cancelled = false; self.run_plan = steps.clone(); self.phase = "";
         let notify: flow::Notify = { let c = ctx.clone(); std::sync::Arc::new(move || c.request_repaint()) };
         // SIMILERA Web: the run goes to the simulation Worker (core::webclient); the page never runs a tool (web_need lets only Sim and Vwf through)
         #[cfg(target_arch = "wasm32")]
-        { self.job = Some(similera_core::webclient::start(notify, steps, cfg)); }
+        {
+            // the Worker sends its events when the run ends: the status bar and the navigator show the step from now on
+            self.sync_msg_steps();
+            self.running = steps.first().copied();
+            if let Some(st) = self.running { self.begin_step(st); }
+            self.job = Some(similera_core::webclient::start(notify, steps, cfg));
+        }
         #[cfg(not(target_arch = "wasm32"))]
         { self.job = Some(flow::start(notify, steps, cfg)); }
         self.run_started = Instant::now();
@@ -762,6 +920,7 @@ impl Shell {
         for e in evs {
             match e {
                 Event::Line { tool, sev, text, promote, loc } => {
+                    if let Some(ph) = stepstat::phase_of(&tool, &text) { self.phase = ph; }
                     let t = self.stamp();
                     if let (Some((f, l)), true) = (&loc, sev != Sev::Info) { self.markers.push((f.clone(), *l, sev)); }
                     if promote || sev != Sev::Info {
@@ -774,7 +933,7 @@ impl Shell {
                         if !dup && sev != Sev::Info { self.msgs.push(Msg::generic(sev.into(), &tool, text.trim().to_string(), &t, loc, None)); }
                     }
                 }
-                Event::Started(s) => { self.sync_msg_steps(); self.running = Some(s); self.state[step_ix(s)] = None; self.say(Sev::Info, "flow", format!("{} started", s.title())); }
+                Event::Started(s) => { self.outcome = None; self.sync_msg_steps(); self.running = Some(s); self.begin_step(s); self.state[step_ix(s)] = None; self.say(Sev::Info, "flow", format!("{} started", s.title())); }
                 Event::Finished { step, ok, secs } => {
                     self.sync_msg_steps();
                     self.state[step_ix(step)] = if step == Step::Sim { self.sim_mark(ok) } else { Some(ok) };
@@ -798,6 +957,7 @@ impl Shell {
         }
         if let Some(ok) = done {
             let last = self.running;
+            self.outcome = last.filter(|_| !self.cancelled).map(|s| (s, ok));
             self.sync_msg_steps(); self.job = None; self.running = None;
             self.rep.reload(&self.proj.dir);
             if self.cancelled { self.say(Sev::Warning, "flow", "Run cancelled".into()); self.toast(Sev::Warning, "Run cancelled"); }
@@ -861,7 +1021,7 @@ impl Shell {
 
     fn state_text(&self, dock: &DockState<Tab>) -> String {
         let docs: Vec<String> = self.proj.docs.iter().map(|d| format!("{}{}:{}", d.name, if d.text != d.saved { "*" } else { "" }, d.text.len())).collect();
-        let tabs: Vec<String> = dock.iter_all_tabs().map(|(_, t)| match t { Tab::Welcome => "Welcome".into(), Tab::Flow => "Flow".into(), Tab::Sources => "Sources".into(), Tab::Properties => "Properties".into(), Tab::Editor(i) => format!("Editor{i}"), Tab::EditorView(i, n) => format!("EditorView{i}.{n}"), Tab::Waveform => "Waveform".into(), Tab::SimView => "SimView".into(), Tab::Output => "Output".into(), Tab::Pins => "Pins".into(), Tab::Hardware => "Hardware".into(), Tab::Schematic => "Schematic".into(), Tab::NetCompare => "NetCompare".into(), Tab::Board => "Board".into(), Tab::Serial => "Serial".into(), Tab::Device => "Device".into(), Tab::Fsm => "Fsm".into(), Tab::Mem => "Mem".into(), Tab::Timing => "Timing".into(), Tab::Cov => "Cov".into(), Tab::Cause => "Cause".into(), Tab::Readme => "Readme".into(), Tab::Lab => "Lab".into(), Tab::LabPage => "LabPage".into() }).collect();
+        let tabs: Vec<String> = dock.iter_all_tabs().map(|(_, t)| match t { Tab::Welcome => "Welcome".into(), Tab::Flow => "Flow".into(), Tab::Sources => "Sources".into(), Tab::Properties => "Properties".into(), Tab::Editor(i) => format!("Editor{i}"), Tab::EditorView(i, n) => format!("EditorView{i}.{n}"), Tab::Waveform => "Waveform".into(), Tab::SimView => "SimView".into(), Tab::Output => "Output".into(), Tab::Pins => "Pins".into(), Tab::Hardware => "Hardware".into(), Tab::Schematic => "Schematic".into(), Tab::NetCompare => "NetCompare".into(), Tab::Board => "Board".into(), Tab::Serial => "Serial".into(), Tab::Device => "Device".into(), Tab::Fsm => "Fsm".into(), Tab::Mem => "Mem".into(), Tab::Timing => "Timing".into(), Tab::Cov => "Cov".into(), Tab::Cause => "Cause".into(), Tab::Readme => "Readme".into(), Tab::Lab => "Lab".into(), Tab::LabPage => "LabPage".into(), Tab::Bread => "Bread".into() }).collect();
         // GS-15 state for the scripted checks: the central panes with their rectangles in points (F = the pane with the focus), the view the user works in, the last toast, the theme
         let rects: Vec<String> = dock.iter_leaves().filter(|(_, l)| l.tabs.iter().any(docviews::is_central) && l.rect.is_finite())
             .map(|(p, l)| format!("{}:{:.0}:{:.0}:{:.0}:{:.0}", if dock.focused_leaf() == Some(p) { "F" } else { "-" }, l.rect.min.x, l.rect.min.y, l.rect.max.x, l.rect.max.y)).collect();
@@ -875,7 +1035,7 @@ impl Shell {
             self.dbg_dbl, self.dbg_in, self.dbg_pos, self.proj.name, self.proj.top, docs.join(" "), self.active_doc, self.cur, self.find.open, self.find.text, self.p.dark, self.cfg.ui_scale, self.ppp, self.msgs.len(), self.count(Sev::Error), self.job.is_some(), self.markers.len(), tabs.join(","), self.ribbon_h, self.dock_h, self.cfg.ribbon_collapsed, self.ribbon_overlay, self.cfg.editor_pt,
             self.doc.open, self.doc.checks.len(), self.doc.running, self.step_help.as_deref().unwrap_or("-"), self.cfg.verbosity,
             if self.cfg.editor_font.is_empty() { "default".to_string() } else { self.cfg.editor_font.replace(' ', "_") }, fonts::fallback_active(), fonts::log_scale_for(&self.cfg),
-            self.wave.state_line() + "\n" + &self.con.state_line() + " " + &self.clock.state_line() + " " + &self.ep.debug() + " " + &format!("maxed={}", self.maxed.as_ref().map_or("-".to_string(), tab_title)) + " " + &self.net.state_line() + " " + &self.data.state_line() + " " + &self.board.state_line(), self.simwave.state_line())
+            self.wave.state_line() + "\n" + &self.con.state_line() + " " + &self.clock.state_line() + " " + &self.ep.debug() + " " + &self.truth.state_line() + " " + &format!("maxed={}", self.maxed.as_ref().map_or("-".to_string(), tab_title)) + " " + &self.net.state_line() + " " + &self.data.state_line() + " " + &self.board.state_line() + " " + &self.bread.state_line(), self.simwave.state_line())
     }
 }
 /// GS-13 item 7: the wave style is one setting for the waveform editor and the simulation view (`wave::share_style`); a change made in either one is
@@ -920,18 +1080,18 @@ impl<'a> TabViewer for View<'a> {
     type Tab = Tab;
     fn id(&mut self, t: &mut Tab) -> egui::Id {
         if let Tab::EditorView(i, n) = t { return egui::Id::new(("tabv", *i, *n)); }
-        egui::Id::new(("tab", match t { Tab::Flow => 100, Tab::Sources => 101, Tab::Properties => 102, Tab::Waveform => 103, Tab::Output => 104, Tab::Welcome => 105, Tab::SimView => 106, Tab::Pins => 107, Tab::Hardware => 108, Tab::Schematic => 109, Tab::NetCompare => 110, Tab::Board => 111, Tab::Serial => 112, Tab::Device => 113, Tab::Fsm => 114, Tab::Mem => 115, Tab::Timing => 116, Tab::Cov => 117, Tab::Cause => 118, Tab::Readme => 119, Tab::Lab => 120, Tab::LabPage => 121, Tab::Editor(i) => 200 + *i, Tab::EditorView(..) => 0 }))
+        egui::Id::new(("tab", match t { Tab::Flow => 100, Tab::Sources => 101, Tab::Properties => 102, Tab::Waveform => 103, Tab::Output => 104, Tab::Welcome => 105, Tab::SimView => 106, Tab::Pins => 107, Tab::Hardware => 108, Tab::Schematic => 109, Tab::NetCompare => 110, Tab::Board => 111, Tab::Serial => 112, Tab::Device => 113, Tab::Fsm => 114, Tab::Mem => 115, Tab::Timing => 116, Tab::Cov => 117, Tab::Cause => 118, Tab::Readme => 119, Tab::Lab => 120, Tab::LabPage => 121, Tab::Bread => 122, Tab::Editor(i) => 200 + *i, Tab::EditorView(..) => 0 }))
     }
     fn title(&mut self, t: &mut Tab) -> egui::WidgetText {
         match t {
             Tab::Flow => "Flow Navigator".into(), Tab::Sources => "Sources".into(), Tab::Properties => "Properties".into(), Tab::Waveform => "Waveform".into(), Tab::Output => "Output".into(),
-            Tab::Welcome => "Welcome".into(), Tab::SimView => "Simulation".into(), Tab::Pins => "Pin Assignment".into(), Tab::Hardware => "Hardware".into(), Tab::Schematic => "Schematic".into(), Tab::NetCompare => "Compare RTL vs netlist".into(), Tab::Board => "Board Simulation".into(), Tab::Serial => "Serial Monitor (Simulation)".into(), Tab::Device => "Device".into(), Tab::Fsm => "State Machines".into(), Tab::Mem => "Memory".into(), Tab::Timing => "Timing Constraints".into(), Tab::Cov => "Coverage".into(), Tab::Cause => "Cause".into(), Tab::Readme => "README.md (read-only)".into(), Tab::Lab => "Lab 1".into(), Tab::LabPage => "Lab 1 (page)".into(),
+            Tab::Welcome => "Welcome".into(), Tab::SimView => "Simulation".into(), Tab::Pins => "Pin Assignment".into(), Tab::Hardware => "Hardware".into(), Tab::Schematic => "Schematic".into(), Tab::NetCompare => "Compare RTL vs netlist".into(), Tab::Board => "Board Simulation".into(), Tab::Serial => "Serial Monitor (Simulation)".into(), Tab::Device => "Device".into(), Tab::Fsm => "State Machines".into(), Tab::Mem => "Memory".into(), Tab::Timing => "Timing Constraints".into(), Tab::Cov => "Coverage".into(), Tab::Cause => "Cause".into(), Tab::Readme => "README.md (read-only)".into(), Tab::Lab => "Lab 1".into(), Tab::LabPage => "Lab 1 (page)".into(), Tab::Bread => "Breadboard".into(),
             Tab::Editor(i) => { let n = self.s.proj.docs.get(*i).map_or("?", |d| d.name.as_str()); format!("{}{}", n, if self.s.modified(*i) { "  \u{2022}" } else { "" }).into() }
             // the second and later views of a document: the same name with the view number, and the same unsaved marker (the marker belongs to the document)
             Tab::EditorView(i, v) => { let n = self.s.proj.docs.get(*i).map_or("?", |d| d.name.as_str()); format!("{} [{}]{}", n, *v as usize + 1, if self.s.modified(*i) { "  \u{2022}" } else { "" }).into() }
         }
     }
-    fn is_closeable(&self, t: &Tab) -> bool { matches!(t, Tab::Editor(_) | Tab::EditorView(..) | Tab::Welcome | Tab::SimView | Tab::Pins | Tab::Hardware | Tab::Schematic | Tab::NetCompare | Tab::Board | Tab::Serial | Tab::Device | Tab::Fsm | Tab::Mem | Tab::Timing | Tab::Cov | Tab::Cause | Tab::Readme | Tab::Lab | Tab::LabPage) }
+    fn is_closeable(&self, t: &Tab) -> bool { matches!(t, Tab::Editor(_) | Tab::EditorView(..) | Tab::Welcome | Tab::SimView | Tab::Pins | Tab::Hardware | Tab::Schematic | Tab::NetCompare | Tab::Board | Tab::Serial | Tab::Device | Tab::Fsm | Tab::Mem | Tab::Timing | Tab::Cov | Tab::Cause | Tab::Readme | Tab::Lab | Tab::LabPage | Tab::Bread) }
     /// A close request (the x of a tab) goes through the shell, which removes the tab by rebuilding the tree (docviews::close_tab): egui_dock's own removal can corrupt the tree.
     fn on_close(&mut self, t: &mut Tab) -> egui_dock::tab_viewer::OnCloseResponse { self.s.acts.push(Act::CloseTab(*t)); egui_dock::tab_viewer::OnCloseResponse::Ignore }
     /// Right-click on a tab (GS-15): Split right, Split down, Move to other pane, Close. Only for the kinds that can be split; the side-pane kinds and Welcome have no menu.
@@ -962,8 +1122,12 @@ impl<'a> TabViewer for View<'a> {
         let p = s.p;
         ui.visuals_mut().override_text_color = Some(p.text);
         let rect = ui.available_rect_before_wrap();
-        let bg = match tab { Tab::Editor(_) | Tab::EditorView(..) | Tab::Waveform | Tab::Output | Tab::SimView | Tab::Welcome | Tab::Schematic | Tab::NetCompare | Tab::Board | Tab::Serial | Tab::Device | Tab::Fsm | Tab::Mem | Tab::Timing | Tab::Cov | Tab::Readme | Tab::LabPage => p.editor, _ => p.panel };
+        let bg = match tab { Tab::Editor(_) | Tab::EditorView(..) | Tab::Waveform | Tab::Output | Tab::SimView | Tab::Welcome | Tab::Schematic | Tab::NetCompare | Tab::Board | Tab::Serial | Tab::Device | Tab::Fsm | Tab::Mem | Tab::Timing | Tab::Cov | Tab::Readme | Tab::LabPage | Tab::Bread => p.editor, _ => p.panel };
         ui.painter().rect_filled(rect, CornerRadius::ZERO, bg);
+        // review F8: panes of text and tables do not touch the edge
+        let pad = matches!(tab, Tab::Cov | Tab::Mem | Tab::Fsm | Tab::Timing | Tab::Pins | Tab::Hardware | Tab::Board | Tab::Cause);
+        let inner = if pad { Rect::from_min_max(rect.min + vec2(8.0, 4.0), pos2(rect.right() - 4.0, rect.bottom())) } else { rect };
+        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(inner).id_salt("pane"));
         match tab {
             Tab::Welcome => welcome(ui, s),
             Tab::Readme => readme_panel(ui, s),
@@ -996,9 +1160,9 @@ impl<'a> TabViewer for View<'a> {
             Tab::Properties => properties_panel(ui, s),
             Tab::Editor(i) => { if i < s.proj.docs.len() { if s.proj.docs[i].kind == Kind::Schematic { simsch_panel(ui, s, i) } else { editor_panel(ui, s, i, 0) } } }
             Tab::EditorView(i, n) => { if i < s.proj.docs.len() { if s.proj.docs[i].kind == Kind::Schematic { ui.label(RichText::new("A schematic has one view: use its first tab.").color(p.dim)); } else { editor_panel(ui, s, i, n) } } }
-            Tab::Waveform => { let r = s.wave.ui(ui, &p); wave_reqs(s, r, false); let gt = s.wave.grid_text(); if gt != s.cfg.wave_grid { s.cfg.wave_grid = gt; s.settings_dirty = true; } let ct = s.wave.hidden_cursors_text(); if ct != s.cfg.wave_cursors { s.cfg.wave_cursors = ct; s.settings_dirty = true; } share_wave_style(ui.ctx(), s, false); link_wave_cursors(ui.ctx(), s); }
-            Tab::SimView => { let r = s.simwave.ui(ui, &p); wave_reqs(s, r, true); share_wave_style(ui.ctx(), s, true); link_wave_cursors(ui.ctx(), s); }
-            Tab::NetCompare => { let can = !s.busy(); let o = s.net.ui(ui, &p, can); if o.run { s.acts.push(Act::SimNet(None)); } if o.stop { s.net.cancel(); } net_reqs(s, o.reqs); share_wave_style(ui.ctx(), s, true); link_wave_cursors(ui.ctx(), s); }
+            Tab::Waveform => { s.wave.big = s.maxed == Some(Tab::Waveform); let r = s.wave.ui(ui, &p); wave_reqs(s, r, false); let gt = s.wave.grid_text(); if gt != s.cfg.wave_grid { s.cfg.wave_grid = gt; s.settings_dirty = true; } let ct = s.wave.hidden_cursors_text(); if ct != s.cfg.wave_cursors { s.cfg.wave_cursors = ct; s.settings_dirty = true; } share_wave_style(ui.ctx(), s, false); link_wave_cursors(ui.ctx(), s); }
+            Tab::SimView => { s.simwave.big = s.maxed == Some(Tab::SimView); let r = s.simwave.ui(ui, &p); wave_reqs(s, r, true); share_wave_style(ui.ctx(), s, true); link_wave_cursors(ui.ctx(), s); }
+            Tab::NetCompare => { s.net.wave.big = s.maxed == Some(Tab::NetCompare); let can = !s.busy(); let o = s.net.ui(ui, &p, can); if o.run { s.acts.push(Act::SimNet(None)); } if o.stop { s.net.cancel(); } net_reqs(s, o.reqs); share_wave_style(ui.ctx(), s, true); link_wave_cursors(ui.ctx(), s); }
             Tab::Cause => { let o = s.cause.ui(ui, &p, s.simwave.vcd_src.as_ref()); if let Some((f, l)) = o.jump { s.acts.push(Act::Jump(f, l)); } if let Some((v, t)) = o.ask { s.acts.push(Act::Why(v, t, true)); } }
             Tab::Cov => { let tools = s.tools(); let o = s.cov.ui(ui, &p, &s.proj, s.simwave.vcd_src.as_ref(), &tools); if let Some((f, l)) = o.jump { s.acts.push(Act::Jump(f, l)); } }
             Tab::Timing => { let o = s.timing.ui(ui, &p, &s.proj); if let Some((f, l)) = o.jump { s.acts.push(Act::Jump(f, l)); } if let Some((i, text)) = o.new_text { if s.save_xdc(i, text) { s.toast(Sev::Info, "Constraints file rewritten and saved"); } } }
@@ -1012,7 +1176,9 @@ impl<'a> TabViewer for View<'a> {
                 if let Some(m) = o.msgs { let t = s.stamp(); s.msgs.retain(|x| !(x.tool == "pins" && x.id.starts_with("PIN-"))); s.msgs.extend(m.into_iter().map(|mut x| { x.t = t.clone(); x })); }
                 if let Some(i) = o.info { s.say(Sev::Info, "pins", i); }
             }
+            Tab::Board if s.board.bread_shown() => bread_tab(ui, &p, s, true),
             Tab::Board => { if s.board.sim.vlt_check_due() { let t = s.tools(); ui_board::vlt_check(&mut s.board, &s.proj, &t); } let o = ui_board::panel(ui, &p, &mut s.board, &s.proj); board_out(s, ui.ctx(), o); }
+            Tab::Bread => bread_tab(ui, &p, s, false),
             Tab::Serial => { let o = ui_board::serial_monitor(ui, &p, &mut s.board, &s.proj); board_out(s, ui.ctx(), o); }
             Tab::Schematic => {
                 // GS-18b: the boxes of a schematic's generated Verilog offer Show in drawing
@@ -1028,10 +1194,22 @@ impl<'a> TabViewer for View<'a> {
 
 /// GS-6p: what the schematic view asks of the shell: a jump to a source line (shown by rule R-1 through Act::JumpKeep, like a click in Messages) and an optional toast.
 /// What the Board Simulation pane and the Serial Monitor (Simulation) ask for: messages and a toast of a finished run, a new run, the Serial Monitor.
+/// The breadboard: in its own tab, or (`inside`) in Board Simulation.
+fn bread_tab(ui: &mut Ui, p: &Palette, s: &mut Shell, inside: bool) {
+    if s.board.sim.vlt_check_due() { let t = s.tools(); ui_board::vlt_check(&mut s.board, &s.proj, &t); }
+    let o = ui_bread::panel(ui, p, &mut s.bread, &mut s.board, &s.proj, inside);
+    board_out(s, ui.ctx(), o.board);
+    if !o.pins.is_empty() { let k = s.board.parts().0.cloned(); if let Some(k) = k { match ui_bread::write_pins(&mut s.proj, &k, &o.pins) { Ok(n) => { s.invalidate(); s.toast(Sev::Info, format!("Wrote {n}")); } Err(e) => s.toast(Sev::Error, format!("The pin file was not written: {e}")) } } }
+    if o.compare { match s.proj.save_all() { Ok(_) => { let t = s.tools(); s.bread.start_compare(ui.ctx(), t); } Err(e) => s.toast(Sev::Error, e) } }
+    if let Some(t) = o.toast { s.toast(Sev::Info, t); }
+    if o.help { s.help.show(helpwin::Topic::Breadboard); }
+    if o.own_tab || o.join { s.acts.push(Act::Bread); }
+}
 fn board_out(s: &mut Shell, ctx: &egui::Context, o: ui_board::Out) {
     s.msgs.extend(o.msgs);
     if let Some(t) = o.toast { s.toast(Sev::Info, t); }
     if o.open_serial { s.acts.push(Act::SerialMonitor); }
+    if o.bread { s.acts.push(Act::BoardCmd(ui_board::BoardCmd::Breadboard)); }
     // U-1: a click on a check-row item goes to its cause
     match o.jump {
         Some(ui_board::Jump::DevicePacks) => s.acts.push(Act::Settings(Some(Section::DevicePacks))),
@@ -1209,14 +1387,17 @@ fn credit_line(ui: &mut Ui, p: &theme::Palette) {
     });
 }
 
+/// "1 error", "2 errors", "0 errors" (the counters of the status bar).
+fn count_of(n: usize, what: &str) -> String { format!("{n} {what}{}", if n == 1 { "" } else { "s" }) }
+
 fn welcome(ui: &mut Ui, s: &mut Shell) {
     let p = s.p;
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        ui.add_space(26.0);
+        ui.add_space(14.0);
         ui.horizontal(|ui| {
-            ui.add_space(44.0);
+            ui.add_space(32.0);
             ui.vertical(|ui| {
-                if let Some(w) = &s.logo_wm { logo::show(ui, &mut s.logo_anim, [&w[0], &w[1]], &p.logo, p.editor, 120.0, s.cfg.animate_logo, true); } else if let Some(l) = &s.logo { let r = ui.allocate_exact_size(vec2(40.0 * 901.0 / 120.0, 40.0), Sense::hover()).0; logo::paint_wordmark(ui.painter(), [&l[0], &l[1]], r, &p.logo); } else { ui.label(RichText::new("SIMILERA").size(34.0).strong().color(p.text)); }
+                if let Some(w) = &s.logo_wm { logo::show(ui, &mut s.logo_anim, [&w[0], &w[1]], &p.logo, p.editor, 78.0, s.cfg.animate_logo, true); } else if let Some(l) = &s.logo { let r = ui.allocate_exact_size(vec2(40.0 * 901.0 / 120.0, 40.0), Sense::hover()).0; logo::paint_wordmark(ui.painter(), [&l[0], &l[1]], r, &p.logo); } else { ui.label(RichText::new("SIMILERA").size(34.0).strong().color(p.text)); }
                 ui.label(RichText::new("SIMulation and Implementation Lab for Education on Reconfigurable Arrays").size(15.0).color(p.dim));
                 ui.add_space(4.0);
                 credit_line(ui, &p);
@@ -1229,17 +1410,9 @@ fn welcome(ui: &mut Ui, s: &mut Shell) {
                     if s.cfg.lab_instructor && big_button(ui, &p, Icon::Check, "Check Submissions...", "For TAs: check every submitted zip against the published lab file, the roster and the codes recorded at the demo (Settings > Flow > Instructor tools)") { s.ta.open = true; }
                     if big_button(ui, &p, Icon::Check, "Check Environment", &match web_need(&Act::CheckEnv) { Some(n) => web::tip("Check the tools, the chip databases and the board: what is missing and what to do (Tools menu)", n), None => "Check the tools, the chip databases and the board: what is missing and what to do (Tools menu)".to_string() }) { s.acts.push(Act::CheckEnv); }
                 });
-                // U-6: one card per example; a card opens the New Project wizard at it, so the example is copied into a folder of the author's
-                // choice (the New project defaults' location) and the shipped copy is never opened or changed
-                ui.add_space(22.0);
-                ui.label(RichText::new("SAMPLE PROJECTS").size(11.5).color(p.dim));
-                ui.add_space(4.0);
-                ui.horizontal_wrapped(|ui| {
-                    for ex in similera_core::newproject::EXAMPLES { if sample_card(ui, &p, ex) { s.acts.push(Act::NewFromExample(ex.id.into())); } }
-                });
-                ui.add_space(22.0);
+                ui.add_space(16.0);
                 // B2-07 (author 2026-12-19): the recent projects are folded by default; a click on the header opens the list
-                let rec = s.cfg.recent.clone();
+                let rec = s.recents();
                 if rec.is_empty() { ui.label(RichText::new("RECENT PROJECTS").size(11.5).color(p.dim)); ui.add_space(4.0); ui.label(RichText::new("None yet").color(p.dim)); }
                 else { egui::CollapsingHeader::new(RichText::new(format!("RECENT PROJECTS ({})", rec.len())).size(11.5).color(p.dim)).id_salt("welcome_recent").default_open(false).show(ui, |ui| {
                 for r in rec {
@@ -1253,12 +1426,20 @@ fn welcome(ui: &mut Ui, s: &mut Shell) {
                     if resp.on_hover_text("Open this project").clicked() { s.acts.push(Act::OpenProject(PathBuf::from(&r))); }
                 }
                 }); }
+                // U-6: one card per example; a card opens the New Project wizard at it, so the example is copied into a folder of the author's
+                // choice (the New project defaults' location) and the shipped copy is never opened or changed
+                ui.add_space(22.0);
+                ui.label(RichText::new("SAMPLE PROJECTS").size(11.5).color(p.dim));
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    for ex in similera_core::newproject::EXAMPLES { if sample_card(ui, &p, ex) { s.acts.push(Act::NewFromExample(ex.id.into())); } }
+                });
                 ui.add_space(22.0);
                 ui.label(RichText::new("SHORTCUTS").size(11.5).color(p.dim));
                 ui.add_space(4.0);
                 egui::Grid::new("keys").num_columns(2).spacing([22.0, 4.0]).show(ui, |ui| {
                     for (k, v) in [("Ctrl+S / Ctrl+Shift+S", "Save file / save all"), ("Ctrl+F / Ctrl+H", "Find / find and replace"), ("F5  F6  F7  F8", "Simulation, Synthesis, Implementation, Bitstream"),
-                        ("Tab / Shift+Tab", "Indent / outdent the selected lines"), ("Ctrl+Z / Ctrl+Y", "Undo / redo in the editor or the waveform"), ("Ctrl+Shift+M", "Maximize the focused pane / restore the panes (or double-click a tab)"), ("Right-click on a trace", "Place waveform cursor B (also Shift+click)"), ("Ctrl + wheel", "Zoom the waveform")] {
+                        ("Tab / Shift+Tab", "Indent / outdent the selected lines"), ("Ctrl+/", "Comment / uncomment the selected lines"), ("Ctrl+Space", "Complete the word before the cursor"), ("Ctrl+G", "Go to a line"), ("Ctrl+Shift+F", "Find in all files"), ("Ctrl+Shift+P", "Find a command"), ("Ctrl+Z / Ctrl+Y", "Undo / redo in the editor or the waveform"), ("Ctrl+Shift+M", "Maximize the focused pane / restore the panes (or double-click a tab)"), ("Right-click on a trace", "Place waveform cursor B (also Shift+click)"), ("Ctrl + wheel", "Zoom the waveform")] {
                         ui.label(RichText::new(k).monospace().color(p.accent)); ui.label(RichText::new(v).color(p.text)); ui.end_row();
                     }
                 });
@@ -1309,13 +1490,14 @@ fn big_button(ui: &mut Ui, p: &Palette, ic: Icon, label: &str, tip: &str) -> boo
     resp.on_hover_text(tip).clicked()
 }
 
-fn section_header(ui: &mut Ui, p: &Palette, open: &mut bool, title: &str) {
+fn section_header(ui: &mut Ui, p: &Palette, open: &mut bool, title: &str) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click()); let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     a11y::name(&resp, &format!("{title}: {}", if *open { "open" } else { "closed" }), true);
     if resp.hovered() { ui.painter().rect_filled(r, CornerRadius::ZERO, p.hover); }
     icons::paint(ui.painter(), pos2(r.left() + 14.0, r.center().y), 4.5, if *open { Icon::ChevDown } else { Icon::ChevRight }, p.dim);
     ui.painter().text(pos2(r.left() + 28.0, r.center().y), Align2::LEFT_CENTER, title, FontId::proportional(11.5), p.dim);
     if resp.clicked() { *open = !*open; }
+    resp
 }
 
 fn flow_item(ui: &mut Ui, s: &Shell, ic: Icon, label: &str, state: Option<Option<bool>>, running: bool, enabled: bool, tip: &str) -> bool {
@@ -1334,17 +1516,29 @@ fn flow_act(ui: &mut Ui, s: &Shell, ic: Icon, label: &str, state: Option<Option<
 /// The row itself: true when it was clicked (enabled or not).
 fn flow_row(ui: &mut Ui, s: &Shell, ic: Icon, label: &str, state: Option<Option<bool>>, running: bool, enabled: bool, tip: &str) -> bool {
     let p = &s.p;
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click()); let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click()); let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     guide::anchor(ui.ctx(), || format!("nav:{label}"), r);
     // an accessible name (the row is painted by hand): screen readers and the scripted audit find the row by its label
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+    let next = s.next == Some(label) && enabled;
+    if next {
+        ui.ctx().accesskit_node_builder(resp.id, |b| b.set_description("next step"));
+        ui.painter().rect_filled(r, CornerRadius::ZERO, p.ok.gamma_multiply(0.16)); ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(3.0, r.height())), CornerRadius::ZERO, p.ok);
+    }
     let hov = resp.hovered() && enabled;
     if hov { ui.painter().rect_filled(r.shrink2(vec2(6.0, 1.0)), CornerRadius::same(5), p.hover); }
     let col = if enabled { p.text } else { p.dim };
     icons::paint(ui.painter(), pos2(r.left() + 30.0, r.center().y), 6.5, ic, if enabled { p.accent } else { p.dim });
-    ui.painter().text(pos2(r.left() + 48.0, r.center().y), Align2::LEFT_CENTER, label, FontId::proportional(14.0), col);
     // the stages that have an "Explain this step" icon keep their state mark (check, cross, spinner) a little further left, so the two do not overlap
-    let c = pos2(r.right() - if step_key_of_label(label).is_some() { 36.0 } else { 16.0 }, r.center().y);
+    let help = step_key_of_label(label).is_some();
+    let c = pos2(r.right() - if help { 36.0 } else { 16.0 }, r.center().y);
+    // review F2: in a narrow pane the name ends with an ellipsis before the marks; the tooltip then starts with the full name
+    let marked = running || matches!(state, Some(Some(_)));
+    let next = next && !marked;
+    let end = if marked { c.x - 9.0 } else if next { c.x - 26.0 } else if help { r.right() - 26.0 } else { r.right() - 6.0 };
+    let (g, cut) = one_line(ui, label, 14.0, col, end - r.left() - 48.0);
+    ui.painter().galley(pos2(r.left() + 48.0, r.center().y - g.size().y * 0.5), g, col);
+    if next { ui.painter().text(pos2(c.x + 7.0, c.y), Align2::RIGHT_CENTER, "next", FontId::proportional(11.5), p.ok); }
     if running { egui::Spinner::new().size(14.0).color(p.accent).paint_at(ui, Rect::from_center_size(c, vec2(14.0, 14.0))); }
     else if let Some(st) = state { match st { Some(true) => icons::paint(ui.painter(), c, 5.0, Icon::Check, p.ok), Some(false) => icons::paint(ui.painter(), c, 5.0, Icon::Close, p.err), None => {} } }
     // "Explain this step" (GS-12): a small info icon on the stages of the flow; its own hit area lies on top of the row, so a click on it does not run the step
@@ -1355,60 +1549,91 @@ fn flow_row(ui: &mut Ui, s: &Shell, ic: Icon, label: &str, state: Option<Option<
         icons::paint(ui.painter(), ir.center(), 5.5, Icon::Info, if hr.hovered() { p.accent } else { p.dim });
         if hr.clicked() { ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(STEP_HELP_ID), key.to_string())); ui.ctx().request_repaint(); return false; }
     }
-    let resp = resp.on_hover_text(tip);
+    let resp = if cut { resp.on_hover_text(format!("{label}\n{tip}")) } else { resp.on_hover_text(tip) };
     resp.clicked()
 }
 
+/// `text` in one line of at most `w` points, with an ellipsis when it is longer (then the second value is true).
+fn one_line(ui: &Ui, text: &str, size: f32, col: Color32, w: f32) -> (std::sync::Arc<egui::Galley>, bool) {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), FontId::proportional(size), col);
+    job.wrap = egui::text::TextWrapping { max_width: w.max(12.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
+    let g = ui.painter().layout_job(job);
+    let cut = g.elided;
+    (g, cut)
+}
+
+/// SIMILERA Web: the steps that need a program of the desktop version, in one folded section at the end of the Flow Navigator.
+fn web_only_rows(ui: &mut Ui, s: &mut Shell) {
+    let rows: [(Icon, &str, &str, Act); 8] = [
+        (Icon::Check, "Check Design (Lint)", "Pre-synthesis checks: latches, logic loops, multiple drivers, width and case warnings", Act::Lint),
+        (Icon::Schem, "Show Schematic", "Block diagram of the RTL design from Yosys", Act::Schematic),
+        (Icon::Gate, "Run Synthesis", "Synthesize the design for the project's part", Act::Run(Step::Synth)),
+        (Icon::Play, "Simulate Mapped Netlist", "The testbench on the RTL and on the netlist Yosys makes from it", Act::SimNet(None)),
+        (Icon::Route, "Run Implementation", "Place and route", Act::Run(Step::Impl)),
+        (Icon::Chip, "Device View", "Where the implemented design sits on the device", Act::Device),
+        (Icon::Bits, "Generate Bitstream", "Write the file that is loaded into the FPGA", Act::Run(Step::Bit)),
+        (Icon::Plug, "Program Device", "Load the bitstream into the board", Act::Hw(hardware::Job::Program)),
+    ];
+    for (ic, label, tip, act) in rows { if let Some(a) = flow_act(ui, s, ic, label, None, false, true, tip, act) { s.acts.push(a); } }
+}
+
+/// The Flow Navigator (2.0.0 phase 9c): the steps of a lab in their order, everything else under More; the step to do next is marked.
 fn flow_nav(ui: &mut Ui, s: &mut Shell) {
     let p = s.p;
     let busy = s.busy();
+    s.next = s.next_step();
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        ui.add_space(4.0);
-        let titles = ["PROJECT MANAGER", "SIMULATION", "RTL ANALYSIS", "SYNTHESIS", "IMPLEMENTATION", "PROGRAM AND DEBUG"];
+        ui.add_space(2.0);
+        let titles = ["PROJECT", "SIMULATE", "BUILD", "LOAD", "MORE", "DESKTOP VERSION ONLY"];
         for k in 0..titles.len() {
+            // in a browser the steps without a tool are together in the last section, folded at first; on the desktop there is no such section
+            if web::WEB { if k == 2 || k == 3 { continue; } } else if k == 5 { continue; }
             let mut open = s.sec_open[k];
             section_header(ui, &p, &mut open, titles[k]);
             s.sec_open[k] = open;
             if !open { continue; }
             match k {
                 0 => {
-                    if flow_item(ui, s, Icon::Gear, "Edit Project", None, false, true, "The project's files, top modules, board, part, pack and constraints, in a wizard; nothing is written until Apply") { s.acts.push(Act::EditProject); }
-                    if flow_item(ui, s, Icon::Gear, "Project Settings", None, false, true, "This project's limits, saved in similera.proj: VCD sizes, simulation time, run retention (the structure is in Edit Project)") { s.acts.push(Act::Settings(Some(Section::Project))); }
+                    if flow_item(ui, s, Icon::Pencil, "Edit Project", None, false, true, "The project's files, top modules, board, part, pack and constraints; nothing is written until Save") { s.acts.push(Act::EditProject); }
                     if flow_item(ui, s, Icon::Plus, "Add Sources", None, false, true, "Create a new design source in the project folder") { s.acts.push(Act::AddSource); }
-                    if flow_item(ui, s, Icon::Braces, "Language Templates", None, false, true, "Insert a code template into the open file") { s.acts.push(Act::Templates); }
-                    if flow_item(ui, s, Icon::Chip, "Pin Assignment", None, false, true, "Assign the ports of the top module to the pins of the board and write the constraints file") { s.acts.push(Act::Pins); }
+                    if flow_item(ui, s, Icon::Pin, "Pin Assignment", None, false, true, "Assign the ports of the top module to the pins of the board and write the constraints file") { s.acts.push(Act::Pins); }
                 }
                 1 => {
                     let r = s.running == Some(Step::Sim); if flow_item(ui, s, Icon::Play, "Run Simulation", Some(s.state[0]), r, !busy, "Compile and run the testbench with the bundled simulator (F5)") { s.acts.push(Act::Run(Step::Sim)); }
-                    if flow_item(ui, s, Icon::Chip, "Board Simulation", None, false, true, "Drawing of the project's board: hover a part for its pin and I/O standard") { s.acts.push(Act::Board); }
                     let r = s.running == Some(Step::Vwf); if flow_item(ui, s, Icon::Wave, "Waveform Simulation", Some(s.state[4]), r, !busy, "Drive the design from the drawn waveform and fill the output traces") { s.acts.push(Act::Run(Step::Vwf)); }
-                    if flow_item(ui, s, Icon::Bars, "Memory", None, false, true, "The words of the design's memories in the last simulation, at the time of the Simulation view's cursor") { s.acts.push(Act::Mem); }
-                    if flow_item(ui, s, Icon::Bars, "Coverage", None, false, true, "Toggle coverage of the last simulation: which bits of the design the testbench never moved") { s.acts.push(Act::Cov); }
+                    if flow_item(ui, s, Icon::Board, "Board Simulation", None, false, true, "Drawing of the project's board: hover a part for its pin and I/O standard") { s.acts.push(Act::Board); }
+                    if flow_item(ui, s, Icon::Holes, "Breadboard", None, false, true, "Parts and coloured wires on a breadboard, beside your board or alone with 74-series chips: checked, simulated, and turned into the pin file") { s.acts.push(Act::Bread); }
                 }
                 2 => {
                     if let Some(a) = flow_act(ui, s, Icon::Check, "Check Design (Lint)", None, false, !busy, "Pre-synthesis checks: latches, logic loops, multiple drivers, width and case warnings; the findings appear in Messages", Act::Lint) { s.acts.push(a); }
-                    if let Some(a) = flow_act(ui, s, Icon::Schem, "Show Schematic", None, false, !busy, "Block diagram of the RTL design from Yosys: modules and the connections between them; click a box for its source line", Act::Schematic) { s.acts.push(a); }
-                    if flow_item(ui, s, Icon::Schem, "State Machines", None, false, true, "The state machines of the design read from its sources: states, transitions and their conditions, as a diagram and a table") { s.acts.push(Act::Fsm); }
+                    let r = s.running == Some(Step::Synth); if let Some(a) = flow_act(ui, s, Icon::Gate, "Run Synthesis", Some(s.nav_state(1, Step::Synth)), r, !busy, &s.nav_tip("Synthesize the design for the project's part (F6)", Step::Synth), Act::Run(Step::Synth)) { s.acts.push(a); }
+                    let r = s.running == Some(Step::Impl); if let Some(a) = flow_act(ui, s, Icon::Route, "Run Implementation", Some(s.nav_state(2, Step::Impl)), r, !busy, &s.nav_tip("Place and route; runs synthesis first if needed (F7)", Step::Impl), Act::Run(Step::Impl)) { s.acts.push(a); }
+                    let r = s.running == Some(Step::Bit); if let Some(a) = flow_act(ui, s, Icon::Bits, "Generate Bitstream", Some(s.nav_state(3, Step::Bit)), r, !busy, &s.nav_tip("Write the bitstream; runs earlier steps first if needed (F8)", Step::Bit), Act::Run(Step::Bit)) { s.acts.push(a); }
                 }
                 3 => {
-                    let r = s.running == Some(Step::Synth); if let Some(a) = flow_act(ui, s, Icon::Play, "Run Synthesis", Some(s.nav_state(1, Step::Synth)), r, !busy, &s.nav_tip("Synthesize the design for the project's part (F6)", Step::Synth), Act::Run(Step::Synth)) { s.acts.push(a); }
-                    if let Some(a) = flow_act(ui, s, Icon::Play, "Simulate Mapped Netlist", None, false, !busy, "Post-synthesis functional simulation: the testbench on the RTL and on the netlist Yosys makes from it, compared at the clock edges (no delays)", Act::SimNet(None)) { s.acts.push(a); }
+                    let off = no_load_tip(&s.proj.part);
+                    if flow_item(ui, s, Icon::Plug, "Program Device", None, false, off.is_none(), off.as_deref().unwrap_or("Detect the board and load the bitstream into its SRAM (Hardware Manager)")) { s.acts.push(Act::Hardware); }
                 }
                 4 => {
-                    let r = s.running == Some(Step::Impl);
-                    if let Some(a) = flow_act(ui, s, Icon::Play, "Run Implementation", Some(s.nav_state(2, Step::Impl)), r, !busy, &s.nav_tip("Place and route; runs synthesis first if needed (F7)", Step::Impl), Act::Run(Step::Impl)) { s.acts.push(a); }
-                    if flow_item(ui, s, Icon::Bars, "Reports", None, false, true, "Utilization and timing of the last implementation") { s.acts.push(Act::ShowReports); }
-                if flow_item(ui, s, Icon::Bars, "Timing Constraints", None, false, true, "The clocks of the constraints file with their periods, every timing command and what the open-source flow does with it, and what the last run's timing rests on") { s.acts.push(Act::Timing); }
-                if let Some(a) = flow_act(ui, s, Icon::Chip, "Device View", None, false, true, "Where the implemented design sits on the device: the tiles it uses, coloured by resource type or by design file", Act::Device) { s.acts.push(a); }
+                    if flow_item(ui, s, Icon::Sliders, "Project Settings", None, false, true, "This project's limits, saved in similera.proj: VCD sizes, simulation time, run retention (the structure is in Edit Project)") { s.acts.push(Act::Settings(Some(Section::Project))); }
+                    if flow_item(ui, s, Icon::Braces, "Language Templates", None, false, true, "Insert a code template into the open file") { s.acts.push(Act::Templates); }
+                    if flow_item(ui, s, Icon::Mem, "Memory", None, false, true, "The words of the design's memories in the last simulation, at the time of the Simulation view's cursor") { s.acts.push(Act::Mem); }
+                    if flow_item(ui, s, Icon::Cover, "Coverage", None, false, true, "Toggle coverage of the last simulation: which bits of the design the testbench never moved") { s.acts.push(Act::Cov); }
+                    if flow_item(ui, s, Icon::Table, "Truth Table", None, false, true, "The truth table of a module without memory, the Karnaugh map of each output and a simplified formula") { s.acts.push(Act::Truth); }
+                    if flow_item(ui, s, Icon::Schem, "State Machines", None, false, true, "The state machines of the design read from its sources: states, transitions and their conditions, as a diagram and a table") { s.acts.push(Act::Fsm); }
+                    if !web::WEB {
+                        if let Some(a) = flow_act(ui, s, Icon::Schem, "Show Schematic", None, false, !busy, "Block diagram of the RTL design from Yosys: modules and the connections between them; click a box for its source line", Act::Schematic) { s.acts.push(a); }
+                        if let Some(a) = flow_act(ui, s, Icon::Play, "Simulate Mapped Netlist", None, false, !busy, "Post-synthesis functional simulation: the testbench on the RTL and on the netlist Yosys makes from it, compared at the clock edges (no delays)", Act::SimNet(None)) { s.acts.push(a); }
+                    }
+                    if flow_item(ui, s, Icon::Doc, "Reports", None, false, true, "Utilization and timing of the last implementation") { s.acts.push(Act::ShowReports); }
+                    if flow_item(ui, s, Icon::Clock, "Timing Constraints", None, false, true, "The clocks of the constraints file with their periods, every timing command and what the open-source flow does with it, and what the last run's timing rests on") { s.acts.push(Act::Timing); }
+                    let nd = no_device_view(&s.proj.part);
+                    if !web::WEB { if let Some(a) = flow_act(ui, s, Icon::Chip, "Device View", None, false, nd.is_none(), nd.unwrap_or("Where the implemented design sits on the device: the tiles it uses, coloured by resource type or by design file"), Act::Device) { s.acts.push(a); } }
                 }
-                _ => {
-                    let r = s.running == Some(Step::Bit);
-                    if let Some(a) = flow_act(ui, s, Icon::Bits, "Generate Bitstream", Some(s.nav_state(3, Step::Bit)), r, !busy, &s.nav_tip("Write the bitstream; runs earlier steps first if needed (F8)", Step::Bit), Act::Run(Step::Bit)) { s.acts.push(a); }
-                    if flow_item(ui, s, Icon::Plug, "Program Device", None, false, true, "Detect the board and load the bitstream into its SRAM (Hardware Manager)") { s.acts.push(Act::Hardware); }
-                }
+                _ => web_only_rows(ui, s),
             }
-            ui.add_space(4.0);
+            ui.add_space(2.0);
         }
     });
 }
@@ -1424,8 +1649,21 @@ fn tree_row(ui: &mut Ui, p: &Palette, indent: f32, ic: Icon, icol: Color32, labe
     resp
 }
 
+/// The findings of the last run or check in file `name`: (errors, warnings), the line to go to and a text for the tooltip. A line counts once.
+fn file_findings(s: &Shell, name: &str) -> Option<(usize, usize, usize, String)> {
+    let mut lines: std::collections::BTreeMap<usize, (bool, String)> = Default::default();
+    let mut add = |l: usize, error: bool, t: String| { let e = lines.entry(l).or_default(); e.0 |= error; if e.1.is_empty() { e.1 = t; } };
+    if s.cfg.live_check { for m in s.live.marks.iter().filter(|m| m.file == name && m.sev != similera_core::messages::Sev::Info) { add(m.line, m.sev == similera_core::messages::Sev::Error, m.text.clone()); } }
+    for m in s.markers.iter().filter(|m| m.0 == name && m.2 != Sev::Info) { add(m.1, m.2 == Sev::Error, String::new()); }
+    let e = lines.values().filter(|x| x.0).count();
+    let first = lines.iter().find(|x| x.1.0 || e == 0)?;
+    let list: Vec<String> = lines.iter().filter(|x| x.1.0 || e == 0).take(4).map(|(l, x)| if x.1.is_empty() { format!("line {l}") } else { format!("line {l}: {}", x.1) }).collect();
+    Some((e, lines.len() - e, *first.0, list.join("\n")))
+}
+
 fn sources_panel(ui: &mut Ui, s: &mut Shell) {
     let p = s.p;
+    let (xdc_used, sim_used) = (s.proj.xdc_used(), s.proj.sim_top_used());
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         ui.add_space(4.0);
@@ -1434,19 +1672,36 @@ fn sources_panel(ui: &mut Ui, s: &mut Shell) {
             let in_group = |k: Kind| k == *kind || (*kind == Kind::Design && k == Kind::Schematic);
             let n = s.proj.docs.iter().filter(|d| in_group(d.kind)).count();
             let mut open = s.src_open[k];
-            section_header(ui, &p, &mut open, &format!("{}  ({})", title.to_uppercase(), n));
+            section_header(ui, &p, &mut open, &format!("{}  ({})", title.to_uppercase(), n)).context_menu(|ui| src_group_menu(ui, s));
             s.src_open[k] = open;
             if !open { continue; }
             for i in 0..s.proj.docs.len() {
                 if !in_group(s.proj.docs[i].kind) { continue; }
                 let (ic, col) = match s.proj.docs[i].kind { Kind::Design => (Icon::Doc, p.info), Kind::Constraint => (Icon::Doc, p.warn), Kind::Sim => (Icon::Doc, p.ok), Kind::Schematic => (Icon::Doc, p.accent) };
                 let is_top = s.proj.is_top_doc(i);
-                let extra = if is_top { Some(("top", p.accent)) } else { None };
+                // the testbench and the constraints file in use are marked when there is a choice
+                let mark = match s.proj.docs[i].kind {
+                    Kind::Constraint if n > 1 && xdc_used.as_ref() == Some(&s.proj.docs[i].name) => Some("in use"),
+                    Kind::Sim if n > 1 && sim_used.as_ref().is_some_and(|m| project::module_names(&s.proj.docs[i].text).contains(m)) => Some("simulation top"),
+                    _ => None,
+                };
+                let extra = if is_top { Some(("top", p.accent)) } else { mark.map(|m| (m, p.dim)) };
                 let name = format!("{}{}", s.proj.docs[i].name, if s.modified(i) { " \u{2022}" } else { "" });
                 let r = tree_row(ui, &p, 14.0, ic, col, &name, s.sel_src == i, extra);
             guide::anchor(ui.ctx(), || format!("src:{}", s.proj.docs[i].name), r.rect);
                 if is_top { icons::paint(ui.painter(), pos2(r.rect.right() - 16.0, r.rect.center().y), 5.5, Icon::Top, p.accent); }
-                if r.clicked() { s.sel_src = i; }
+                if let Some((e, w, line, tip)) = file_findings(s, &s.proj.docs[i].name) {
+                    let (n, what, ic, col) = if e > 0 { (e, "error", Icon::Error, p.err) } else { (w, "warning", Icon::Warn, p.warn) };
+                    let b = Rect::from_center_size(pos2(r.rect.right() - 46.0, r.rect.center().y), vec2(34.0, 21.0));
+                    let m = ui.interact(b, r.id.with("findings"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                    let words = format!("{n} {what}{} in {}", if n == 1 { "" } else { "s" }, s.proj.docs[i].name);
+                    a11y::name(&m, &words, true);
+                    ui.painter().rect_filled(b, CornerRadius::same(4), if m.hovered() { p.hover } else if s.sel_src == i { p.accent_soft } else { p.panel });
+                    icons::paint(ui.painter(), pos2(b.left() + 10.0, b.center().y), 5.5, ic, col);
+                    ui.painter().text(pos2(b.left() + 19.0, b.center().y), Align2::LEFT_CENTER, n.to_string(), FontId::proportional(12.5), col);
+                    if m.on_hover_text(format!("{words}\n{tip}\n\nClick: go to line {line}")).clicked() { s.acts.push(Act::JumpKeep(s.proj.docs[i].name.clone(), line)); }
+                }
+                if r.clicked() { s.sel_src = i; if s.one_pane { s.acts.push(Act::Open(i)); } }
                 if r.double_clicked() { s.dbg_dbl += 1; s.acts.push(Act::Open(i)); }
                 r.context_menu(|ui| {
                     if ui.button("Open").clicked() { s.acts.push(Act::Open(i)); ui.close(); }
@@ -1458,11 +1713,22 @@ fn sources_panel(ui: &mut Ui, s: &mut Shell) {
                         }
                     }
                     if s.proj.docs[i].kind == Kind::Schematic && ui.button("Simulate Schematic").on_hover_text("check it, write its Verilog and simulate it in the waveform editor").clicked() { s.acts.push(Act::SimSchematic(i)); ui.close(); }
+                    if let Some(c) = ui_srcmenu::file_items(ui, &s.proj, i) { s.acts.push(Act::Src(c)); }
                 });
             }
             ui.add_space(4.0);
         }
+        // the empty area under the files has the menu of the group titles
+        let (_, r) = ui.allocate_exact_size(vec2(ui.available_width(), ui.available_height().max(40.0)), Sense::click());
+        r.context_menu(|ui| src_group_menu(ui, s));
     });
+}
+
+fn src_group_menu(ui: &mut Ui, s: &mut Shell) {
+    if project_disabled_reason(&s.proj).is_some() { ui.label("No project is open"); return; }
+    let (add, c) = ui_srcmenu::group_items(ui, &s.proj);
+    if add { s.acts.push(Act::AddSource); }
+    if let Some(c) = c { s.acts.push(Act::Src(c)); }
 }
 
 fn properties_panel(ui: &mut Ui, s: &mut Shell) {
@@ -1474,7 +1740,7 @@ fn properties_panel(ui: &mut Ui, s: &mut Shell) {
     let rows: Vec<(&str, String)> = vec![
         ("Name", d.name.clone()),
         ("Type", match d.kind { Kind::Design => "Design source".into(), Kind::Constraint => "Constraints".into(), Kind::Sim => "Simulation source".into(), Kind::Schematic => "Schematic".into() }),
-        ("Language", match (d.lang, d.name.ends_with(".sv")) { (Lang::Xdc, _) => "XDC (constraints)".into(), (Lang::Schematic, _) => "SIMILERA schematic (.simsch)".into(), (_, true) => "SystemVerilog".into(), _ => "Verilog".into() }),
+        ("Language", match (d.lang, d.name.ends_with(".sv")) { (Lang::Xdc, _) if !d.name.to_ascii_lowercase().ends_with(".xdc") => format!("Pin file (.{})", d.name.rsplit('.').next().unwrap_or("")), (Lang::Xdc, _) => "XDC (constraints)".into(), (Lang::Schematic, _) => "SIMILERA schematic (.simsch)".into(), (_, true) => "SystemVerilog".into(), _ => "Verilog".into() }),
         ("Location", d.path.display().to_string()),
         ("Size", format!("{} lines, {} bytes", lines, d.text.len())),
         ("Modules", if d.kind == Kind::Schematic { similera_core::simsch::parse(&d.text).map(|x| x.module).unwrap_or_else(|_| "-".into()) } else { let m = project::module_names(&d.text); if m.is_empty() { "-".into() } else { m.join(", ") } }),
@@ -1521,6 +1787,72 @@ fn editor_keys(ctx: &egui::Context, id: egui::Id, text: &mut String) -> bool {
     st.store(ctx, id);
     push_undo(ctx, id, &old_text, (a, b));
     true
+}
+
+/// R2: Ctrl+/ (comment) and Ctrl+Space (complete the word), and the keys of the open list of completions. Before `editor_keys`, so that Enter and
+/// Tab take the chosen name while the list is open. Returns true if the text changed.
+fn editor_tool_keys(ctx: &egui::Context, id: egui::Id, s: &mut Shell, i: usize, view: u8) -> bool {
+    let here = s.compl.as_ref().map_or(false, |c| c.view == (i, view));
+    if !ctx.memory(|m| m.has_focus(id)) {
+        if here {
+            // Esc closes the list and leaves the keyboard with the text; a click on the list is handled where it is drawn
+            let esc = ctx.input(|x| x.key_pressed(egui::Key::Escape));
+            let over = ctx.input(|x| x.pointer.interact_pos()).map_or(false, |q| s.compl.as_ref().unwrap().rect.contains(q));
+            if esc { ctx.memory_mut(|m| m.request_focus(id)); }
+            if esc || !over { s.compl = None; }
+        }
+        return false;
+    }
+    let none = egui::Modifiers::NONE;
+    let (slash, space) = ctx.input_mut(|x| (x.consume_key(egui::Modifiers::COMMAND, egui::Key::Slash), x.consume_key(egui::Modifiers::COMMAND, egui::Key::Space)));
+    if !(slash || space || here) { return false; }
+    let mut st = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+    let len = s.proj.docs[i].text.chars().count();
+    let (a, b) = st.cursor.char_range().map_or((len, len), |r| (r.secondary.index.0, r.primary.index.0));
+    if slash {
+        s.compl = None;
+        let mark = edit_tools::mark_of(&s.proj.docs[i].name);
+        let text = &mut s.proj.docs[i].text;
+        let old = text.clone();
+        let (na, nb) = edit_tools::toggle_comment(text, a, b, mark);
+        if *text == old { return false; }
+        st.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(na), egui::text::CCursor::new(nb))));
+        st.store(ctx, id);
+        push_undo(ctx, id, &old, (a, b));
+        return true;
+    }
+    if space {
+        let items = s.completions(i, b);
+        match items.len() {
+            0 => { s.compl = None; s.toast(Sev::Info, "No name or keyword begins like this word"); }
+            1 => { s.compl = None; complete_with(ctx, id, &mut s.proj.docs[i].text, b, &items[0]); return true; }
+            _ => s.compl = Some(Compl { view: (i, view), items, sel: 0, rect: Rect::NOTHING }),
+        }
+        return false;
+    }
+    let (up, down, take) = ctx.input_mut(|x| (x.consume_key(none, egui::Key::ArrowUp), x.consume_key(none, egui::Key::ArrowDown), x.consume_key(none, egui::Key::Enter) | x.consume_key(none, egui::Key::Tab)));
+    let Some(c) = &mut s.compl else { return false };
+    let n = c.items.len().max(1);
+    if down { c.sel = (c.sel + 1) % n; }
+    if up { c.sel = (c.sel + n - 1) % n; }
+    if !take { return false; }
+    let item = c.items.get(c.sel).cloned();
+    s.compl = None;
+    match item { Some(t) => { complete_with(ctx, id, &mut s.proj.docs[i].text, b, &t); true } None => false }
+}
+
+/// Puts `item` in the place of the word that ends at `caret`; one step of Undo; the keyboard stays in the text.
+fn complete_with(ctx: &egui::Context, id: egui::Id, text: &mut String, caret: usize, item: &str) {
+    let (at, _) = edit_tools::word_before(text, caret);
+    let old = text.clone();
+    let c: Vec<char> = old.chars().collect();
+    let end = caret.min(c.len());
+    *text = c[..at].iter().collect::<String>() + item + &c[end..].iter().collect::<String>();
+    let mut st = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+    st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(at + item.chars().count()))));
+    st.store(ctx, id);
+    push_undo(ctx, id, &old, (caret, caret));
+    ctx.memory_mut(|m| m.request_focus(id));
 }
 
 /// The editor tab of a schematic document (GS-18 S4): the schematic editor of `ui_simsch`. After each finished edit the document's text becomes the
@@ -1582,13 +1914,16 @@ fn simsch_panel(ui: &mut Ui, s: &mut Shell, i: usize) {
     }
 }
 
+/// The widget id of view `view` of document `i`; egui keeps the cursor and the undo history under it.
+fn ed_id(i: usize, view: u8) -> egui::Id { if view == 0 { egui::Id::new(("ed", i)) } else { egui::Id::new(("ed", i, view)) } }
+
 /// One view of document `i` (`view` 0 is the first view, `Tab::Editor(i)`; 1 and up are `Tab::EditorView(i, view)`, GS-15). All views of a document edit the same
 /// text (`Project.docs[i].text`); each has its own scroll position and cursor (its own widget id) and, through `UndoShare`, the document's one undo history.
 fn editor_panel(ui: &mut Ui, s: &mut Shell, i: usize, view: u8) {
     let p = s.p;
     let lang = s.proj.docs[i].lang;
     let name = s.proj.docs[i].name.clone();
-    let id = if view == 0 { egui::Id::new(("ed", i)) } else { egui::Id::new(("ed", i, view)) };
+    let id = ed_id(i, view);
     let ctx = ui.ctx().clone();
     // The views are numbered by document, and the numbers mean other files after another project was opened or the list of files changed. egui keeps
     // the undo history with the view: without this, Ctrl+Z put the text of the earlier file into this one.
@@ -1617,6 +1952,7 @@ fn editor_panel(ui: &mut Ui, s: &mut Shell, i: usize, view: u8) {
                 if (wave::tool_button(ui, &p, Icon::Down, false, "Next match (Enter)") || enter) && !m.is_empty() { s.find.idx = (s.find.idx + 1) % m.len(); jump = Some(m[s.find.idx]); }
                 if wave::tool_button(ui, &p, Icon::Up, false, "Previous match") && !m.is_empty() { s.find.idx = (s.find.idx + m.len() - 1) % m.len(); jump = Some(m[s.find.idx]); }
                 if wave::tool_toggle(ui, &p, "Replace", s.find.replace, "Show the replace field (Ctrl+H)") { s.find.replace = !s.find.replace; }
+                if wave::tool_toggle(ui, &p, "All files", s.find.all, "List the matches in all files of the project (Ctrl+Shift+F)") { s.find.all = !s.find.all; }
                 if wave::tool_button(ui, &p, Icon::Close, false, "Close (Esc)") { s.find.open = false; }
             });
             if s.find.replace {
@@ -1635,8 +1971,48 @@ fn editor_panel(ui: &mut Ui, s: &mut Shell, i: usize, view: u8) {
                     }
                 });
             }
+            if s.find.all && !s.find.text.is_empty() {
+                const MAX: usize = 200;
+                let docs: Vec<(String, &str)> = s.proj.docs.iter().filter(|d| d.kind != Kind::Schematic).map(|d| (d.name.clone(), d.text.as_str())).collect();
+                let hits = edit_tools::find_in(&docs.iter().map(|d| d.1).collect::<Vec<_>>(), &s.find.text, MAX);
+                let files = hits.iter().map(|h| h.doc).collect::<std::collections::BTreeSet<_>>().len();
+                ui.label(RichText::new(if hits.is_empty() { "No match in any file".to_string() } else { format!("{}{} in {}", if hits.len() >= MAX { "first " } else { "" }, count_of(hits.len(), "line"), count_of(files, "file")) }).size(12.5).color(p.dim));
+                let mut go = None;
+                egui::ScrollArea::vertical().id_salt("find_all").max_height(150.0).auto_shrink([false, true]).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for h in &hits {
+                        let mut job = egui::text::LayoutJob::default();
+                        job.append(&format!("{}:{}  ", docs[h.doc].0, h.line), 0.0, egui::TextFormat { font_id: fonts::mono(12.5), color: p.accent, ..Default::default() });
+                        job.append(h.text.trim(), 0.0, egui::TextFormat { font_id: fonts::mono(12.5), color: p.text, ..Default::default() });
+                        if ui.add(egui::Button::new(job).frame(false).truncate()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { go = Some((docs[h.doc].0.clone(), h.line, h.col + 1)); }
+                    }
+                });
+                if let Some((f, l, c)) = go { s.find.goto_col = Some(c); s.acts.push(Act::Jump(f, l)); }
+            }
         });
         ui.painter().hline(ui.min_rect().x_range(), ui.min_rect().bottom(), Stroke::new(1.0, p.border));
+    }
+    // the "Go to line" bar (Ctrl+G)
+    if s.find.goto && mine {
+        egui::Frame::new().fill(p.raised).inner_margin(Margin::symmetric(8, 5)).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let n = s.proj.docs[i].text.split('\n').count();
+                let l = ui.label("Go to line");
+                let r = ui.add(egui::TextEdit::singleline(&mut s.find.goto_text).id(egui::Id::new("goto_text")).desired_width(90.0).hint_text(format!("1 to {n}"))).labelled_by(l.id);
+                let (enter, esc) = ui.input(|x| (x.key_pressed(egui::Key::Enter), x.key_pressed(egui::Key::Escape)));
+                if !r.has_focus() && !r.lost_focus() { r.request_focus(); }
+                let to = edit_tools::parse_goto(&s.find.goto_text, n);
+                if (wave::chip_button(ui, &p, "Go") || (r.lost_focus() && enter)) && to.is_some() {
+                    let (line, col) = to.unwrap();
+                    // the text gets the keyboard in this frame: it must not see the Enter as a new line
+                    ui.input_mut(|x| x.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+                    s.find.goto = false; s.find.goto_col = Some(col); s.jump_view = Some((i, view)); s.jump_focus = true; s.jump = Some((i, line));
+                }
+                if to.is_none() && !s.find.goto_text.trim().is_empty() { ui.label(RichText::new("a line number, for example 12").color(p.warn)); }
+                if wave::tool_button(ui, &p, Icon::Close, false, "Close (Esc)") || esc { s.find.goto = false; ctx.memory_mut(|m| m.request_focus(id)); }
+            });
+        });
     }
     let matches = if s.find.open { syntax::find_all(&s.proj.docs[i].text, &s.find.text) } else { vec![] };
     let cur_match = if matches.is_empty() { None } else { Some(s.find.idx % matches.len()) };
@@ -1650,7 +2026,8 @@ fn editor_panel(ui: &mut Ui, s: &mut Shell, i: usize, view: u8) {
         s.jump_view = None;
         s.active_view = (i, view);
         let text = &s.proj.docs[i].text;
-        let idx: usize = text.split('\n').take(line.saturating_sub(1)).map(|l| l.chars().count() + 1).sum();
+        let col = s.find.goto_col.take().map_or(0, |c| (c - 1).min(text.split('\n').nth(line.saturating_sub(1)).map_or(0, |l| l.chars().count())));
+        let idx: usize = text.split('\n').take(line.saturating_sub(1)).map(|l| l.chars().count() + 1).sum::<usize>() + col;
         let mut st = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
         st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(idx))));
         st.store(&ctx, id);
@@ -1659,7 +2036,9 @@ fn editor_panel(ui: &mut Ui, s: &mut Shell, i: usize, view: u8) {
         scroll_line = Some(line);
         s.jump = None;
     } }
-    let mut changed = editor_keys(&ctx, id, &mut s.proj.docs[i].text);
+    let mut changed = editor_tool_keys(&ctx, id, s, i, view);
+    changed |= editor_keys(&ctx, id, &mut s.proj.docs[i].text);
+    let mut caret_at: Option<egui::Pos2> = None;
     // a template to insert at the caret (Language Templates dialog): one change of the text, the caret ends after it, the editor gets the focus; the view the user works in takes it
     if let Some(snip) = if s.active_view == (i, view) { s.insert.take() } else { None } {
         if s.proj.docs[i].lang == Lang::Verilog {
@@ -1731,7 +2110,7 @@ fn editor_panel(ui: &mut Ui, s: &mut Shell, i: usize, view: u8) {
             } else if right_press { ctx.data_mut(|d| d.remove::<egui::text::CCursorRange>(id.with("menu_sel"))); }
             out.response.context_menu(|ui| { if let Some(v) = edit_menu(ui) { menu = Some(v); ui.close(); } });
             let cur_idx = out.cursor_range.map(|c| c.primary.index.0);
-            if let Some(cr) = out.cursor_range { chars = Some((cr.secondary.index.0, cr.primary.index.0)); }
+            if let Some(cr) = out.cursor_range { chars = Some((cr.secondary.index.0, cr.primary.index.0)); caret_at = Some(out.galley_pos + out.galley.pos_from_cursor(cr.primary).left_bottom().to_vec2()); }
             let cur_rc = cur_idx.map(|ix| row_col(&doc.text, ix)); let cur_row = cur_rc.map(|x| x.0 - 1);
             if let Some(rc) = cur_rc { caret = Some(rc); }
             let lp = out.response.ctx.layer_painter(out.response.layer_id);
@@ -1779,6 +2158,25 @@ fn editor_panel(ui: &mut Ui, s: &mut Shell, i: usize, view: u8) {
             }
         });
     });
+    // the list of completions under the caret; it follows the typing and closes when nothing fits
+    if s.compl.as_ref().map_or(false, |c| c.view == (i, view)) {
+        let at = chars.map(|c| c.1).unwrap_or(s.cur_chars.2);
+        let items = s.completions(i, at);
+        let mut take = None;
+        if items.is_empty() { s.compl = None; }
+        if let Some(c) = &mut s.compl {
+            c.items = items; c.sel = c.sel.min(c.items.len() - 1);
+            let pos = caret_at.or(ctx.data(|d| d.get_temp(id.with("compl_at")))).unwrap_or(ui.max_rect().center());
+            ctx.data_mut(|d| d.insert_temp(id.with("compl_at"), pos));
+            let r = egui::Area::new(id.with("compl")).order(egui::Order::Foreground).fixed_pos(pos).constrain(true).show(&ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    for (k, t) in c.items.iter().enumerate() { if ui.selectable_label(k == c.sel, RichText::new(t).monospace()).clicked() { take = Some(t.clone()); } }
+                });
+            });
+            c.rect = r.response.rect;
+        }
+        if let Some(t) = take { s.compl = None; complete_with(&ctx, id, &mut s.proj.docs[i].text, at, &t); changed = true; }
+    }
     if let Some(v) = menu {
         // the click on the menu took the keyboard from the text field, which drops its selection then: both are given back
         if let (Some(r), Some(mut st)) = (ctx.data(|d| d.get_temp::<egui::text::CCursorRange>(id.with("menu_sel"))), egui::text_edit::TextEditState::load(&ctx, id)) { st.cursor.set_char_range(Some(r)); st.store(&ctx, id); }
@@ -1804,6 +2202,10 @@ fn edit_menu(ui: &mut Ui) -> Option<Vec<egui::Event>> {
     if ui.add(egui::Button::new("Select All").shortcut_text("Ctrl+A")).clicked() {
         v = Some(vec![egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
     }
+    ui.separator();
+    for (t, k, key) in [("Comment or Uncomment", "Ctrl+/", egui::Key::Slash), ("Complete Word", "Ctrl+Space", egui::Key::Space)] {
+        if ui.add(egui::Button::new(t).shortcut_text(k)).clicked() { v = Some(vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]); }
+    }
     v
 }
 
@@ -1821,7 +2223,9 @@ fn tool_color(p: &Palette, t: &str) -> Color32 {
 fn output_panel(ui: &mut Ui, s: &mut Shell) {
     let p = s.p;
     egui::Frame::new().fill(p.raised).inner_margin(Margin::symmetric(8, 4)).show(ui, |ui| {
-        ui.horizontal(|ui| {
+        ui.set_min_width(ui.available_width());
+        // the row wraps: one that is wider than the pane widened the lists below it too, and their right end (times, buttons) was out of sight
+        ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             for (t, name) in [(OutTab::Messages, "Messages"), (OutTab::Consoles, "Consoles"), (OutTab::Reports, "Reports")] {
                 let sel = s.out_tab == t;
@@ -1835,14 +2239,16 @@ fn output_panel(ui: &mut Ui, s: &mut Shell) {
             }
             ui.add_space(10.0);
             if s.out_tab == OutTab::Messages { msgview::header(ui, &p, &mut s.mv, &s.msgs); }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if wave::chip_button(ui, &p, "Clear") { match s.out_tab { OutTab::Messages => { s.msgs.clear(); s.markers.clear(); s.mv.sel = None; s.run_marks.clear(); } OutTab::Consoles => s.con.clear_view(), OutTab::Reports => { s.report = None; s.cells.clear(); s.rep.clear(); } } }
-            });
+            ui.add_space(6.0);
+            if wave::chip_button(ui, &p, "Clear") { match s.out_tab { OutTab::Messages => { s.msgs.clear(); s.markers.clear(); s.mv.sel = None; s.run_marks.clear(); } OutTab::Consoles => s.con.clear_view(), OutTab::Reports => { s.report = None; s.cells.clear(); s.rep.clear(); } } }
         });
     });
     ui.painter().hline(ui.min_rect().x_range(), ui.min_rect().bottom(), Stroke::new(1.0, p.border));
     match s.out_tab {
         OutTab::Messages => {
+            if let Some((good, text, next)) = s.result_line() {
+                if msgview::result(ui, &p, good, &text, next.as_ref().map(|n| n.0)) { if let Some((_, a)) = next { s.acts.push(a); } }
+            }
             let out = msgview::list(ui, &p, &mut s.mv, &s.msgs, "");
             if let Some((f, l)) = out.jump { s.acts.push(Act::JumpKeep(f, l)); }
             if let Some(k) = out.suppress { s.suppress_add(k); }
@@ -1867,7 +2273,7 @@ fn output_panel(ui: &mut Ui, s: &mut Shell) {
 
 // -------------------------------------------------------------------------------------------------------- application shell
 
-struct App { pin_applied: Option<bool>, hold_mods: Option<egui::Modifiers>, raw_pending: Vec<egui::Event>, was_max: bool, timer: Option<(Instant, u8)>, hwnd: isize, dock: DockState<Tab>, s: Shell, demo: String, frames: u32, last_layout: String, last_save: Instant, last_state: String, last_state_at: Instant, state_file: Option<String>, inject: Option<String>, docks: docks::Docks<Tab>, overlay: Option<(docks::Side, usize)>, dock_rect: Rect, dock_dirty: u8, step_help_frame: u64, first_run_checked: bool }
+struct App { pin_applied: Option<bool>, hold_mods: Option<egui::Modifiers>, raw_pending: Vec<egui::Event>, was_max: bool, timer: Option<(Instant, u8)>, hwnd: isize, dock: DockState<Tab>, s: Shell, demo: String, frames: u32, last_layout: String, last_save: Instant, last_state: String, last_state_at: Instant, state_file: Option<String>, inject: Option<String>, docks: docks::Docks<Tab>, phone_folded: Vec<docks::Side>, overlay: Option<(docks::Side, usize)>, dock_rect: Rect, dock_dirty: u8, step_help_frame: u64, first_run_checked: bool }
 
 /// Key of the context data that carries the step whose "Explain this step" popover should open (set by the info icons, taken by `App::step_help_window`).
 pub const STEP_HELP_ID: &str = "similera_step_help";
@@ -1880,6 +2286,9 @@ fn step_key_of_label(label: &str) -> Option<&'static str> {
     })
 }
 
+/// The step explained after `key`, in the order of a lab.
+fn step_after(key: &str) -> Option<&'static str> { let k = similera_core::steps::KEYS; k.iter().position(|x| *x == key).and_then(|i| k.get(i + 1)).copied() }
+
 /// Name of the graphics adapter and its OpenGL version, from the GL context of the window (Check Environment shows it).
 fn gl_renderer(frame: &eframe::Frame) -> String {
     use eframe::glow::HasContext;
@@ -1889,16 +2298,22 @@ fn gl_renderer(frame: &eframe::Frame) -> String {
     }
 }
 
+#[cfg(test)]
 fn layout() -> DockState<Tab> {
     let mut dock = DockState::new(vec![Tab::Welcome, Tab::Waveform, Tab::SimView]);
     let surf = dock.main_surface_mut();
-    let [center, _flow] = surf.split_left(NodeIndex::root(), 0.16, vec![Tab::Flow]);
-    let [center, _sources] = surf.split_left(center, 0.2, vec![Tab::Sources]);
+    let [center, flow] = surf.split_left(NodeIndex::root(), modes::LEFT, vec![Tab::Flow]);
+    surf.split_below(flow, modes::NAV, vec![Tab::Sources]);
     // right-hand pane: Properties | Pin Assignment | Hardware (the last two are closable and re-opened from the menus)
     // (the Serial Monitor (Simulation) is not in the default layout: it comes with Board Simulation, sync_serial_tab)
     let [center, _right] = surf.split_right(center, 0.6, vec![Tab::Properties, Tab::Pins, Tab::Hardware]);
     surf.split_below(center, 0.58, vec![Tab::Output]);
     dock
+}
+
+/// The layout a project opens with (2.0.0 phase 9c, DEC-141): the mode Write without a document; the right pane is folded into its strip.
+fn fresh_layout() -> (DockState<Tab>, docks::Docks<Tab>) {
+    modes::arrange(&DockState::new(vec![Tab::Welcome, Tab::Waveform, Tab::SimView]), &docks::Docks::default(), modes::Mode::Write, modes::Need::default())
 }
 
 /// Which collapsible pane a tab belongs to.
@@ -1918,16 +2333,25 @@ const FOLD_W: f32 = 24.0;
 /// fold chevron when the pane has one.
 fn max_button_rect(leaf: Rect, bar_h: f32, fold: bool) -> Rect { let right = leaf.right() - if fold { FOLD_W } else { 0.0 }; Rect::from_min_size(pos2(right - MAX_BTN_W, leaf.top()), vec2(MAX_BTN_W, bar_h)) }
 
+/// Whether the fold chevron of a side goes on pane `r` rather than on pane `b`: the rightmost one, of a column the uppermost.
+fn fold_here(r: Rect, b: Rect) -> bool { if (r.right() - b.right()).abs() <= 1.0 { r.top() < b.top() } else { r.right() > b.right() } }
+
 fn tab_title(t: &Tab) -> String {
     match t {
         Tab::Flow => "Flow Navigator".into(), Tab::Sources => "Sources".into(), Tab::Properties => "Properties".into(), Tab::Waveform => "Waveform".into(), Tab::Output => "Output".into(),
-        Tab::Welcome => "Welcome".into(), Tab::SimView => "Simulation".into(), Tab::Pins => "Pin Assignment".into(), Tab::Hardware => "Hardware".into(), Tab::Schematic => "Schematic".into(), Tab::NetCompare => "Compare RTL vs netlist".into(), Tab::Board => "Board Simulation".into(), Tab::Serial => "Serial Monitor (Simulation)".into(), Tab::Device => "Device".into(), Tab::Fsm => "State Machines".into(), Tab::Mem => "Memory".into(), Tab::Timing => "Timing Constraints".into(), Tab::Cov => "Coverage".into(), Tab::Cause => "Cause".into(), Tab::Readme => "README.md".into(), Tab::Lab => "Lab 1".into(), Tab::LabPage => "Lab 1 (page)".into(), Tab::Editor(i) => format!("Editor {i}"), Tab::EditorView(i, n) => format!("Editor {i} [{}]", *n as usize + 1),
+        Tab::Welcome => "Welcome".into(), Tab::SimView => "Simulation".into(), Tab::Pins => "Pin Assignment".into(), Tab::Hardware => "Hardware".into(), Tab::Schematic => "Schematic".into(), Tab::NetCompare => "Compare RTL vs netlist".into(), Tab::Board => "Board Simulation".into(), Tab::Serial => "Serial Monitor (Simulation)".into(), Tab::Device => "Device".into(), Tab::Fsm => "State Machines".into(), Tab::Mem => "Memory".into(), Tab::Timing => "Timing Constraints".into(), Tab::Cov => "Coverage".into(), Tab::Cause => "Cause".into(), Tab::Readme => "README.md".into(), Tab::Lab => "Lab 1".into(), Tab::LabPage => "Lab 1 (page)".into(), Tab::Bread => "Breadboard".into(), Tab::Editor(i) => format!("Editor {i}"), Tab::EditorView(i, n) => format!("Editor {i} [{}]", *n as usize + 1),
     }
 }
 fn load_layout(ndocs: usize, project: &str) -> Option<(DockState<Tab>, docks::Docks<Tab>)> {
-    // layout2.json: the layout with the right-hand pane (the older layout.json had Properties under Sources and is not read)
-    let text = similera_core::fsx::read_to_string(config::dir().join("layout2.json")).ok()?;
+    // layout3.json: the layout with one left column (2.0.0); layout2.json belongs to 1.0.x and is left as it is
+    let text = similera_core::fsx::read_to_string(config::dir().join("layout3.json")).ok()?;
     parse_layout(&text, ndocs, project)
+}
+
+/// The mode the saved layout was arranged for (Write when the file has none).
+fn saved_mode() -> modes::Mode {
+    let text = similera_core::fsx::read_to_string(config::dir().join("layout3.json")).unwrap_or_default();
+    serde_json::from_str::<docks::Saved<Tab>>(&text).map(|x| x.mode).unwrap_or_default()
 }
 
 /// The layout of a saved file (GS-15): a layout saved for another project keeps neither its editor tabs nor the split of the central area (document numbers of another
@@ -1963,6 +2387,12 @@ mod status_short_tests {
     }
 }
 
+/// Why there is no Device View for the project's part, `None` when there is one.
+fn no_device_view(part: &str) -> Option<&'static str> { similera_core::floorplan::no_device_view(part) }
+
+/// Why Program Device is off for the project's part, `None` when it is not.
+fn no_load_tip(part: &str) -> Option<String> { if web::WEB { return None; } similera_core::hw::no_load(part).map(|w| format!("Program Device is off: {w}. The bitstream is in the project's build folder.")) }
+
 fn toolbar_btn(ui: &mut Ui, p: &Palette, ic: Icon, icol: Color32, label: &str, enabled: bool, tip: &str) -> bool {
     let g = ui.painter().layout_no_wrap(label.into(), FontId::proportional(13.5), p.text);
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 40.0, 30.0), Sense::click()); let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -1985,6 +2415,15 @@ fn vsep(ui: &mut Ui, p: &Palette) {
 const OPEN_ZIP_TITLE: &str = "Open Project from Zip";
 
 impl App {
+    /// Unpacks a project zip into a new folder under `parent` and opens it (Open Project > From zip; File > Open Project from Zip in SIMILERA
+    /// Web). True when it was unpacked; a failure is shown in the Open Project window too.
+    fn open_zip(&mut self, z: &Path, parent: &Path) -> bool {
+        match similera_core::projzip::unpack(z, parent) {
+            Ok(d) => { self.s.say(Sev::Info, "flow", format!("{} unpacked to {}", z.display(), d.display())); self.open_project(&d); true }
+            Err(e) => { self.s.say(Sev::Error, "flow", format!("Open Project from Zip: {e}")); self.s.toast(Sev::Error, e.clone()); self.s.op.err = Some(e); false }
+        }
+    }
+
     /// SIMILERA Web: files chosen in the browser's picker are written into the virtual file system where the dialog wanted them: a project zip
     /// is unpacked into the projects folder and opened; files for Add existing files / Add source files go to the uploads folder and into the
     /// wizard's list (copied into the project on Apply, as on the desktop); anything else is kept in the uploads folder. Never called on the desktop.
@@ -2000,12 +2439,9 @@ impl App {
             }
         }
         match p.title.as_str() {
-            OPEN_ZIP_TITLE => for z in paths {
-                match similera_core::projzip::unpack(&z, &config::dir().join("projects")) {
-                    Ok(d) => { let _ = similera_core::fsx::remove_file(&z); self.s.say(Sev::Info, "web", format!("{} unpacked to {}", z.display(), d.display())); self.open_project(&d); }
-                    Err(e) => { self.s.say(Sev::Error, "web", format!("Open Project from Zip: {e}")); self.s.toast(Sev::Error, e); }
-                }
-            },
+            OPEN_ZIP_TITLE => for z in paths { if self.open_zip(&z, &config::dir().join("projects")) { let _ = similera_core::fsx::remove_file(&z); } },
+            ADD_FILES_TITLE => self.src_add(&paths),
+            DROP_TITLE => self.dropped(&paths),
             "Add existing files" => for x in paths { if !self.s.ep.cur.add.contains(&x) { self.s.ep.cur.add.push(x); } },
             "Add source files" => for x in paths { if !self.s.wiz.files.contains(&x) { self.s.wiz.files.push(x); } },
             t => {
@@ -2037,14 +2473,13 @@ impl App {
         {
             ui.menu_button(RichText::new("File").color(tx), |ui| {
                 if ui.add(egui::Button::new("New Project...").shortcut_text("Ctrl+N")).clicked() { self.s.acts.push(Act::NewProject); ui.close(); }
-                if ui.add(egui::Button::new("New Board Pack...")).on_hover_text("Build a board pack from an XDC file (instructors)").clicked() { self.s.acts.push(Act::NewBoardPack); ui.close(); }
                 if ui.add(egui::Button::new("New Schematic")).on_hover_text("Draw a module from gates and flip-flops; saving it writes its Verilog into the project").clicked() { self.s.acts.push(Act::NewSchematic); ui.close(); }
                 if ui.add(egui::Button::new("Open Project...").shortcut_text("Ctrl+O")).clicked() { self.s.acts.push(Act::OpenProjectDlg); ui.close(); }
                 if self.s.cfg.lab_pc_mode && ui.button("Open Saved Project...").clicked() { self.s.acts.push(Act::OpenSaved); ui.close(); }
                 if self.s.cfg.lab_instructor && ui.button("Check Submissions (TA)...").clicked() { self.s.ta.open = true; ui.close(); }
-                ui.add_enabled_ui(!self.s.cfg.recent.is_empty(), |ui| {
+                ui.add_enabled_ui(!self.s.recents().is_empty(), |ui| {
                     ui.menu_button("Open Recent", |ui| {
-                        for r in self.s.cfg.recent.clone() { if ui.button(short_path(&r)).clicked() { self.s.acts.push(Act::OpenProject(PathBuf::from(&r))); ui.close(); } }
+                        for r in self.s.recents() { if ui.button(short_path(&r)).clicked() { self.s.acts.push(Act::OpenProject(PathBuf::from(&r))); ui.close(); } }
                     });
                 });
                 ui.separator();
@@ -2069,6 +2504,11 @@ impl App {
             ui.menu_button(RichText::new("Edit").color(tx), |ui| {
                 if ui.add(egui::Button::new("Find").shortcut_text("Ctrl+F")).clicked() { self.s.acts.push(Act::Find(false)); ui.close(); }
                 if ui.add(egui::Button::new("Find and Replace").shortcut_text("Ctrl+H")).clicked() { self.s.acts.push(Act::Find(true)); ui.close(); }
+                if ui.add(egui::Button::new("Find in All Files").shortcut_text("Ctrl+Shift+F")).clicked() { self.s.acts.push(Act::FindAll); ui.close(); }
+                if ui.add(egui::Button::new("Go to Line...").shortcut_text("Ctrl+G")).clicked() { self.s.acts.push(Act::GoTo); ui.close(); }
+                ui.separator();
+                if ui.add(egui::Button::new("Comment or Uncomment").shortcut_text("Ctrl+/")).on_hover_text("Turns the selected lines into comments, or back").clicked() { self.s.acts.push(Act::EditKey(egui::Key::Slash)); ui.close(); }
+                if ui.add(egui::Button::new("Complete Word").shortcut_text("Ctrl+Space")).on_hover_text("Offers the names and keywords that begin like the word before the cursor").clicked() { self.s.acts.push(Act::EditKey(egui::Key::Space)); ui.close(); }
                 ui.separator();
                 if ui.add(egui::Button::new("Insert Template...").shortcut_text("Ctrl+T")).clicked() { self.s.acts.push(Act::Templates); ui.close(); }
             });
@@ -2085,11 +2525,12 @@ impl App {
                 if web_tip(ui.add_enabled(!busy, egui::Button::new("Check Design (Lint)")), &Act::Lint, "Pre-synthesis checks: latches, logic loops, multiple drivers, width and case warnings; findings appear in Messages").clicked() { self.s.acts.push(Act::Lint); ui.close(); }
                 if web_tip(ui.add_enabled(!busy, egui::Button::new("Show Schematic")), &Act::Schematic, "Block diagram of the RTL design from Yosys (modules and connections); click a box for its source line").clicked() { self.s.acts.push(Act::Schematic); ui.close(); }
                 if web_tip(ui.add_enabled(!busy, egui::Button::new("Simulate Mapped Netlist")), &Act::SimNet(None), "Post-synthesis functional simulation: the testbench on the RTL and on the mapped netlist from Yosys, compared at the clock edges (no delays)").clicked() { self.s.acts.push(Act::SimNet(None)); ui.close(); }
-                if ui.button("Program Device / Hardware Manager").clicked() { self.s.acts.push(Act::Hardware); ui.close(); }
+                let off = no_load_tip(&self.s.proj.part);
+                if ui.add_enabled(off.is_none(), egui::Button::new("Program Device / Hardware Manager")).on_disabled_hover_text(off.unwrap_or_default()).clicked() { self.s.acts.push(Act::Hardware); ui.close(); }
             });
             ui.menu_button(RichText::new("Tools").color(tx), |ui| {
                 if ui.button("Settings...").on_hover_text("Application settings, saved for every project on this PC (gui.cfg)").clicked() { self.s.acts.push(Act::Settings(None)); ui.close(); }
-                if ui.button("Edit Project...").on_hover_text("The project's files, top modules, board, part, pack and constraints (nothing is written until Apply)").clicked() { self.s.acts.push(Act::EditProject); ui.close(); }
+                if ui.button("Edit Project...").on_hover_text("The project's files, top modules, board, part, pack and constraints (nothing is written until Save)").clicked() { self.s.acts.push(Act::EditProject); ui.close(); }
                 if ui.button("Project Settings...").on_hover_text("This project's limits, saved in similera.proj").clicked() { self.s.acts.push(Act::Settings(Some(Section::Project))); ui.close(); }
                 if ui.add(egui::Button::new("Language Templates").shortcut_text("Ctrl+T")).clicked() { self.s.acts.push(Act::Templates); ui.close(); }
                 let own = "Tools, chip databases, folders and the board: what is missing and what to do";
@@ -2100,6 +2541,7 @@ impl App {
                 if ui.button(if self.s.p.dark { "Light theme" } else { "Dark theme" }).clicked() { self.s.acts.push(Act::ToggleTheme); ui.close(); }
             });
             ui.menu_button(RichText::new("Window").color(tx), |ui| {
+                for m in modes::Mode::ALL { if ui.selectable_label(self.s.mode == m, format!("Layout: {}", m.name())).on_hover_text(m.tip()).clicked() { self.s.acts.push(Act::Mode(m)); ui.close(); } }
                 if ui.button("Reset Layout").clicked() { self.s.acts.push(Act::ResetLayout); ui.close(); }
                 let mx = self.s.maxed.is_some();
                 if ui.add(egui::Button::new(if mx { "Restore Panes" } else { "Maximize Pane" }).shortcut_text("Ctrl+Shift+M")).on_hover_text(if mx { "Show all panes again" } else { "Show the active tab of the focused pane alone in the main area (also: the button at the right end of a tab bar, or a double-click on a tab)" }).clicked() { self.s.acts.push(Act::MaxPane(None)); ui.close(); }
@@ -2113,8 +2555,9 @@ impl App {
                 if ui.add(egui::Button::new("Fold or unfold the Output pane").shortcut_text("Ctrl+J")).clicked() { self.s.acts.push(Act::ToggleDock(docks::Side::Bottom)); ui.close(); }
                 if ui.button("Reports").clicked() { self.s.acts.push(Act::ShowReports); ui.close(); }
                 if ui.button("Simulation results").clicked() { self.s.acts.push(Act::ShowSim); ui.close(); }
-                if ui.button("Waveform editor").clicked() { self.s.acts.push(Act::ShowWave); ui.close(); }
+                if ui.button("Waveform").clicked() { self.s.acts.push(Act::ShowWave); ui.close(); }
                 if ui.button("Board Simulation").on_hover_text("Show the Board Simulation pane: the drawing of the project's board (hover a part for its pin). Simulate in the pane runs the design on it; nothing is sent to a board.").clicked() { self.s.acts.push(Act::Board); ui.close(); }
+                if ui.button("Breadboard").on_hover_text("Parts and coloured wires on a breadboard, beside your board or alone with 74-series chips").clicked() { self.s.acts.push(Act::Bread); ui.close(); }
                 if ui.button("Serial Monitor (Simulation)").on_hover_text("Text sent to and received from the design on the board's USB-UART pins, in the board simulation").clicked() { self.s.acts.push(Act::SerialMonitor); ui.close(); }
                 ui.menu_button("Waveform cursors", |ui| {
                     if ui.add(egui::Button::new("Show or hide both").shortcut_text("K")).on_hover_text("Cursors A and B of the waveform views: the positions are kept").clicked() { self.s.acts.push(Act::WaveCursors(2)); ui.close(); }
@@ -2123,11 +2566,11 @@ impl App {
                 });
             });
             ui.menu_button(RichText::new("Help").color(tx), |ui| {
+                if ui.add(egui::Button::new("Find a Command...").shortcut_text("Ctrl+Shift+P")).on_hover_text("Type a few letters of what you want to do").clicked() { self.s.acts.push(Act::Commands); ui.close(); }
                 if ui.button("Welcome").clicked() { self.s.acts.push(Act::Welcome); ui.close(); }
                 if ui.button("Lab 1 walkthrough (guided)").on_hover_text("Steps with buttons and ticks, from the led4 example to the board").clicked() { self.s.acts.push(Act::Lab); ui.close(); }
                 if ui.button("Lab 1 walkthrough (page)").on_hover_text("The same steps as text to read").clicked() { self.s.acts.push(Act::LabPage); ui.close(); }
-                if ui.button(similera_core::livehelp::LIVE_HELP_TITLE).clicked() { self.s.acts.push(Act::LiveHelp); ui.close(); }
-                if ui.button(similera_core::drivers::USB_HELP_TITLE).clicked() { self.s.acts.push(Act::UsbHelp); ui.close(); }
+                if ui.button("Help Topics...").on_hover_text("The window, the shortcuts, each step, live board runs, the breadboard and the USB driver, with a search").clicked() { self.s.acts.push(Act::Help(self.s.help.topic)); ui.close(); }
                 if ui.button(format!("About {}", similera_core::PRODUCT)).clicked() { self.s.acts.push(Act::About); ui.close(); }
             });
         }
@@ -2143,13 +2586,14 @@ impl App {
             if toolbar_btn(ui, &p, Icon::Save, p.dim, "Save", true, "Save the open file (Ctrl+S)") { self.s.acts.push(Act::Save); }
             vsep(ui, &p);
             if toolbar_btn(ui, &p, Icon::Play, p.ok, "Run Simulation", !busy, "Compile and run the testbench (F5)") { self.s.acts.push(Act::Run(Step::Sim)); }
-            if toolbar_btn(ui, &p, Icon::Chip, p.ok, "Board Simulation", true, "Show Board Simulation: the project's board, drawn, run in the simulator; nothing is sent to a board") { self.s.acts.push(Act::Board); }
+            if toolbar_btn(ui, &p, Icon::Board, p.ok, "Board Simulation", true, "Show Board Simulation: the project's board, drawn, run in the simulator; nothing is sent to a board") { self.s.acts.push(Act::Board); }
             vsep(ui, &p);
-            if toolbar_btn(ui, &p, Icon::Gear, p.accent, "Run Synthesis", !busy, &web_tip("Yosys: synthesize for the project's part (F6)", &Act::Run(Step::Synth))) { self.s.acts.push(Act::Run(Step::Synth)); }
-            if toolbar_btn(ui, &p, Icon::Chip, p.accent, "Run Implementation", !busy, &web_tip("nextpnr: place and route (F7)", &Act::Run(Step::Impl))) { self.s.acts.push(Act::Run(Step::Impl)); }
-            if toolbar_btn(ui, &p, Icon::Bits, p.accent, "Generate Bitstream", !busy, &web_tip("fpga-as: write the bitstream (F8)", &Act::Run(Step::Bit))) { self.s.acts.push(Act::Run(Step::Bit)); }
+            if toolbar_btn(ui, &p, Icon::Gate, p.accent, "Run Synthesis", !busy, &web_tip("Yosys: synthesize for the project's part (F6)", &Act::Run(Step::Synth))) { self.s.acts.push(Act::Run(Step::Synth)); }
+            if toolbar_btn(ui, &p, Icon::Route, p.accent, "Run Implementation", !busy, &web_tip("nextpnr: place and route (F7)", &Act::Run(Step::Impl))) { self.s.acts.push(Act::Run(Step::Impl)); }
+            if toolbar_btn(ui, &p, Icon::Bits, p.accent, "Generate Bitstream", !busy, &web_tip("Write the bitstream (F8)", &Act::Run(Step::Bit))) { self.s.acts.push(Act::Run(Step::Bit)); }
             vsep(ui, &p);
-            if toolbar_btn(ui, &p, Icon::Plug, p.warn, "Program Device", true, "Detect the board and load the bitstream into SRAM (Hardware Manager)") { self.s.acts.push(Act::Hardware); }
+            let off = no_load_tip(&self.s.proj.part);
+            if toolbar_btn(ui, &p, Icon::Plug, p.warn, "Program Device", off.is_none(), off.as_deref().unwrap_or("Detect the board and load the bitstream into SRAM (Hardware Manager)")) { self.s.acts.push(Act::Hardware); }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if wave::tool_button(ui, &p, if p.dark { Icon::Sun } else { Icon::Moon }, false, "Switch between the dark and the light theme") { self.s.acts.push(Act::ToggleTheme); }
                 if self.s.cfg.split_view && wave::tool_button(ui, &p, Icon::Split, self.s.central_n >= 2, "Split view: two files, or a file and the waveform, side by side; again to merge (Ctrl+\\)") { self.s.acts.push(Act::ToggleSplit); }
@@ -2165,13 +2609,20 @@ impl App {
             ui.add_space(8.0);
             if let Some(st) = self.s.running {
                 ui.add(egui::Spinner::new().size(13.0).color(p.accent));
-                ui.label(RichText::new(format!("{} ... {:.0} s", st.title(), self.s.run_started.elapsed().as_secs_f32())).color(p.text));
+                let now = self.s.step_t0.elapsed().as_secs_f32();
+                let phase = if self.s.phase.is_empty() { String::new() } else { format!(" ({})", self.s.phase) };
+                ui.label(RichText::new(format!("{}{phase} ... {}", st.title(), stepstat::clock_text(now, self.s.step_est))).color(p.text)).on_hover_text(stepstat::estimate_tip(self.s.step_est, self.s.rest_est));
                 let total = self.s.job.as_ref().map_or(1, |j| j.total).max(1);
-                let frac = (self.s.steps_done as f32 + 0.5) / total as f32;
+                let frac = (self.s.steps_done as f32 + stepstat::part_done(now, self.s.step_est)) / total as f32;
                 ui.add(egui::ProgressBar::new(frac.min(1.0)).desired_width(130.0).desired_height(8.0).fill(p.accent));
                 ui.label(RichText::new(format!("step {} of {}", (self.s.steps_done + 1).min(total), total)).color(p.dim));
                 if wave::chip_button(ui, &p, "Cancel") { self.s.acts.push(Act::Stop); }
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+            } else if self.s.board.sim.running() {
+                // a board simulation is no flow step: the program is busy all the same
+                ui.add(egui::Spinner::new().size(13.0).color(p.accent));
+                let sim = &self.s.board.sim;
+                ui.label(RichText::new(if sim.building() { "Preparing the board simulation ..." } else if sim.live() { "Board simulation: live" } else { "Board simulation ..." }).color(p.text));
             } else {
                 icons::paint(ui.painter(), pos2(ui.cursor().left() + 7.0, ui.cursor().center().y), 4.5, Icon::Check, p.ok);
                 ui.add_space(18.0);
@@ -2199,8 +2650,10 @@ impl App {
                 }
                 let (e, w) = (self.s.count_run(Sev::Error), self.s.count_run(Sev::Warning));
                 let tip = "Messages of the latest run (all messages: Messages panel)";
-                ui.label(RichText::new(format!("{} warnings", w)).color(if w > 0 { p.warn } else { p.dim })).on_hover_text(tip);
-                ui.label(RichText::new(format!("{} errors", e)).color(if e > 0 { p.err } else { p.dim })).on_hover_text(tip);
+                ui.label(RichText::new(count_of(w, "warning")).color(if w > 0 { p.warn } else { p.dim })).on_hover_text(tip);
+                ui.label(RichText::new(count_of(e, "error")).color(if e > 0 { p.err } else { p.dim })).on_hover_text(tip);
+                // review F3: says which count this is, beside the live check of the open files
+                if ui.ctx().content_rect().width() >= 700.0 { ui.label(RichText::new("Messages:").color(p.dim)).on_hover_text(tip); }
             });
         });
     }
@@ -2228,6 +2681,28 @@ impl App {
             self.dock.push_to_focused_leaf(t);
         }
         if let Some(path) = self.dock.find_tab(&t) { let _ = self.dock.set_active_tab(path); }
+    }
+
+    /// The breadboard of a project whose board can stand beside one is shown in Board Simulation (`on`; None: the other way round); any other, for
+    /// example 74-series chips with a 5 V supply, in its own tab. True: it is the one in Board Simulation.
+    fn show_bread(&mut self, on: Option<bool>) -> bool {
+        if !self.bread_inside() { self.s.board.bread = false; self.show_central_tab(Tab::Bread); return false; }
+        self.s.board.bread = on.unwrap_or(!self.s.board.bread);
+        if self.s.maxed == Some(Tab::Bread) { self.restore_panes(); }
+        self.s.board_seen = true;
+        self.show_central_tab(Tab::Board);
+        // one drawing at a time
+        if self.dock.find_tab(&Tab::Bread).is_some() { docks::remove_tabs(&mut self.dock, &|t| *t == Tab::Bread); self.dock_dirty = 2; }
+        true
+    }
+    /// A project with a breadboard opens Board Simulation with it, also the project that is open when the program starts.
+    fn bread_at_open(&mut self) { self.s.board.bread = self.s.proj.dir.join(similera_core::breadboard::FILE).fs_is_file() && self.bread_inside(); }
+    /// Does the project's breadboard belong beside its board? Reads both.
+    fn bread_inside(&mut self) -> bool {
+        self.s.board.load_for_part(&self.s.proj.part);
+        let pack = self.s.board.parts().0.cloned();
+        self.s.bread.open(&self.s.proj, pack.as_ref());
+        self.s.board.takes_bread() && !self.s.bread.doc.board.is_empty()
     }
 
     /// Shows the Serial Monitor (Simulation): when it is closed it opens in its own leaf under the right-hand pane's tabs (Properties, Pin Assignment,
@@ -2273,7 +2748,7 @@ impl App {
         if let Some(path) = self.dock.find_tab(&t) { let _ = self.dock.set_active_tab(path); }
     }
 
-    // ---- U-8a: maximize one pane. The dock tree, `Docks` and layout2.json are never changed: while a pane is maximized the central panel skips
+    // ---- U-8a: maximize one pane. The dock tree, `Docks` and layout3.json are never changed: while a pane is maximized the central panel skips
     // DockArea and draws SIMILERA's header (title, Restore Panes) and that tab alone (`dock_ui`).
 
     /// Maximize the pane of `t` (None: the active tab of the focused pane), or restore the panes when one is maximized.
@@ -2288,11 +2763,11 @@ impl App {
     /// The active tab of every pane (a change while a pane is maximized restores the panes: the user asked to see another tab).
     fn active_tabs(&self) -> Vec<Tab> { self.dock.iter_leaves().filter_map(|(_, l)| l.tabs.get(l.active.0).copied()).collect() }
 
-    /// The saved form of the layout (layout2.json).
-    fn layout_json(&self) -> Option<String> { serde_json::to_string(&docks::Saved { dock: self.dock.clone(), docks: self.docks.clone(), project: self.s.proj.dir.display().to_string() }).ok() }
+    /// The saved form of the layout (layout3.json).
+    fn layout_json(&self) -> Option<String> { serde_json::to_string(&docks::Saved { dock: self.dock.clone(), docks: self.docks.clone(), project: self.s.proj.dir.display().to_string(), mode: self.s.mode }).ok() }
 
     fn save_layout(&mut self) {
-        if let Some(j) = self.layout_json() { if j != self.last_layout { let _ = similera_core::fsx::create_dir_all(config::dir()); let _ = similera_core::fsx::write(config::dir().join("layout2.json"), &j); self.last_layout = j; } }
+        if let Some(j) = self.layout_json() { if j != self.last_layout { let _ = similera_core::fsx::create_dir_all(config::dir()); let _ = similera_core::fsx::write(config::dir().join("layout3.json"), &j); self.last_layout = j; } }
     }
 
     /// The central area: the dock tree with a Maximize Pane button at the right end of each tab bar, or the maximized tab under its header.
@@ -2323,10 +2798,10 @@ impl App {
         }
     }
 
-    /// The panes that carry a fold chevron (`dock_controls`): for each side pane that is open, its rightmost pane.
+    /// The panes that carry a fold chevron (`dock_controls`): for each side pane that is open, its rightmost pane, of a column the uppermost.
     fn fold_leaves(&self) -> Vec<Rect> {
         docks::Side::ALL.into_iter().filter(|s| !self.docks.slot(*s).collapsed).filter_map(|side| {
-            self.dock.iter_leaves().filter(|(_, l)| l.rect.is_finite() && l.tabs.iter().any(|t| slot_of(t) == Some(side))).map(|(_, l)| l.rect).max_by(|a, b| a.right().total_cmp(&b.right()))
+            self.dock.iter_leaves().filter(|(_, l)| l.rect.is_finite() && l.tabs.iter().any(|t| slot_of(t) == Some(side))).map(|(_, l)| l.rect).reduce(|b, r| if fold_here(r, b) { r } else { b })
         }).collect()
     }
 
@@ -2365,7 +2840,7 @@ impl App {
     fn toggle_dock(&mut self, side: docks::Side) { if self.docks.slot(side).collapsed { self.expand_dock(side); } else { self.collapse_dock(side); } }
 
     fn collapse_dock(&mut self, side: docks::Side) {
-        let measure = |l: &egui_dock::LeafNode<Tab>| match side { docks::Side::Bottom => (l.rect.min.y, l.rect.height()), docks::Side::Right => (l.rect.min.y, l.rect.width()), docks::Side::Left => (l.rect.min.x, l.rect.width()) };
+        let measure = |l: &egui_dock::LeafNode<Tab>| match side { docks::Side::Bottom => (l.rect.min.y, l.rect.height()), docks::Side::Right => (l.rect.min.y, l.rect.width()), docks::Side::Left => (l.rect.min.x + l.rect.min.y * 0.001, l.rect.width()) };
         self.docks.collapse(&mut self.dock, side, &|t| slot_of(t) == Some(side), &measure);
         self.overlay = None; self.dock_dirty = 2; // the rebuilt tree has no drawn rectangles yet: do not save it before the next frames
     }
@@ -2457,7 +2932,7 @@ impl App {
                 let fixed = docviews::repair(&mut self.dock, nd) && docviews::validate(&self.dock, &self.docks, nd).is_ok();
                 if !fixed {
                     self.s.say(Sev::Warning, "flow", format!("The window layout was not valid ({why}); the default layout was restored"));
-                    self.dock = layout(); self.docks = docks::Docks::default(); self.overlay = None;
+                    self.default_layout();
                     let i = self.s.sel_src; if i < nd { let (dock, s) = (&mut self.dock, &mut self.s); s.open_doc(dock, i); }
                 }
                 self.dock_dirty = 2; ctx.request_repaint();
@@ -2500,7 +2975,7 @@ impl App {
             let mut best: Option<Rect> = None;
             for (_, l) in self.dock.iter_leaves() {
                 if !l.tabs.iter().any(|t| slot_of(t) == Some(side)) || !l.rect.is_finite() { continue; }
-                if best.map_or(true, |b| l.rect.right() > b.right()) { best = Some(l.rect); }
+                if best.map_or(true, |b| fold_here(l.rect, b)) { best = Some(l.rect); }
                 if let Some(pos) = dbl { if Rect::from_min_size(l.rect.min, vec2(l.rect.width(), 26.0)).contains(pos) { toggle = Some(side); } }
             }
             let Some(r) = best else { continue };
@@ -2529,7 +3004,8 @@ impl App {
         let p = self.s.p;
         let r = self.dock_rect;
         if !r.is_finite() || r.width() < 100.0 { return; }
-        let size = self.docks.size(side).clamp(180.0, match side { docks::Side::Bottom => r.height() * 0.85, _ => r.width() * 0.85 });
+        let phone = self.s.one_pane;
+        let size = if phone { if side == docks::Side::Bottom { r.height() } else { r.width() } } else { self.docks.size(side).clamp(180.0, match side { docks::Side::Bottom => r.height() * 0.85, _ => r.width() * 0.85 }) };
         let (pos, sz) = match side {
             docks::Side::Left => (r.left_top(), vec2(size, r.height())),
             docks::Side::Right => (pos2(r.right() - size, r.top()), vec2(size, r.height())),
@@ -2539,6 +3015,7 @@ impl App {
         let off = (1.0 - k) * size;
         let shift = match side { docks::Side::Left => vec2(-off, 0.0), docks::Side::Right => vec2(off, 0.0), docks::Side::Bottom => vec2(0.0, off) };
         let mut dock_back = false; let mut close = false;
+        let acts = self.s.acts.len();
         let mut tab_mut = tab;
         let area = egui::Area::new(egui::Id::new("dock_overlay")).order(egui::Order::Foreground).fixed_pos(pos + shift).show(ctx, |ui| {
             egui::Frame::new().fill(p.panel).stroke(Stroke::new(1.0, p.border)).shadow(egui::epaint::Shadow { offset: [0, 4], blur: 18, spread: 0, color: Color32::from_black_alpha(90) }).show(ui, |ui| {
@@ -2548,7 +3025,7 @@ impl App {
                     ui.label(RichText::new(tab_title(&tab_mut)).strong().color(p.text));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.add(egui::Button::new("x")).on_hover_text("Close the overlay (Esc)").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { close = true; }
-                        if ui.add(egui::Button::new("Dock")).on_hover_text("Fold the pane back into the layout").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { dock_back = true; }
+                        if !phone && ui.add(egui::Button::new("Dock")).on_hover_text("Fold the pane back into the layout").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { dock_back = true; }
                     });
                 });
                 ui.separator();
@@ -2558,8 +3035,10 @@ impl App {
         });
         let clicked_outside = ctx.input(|i| i.pointer.any_pressed()) && ctx.input(|i| i.pointer.interact_pos()).map_or(false, |q| {
             let strip = match side { docks::Side::Left => Rect::from_min_max(r.left_top() - vec2(docks::STRIP, 0.0), pos2(r.left(), r.bottom())), docks::Side::Right => Rect::from_min_max(pos2(r.right(), r.top()), r.right_bottom() + vec2(docks::STRIP, 0.0)), docks::Side::Bottom => Rect::from_min_max(pos2(r.left(), r.bottom()), r.right_bottom() + vec2(0.0, docks::STRIP)) };
-            !area.response.rect.contains(q) && !strip.contains(q)
+            !phone && !area.response.rect.contains(q) && !strip.contains(q)
         });
+        // on a phone a command chosen in the pane (a file, a step) shows its result in the main area
+        if phone && self.s.acts.len() > acts { close = true; }
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) || close || clicked_outside { self.overlay = None; }
         if dock_back { self.expand_dock(side); }
         if k < 1.0 { ctx.request_repaint(); }
@@ -2575,7 +3054,7 @@ impl App {
         if unsafe_dir { self.s.toast(Sev::Error, format!("Not cleared: {} is not a project folder that can be deleted", dir.display())); return; }
         // close the project first, so no editor holds its files
         self.s.proj = Project { name: "empty".into(), dir: root.clone(), part: project::PARTS[0].into(), top: String::new(), format: 0, extra: vec![], docs: vec![] };
-        self.dock = layout(); self.docks = docks::Docks::default(); self.overlay = None;
+        self.default_layout();
         self.s.after_open();
         // the TA session key stays for the next student at this PC (author 2026-12-16: entered once per PC per session)
         let key = self.s.lab.key.take();
@@ -2642,19 +3121,21 @@ impl App {
         match Project::load(path) {
             Ok(pr) => {
                 let mark = self.s.unsaved_mark();
-                if mark != 0 && mark != self.s.leave_ok { self.s.leave = Some(leave::To::Open { dir: path.to_path_buf(), readme: false, from: None }); self.s.win_open = false; return false; }
+                if mark != 0 && mark != self.s.leave_ok { self.s.leave = Some(leave::To::Open { dir: path.to_path_buf(), readme: false, from: None }); self.s.op.open = false; return false; }
                 self.s.leave_ok = 0;
+                let k = path.display().to_string(); if !self.s.opened.contains(&k) { self.s.opened.push(k); }
                 let old = std::mem::replace(&mut self.s.proj, pr).dir;
                 if old != path && old.starts_with(start_dir()) && start_used(&old) { self.s.cfg.add_recent(&old); }
                 self.s.cfg.add_recent(path); self.s.cfg.save();
-                self.dock = layout(); self.docks = docks::Docks::default(); self.overlay = None;
+                self.default_layout();
                 self.s.after_open();
+                self.bread_at_open();
                 let top = self.s.proj.top_doc().unwrap_or(0);
                 let mut d = std::mem::replace(&mut self.dock, DockState::new(vec![]));
                 self.s.open_doc(&mut d, top);
                 self.dock = d;
                 self.s.toast(Sev::Info, format!("Opened project {}", self.s.proj.name));
-                self.s.win_open = false;
+                self.s.op.open = false;
                 true
             }
             Err(e) => { self.s.say(Sev::Error, "flow", format!("Cannot open project: {e}")); self.s.toast(Sev::Error, format!("Cannot open project: {e}")); false }
@@ -2735,9 +3216,184 @@ impl App {
         }
     }
 
+    /// The steps a change of a file of this kind makes out of date.
+    fn src_changed(&mut self, k: Kind) {
+        match k { Kind::Constraint => { self.s.state[2] = None; self.s.state[3] = None; } Kind::Sim => self.s.state[0] = None, _ => { self.s.state[0] = None; self.s.invalidate(); } }
+        self.s.live.clear(); self.s.live.touch(Instant::now());
+    }
+
+    /// The end of a command of the Sources menu: what happened (and the notes) in Messages, a toast; or the reason why nothing was done.
+    fn src_done(&mut self, what: &str, r: Result<(String, Vec<String>), String>) -> bool {
+        match r {
+            Ok((done, notes)) => {
+                dlgutil::mark_saved(); // SIMILERA Web: files and similera.proj were written
+                self.s.say(Sev::Info, "flow", if notes.is_empty() { done.clone() } else { format!("{done}; {}", notes.join("; ")) });
+                self.s.toast(Sev::Info, done); true
+            }
+            Err(e) => { self.s.say(Sev::Error, "flow", format!("{what}: {e}")); self.s.toast(Sev::Error, format!("{what}: {e}")); false }
+        }
+    }
+
+    /// 2.0.0 A2: a command of the Sources panel's right-click menu.
+    fn src_cmd(&mut self, ctx: &egui::Context, c: ui_srcmenu::Cmd) {
+        use ui_srcmenu::Cmd as C;
+        if let C::Save(i) | C::Rename(i) | C::Duplicate(i) | C::Remove(i) | C::UseXdc(i) | C::CopyPath(i) | C::Show(i) = &c { if *i >= self.s.proj.docs.len() { return; } }
+        if self.s.busy() && matches!(c, C::Rename(_) | C::Remove(_)) { self.s.toast(Sev::Warning, "A run is using the files: wait until it ends"); return; }
+        match c {
+            C::Save(i) => self.s.save_one(i),
+            C::Rename(i) => { let s = &mut self.s; s.srcmenu.open_rename(&s.proj, i); }
+            C::Duplicate(i) => { let s = &mut self.s; s.srcmenu.open_duplicate(&s.proj, i); }
+            C::Remove(i) => {
+                let tops = self.s.proj.tops_without(i);
+                if self.s.proj.is_top_doc(i) && !tops.is_empty() && !tops.contains(&self.s.proj.top) { let s = &mut self.s; s.srcmenu.open_top(&s.proj, i, &tops); } else { self.src_remove(ctx, i, None); }
+            }
+            C::SimTop(m) => { let r = self.s.proj.choose("sim_top", &m).map(|_| (format!("Simulation top set to {m}"), vec![])); if self.src_done("Set as Simulation Top", r) { self.src_changed(Kind::Sim); } }
+            C::UseXdc(i) => {
+                let n = self.s.proj.docs[i].name.clone();
+                let r = self.s.proj.choose("constraints", &n).map(|_| (format!("{n} is the constraints file"), vec![]));
+                if self.src_done("Use as Constraints File", r) { self.src_changed(Kind::Constraint); }
+            }
+            C::CopyPath(i) => {
+                let t = self.s.proj.docs[i].path.display().to_string();
+                match export::copy_text_to_clipboard(&t) { Ok(()) => self.s.toast(Sev::Info, "Path copied"), Err(e) => self.s.toast(Sev::Error, format!("Copy Path: {e}")) }
+            }
+            C::Show(i) => show_in_folder(&self.s.proj.docs[i].path),
+            C::AddExisting => {
+                // in a browser the files arrive later, through `web_picked`
+                if let Some(f) = dlgutil::file_dialog().add_filter("HDL and constraints", &["v", "sv", "vh", "svh", self.s.proj.pin_file().as_str(), "simsch"]).set_title(ADD_FILES_TITLE).pick_files() { self.src_add(&f); }
+            }
+            C::PutBack(n) => {
+                let r = self.s.proj.put_back(&n).map(|_| (format!("{n} is back in the project"), vec![]));
+                if self.src_done("Put Back Left-out File", r) { let i = self.s.proj.docs.len() - 1; let k = self.s.proj.docs[i].kind; self.src_changed(k); self.s.sel_src = i; }
+            }
+        }
+    }
+
+    fn src_add(&mut self, files: &[PathBuf]) {
+        for f in files {
+            let r = self.s.proj.add_file(f).map(|(n, notes)| (format!("Added {n} to the project"), notes));
+            if self.src_done("Add Existing Files", r) { let i = self.s.proj.docs.len() - 1; let k = self.s.proj.docs[i].kind; self.src_changed(k); self.s.sel_src = i; }
+        }
+    }
+
+    /// Why files cannot be dropped on the window now.
+    fn no_drop(&self) -> Option<&'static str> {
+        if project_disabled_reason(&self.s.proj).is_some() { Some("Open a project first, then drop its files here") }
+        else if self.s.wiz.open || self.s.ep.open { Some("Close the open window first, then drop the files") }
+        else { None }
+    }
+
+    /// Files dropped on the window are copied into the project, as Add Existing Files does.
+    fn dropped(&mut self, files: &[PathBuf]) {
+        if let Some(why) = self.no_drop() { self.s.toast(Sev::Warning, why); return; }
+        self.src_add(files);
+    }
+
+    /// Files held over the window: what a drop does; files dropped: taken (in a browser they arrive a moment later, through `web_picked`).
+    fn file_drop(&mut self, ctx: &egui::Context) {
+        let files = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
+        if !files.is_empty() {
+            #[cfg(not(target_arch = "wasm32"))]
+            { let v: Vec<PathBuf> = files.iter().map(|f| f.path().to_path_buf()).collect(); self.dropped(&v); }
+            #[cfg(target_arch = "wasm32")]
+            dlgutil::read_dropped(DROP_TITLE, files);
+            ctx.request_repaint();
+        }
+        if ctx.input(|i| i.raw.hovered_files.is_empty()) { return; }
+        let p = self.s.p;
+        let why = self.no_drop();
+        let all = ctx.content_rect().shrink(6.0);
+        let pt = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("file_drop")));
+        pt.rect_filled(all, CornerRadius::same(8), p.window.gamma_multiply(0.72));
+        pt.rect_stroke(all, CornerRadius::same(8), Stroke::new(3.0, if why.is_some() { p.warn } else { p.accent }), StrokeKind::Inside);
+        let t = why.map_or_else(|| format!("Drop to copy the files into the project {}", self.s.proj.name), str::to_string);
+        let g = pt.layout(t, FontId::proportional(18.0), p.text, all.width() - 60.0);
+        let b = Rect::from_center_size(all.center(), g.size() + vec2(40.0, 28.0));
+        pt.rect(b, CornerRadius::same(8), p.raised, Stroke::new(1.0, p.border), StrokeKind::Inside);
+        pt.galley(b.center() - g.size() * 0.5, g, p.text);
+    }
+
+    fn src_rename(&mut self, i: usize, new: &str) {
+        let (old, from) = (self.s.proj.docs[i].name.clone(), self.s.proj.docs[i].path.clone());
+        let r = self.s.proj.rename_doc(i, new).map(|n| (format!("Renamed {old} to {new}"), n));
+        if !self.src_done("Rename", r) { return; }
+        // what is kept under the file's name follows it: undo, the marks in the editor, a schematic's messages
+        let to = self.s.proj.docs[i].path.clone();
+        for p in self.s.ed_path.values_mut() { if *p == from { *p = to.clone(); } }
+        for m in self.s.markers.iter_mut() { if m.0 == old { m.0 = new.to_string(); } }
+        self.s.sch_refs = self.s.sch_refs.drain().map(|((n, k), r)| ((if n == old { new.to_string() } else { n }, k), r)).collect();
+        self.s.disk.note(&to);
+        let k = self.s.proj.docs[i].kind;
+        self.src_changed(k);
+        if k == Kind::Schematic { self.s.sch_posted.remove(&i); self.s.regen(i, false); } // the generated Verilog names its schematic
+    }
+
+    fn src_duplicate(&mut self, i: usize, new: &str) {
+        let old = self.s.proj.docs[i].name.clone();
+        let r = self.s.proj.duplicate_doc(i, new).map(|n| (format!("Copied {old} to {new}"), n));
+        if !self.src_done("Duplicate", r) { return; }
+        let j = self.s.proj.docs.len() - 1;
+        let k = self.s.proj.docs[j].kind;
+        self.src_changed(k);
+        if k == Kind::Schematic { self.s.regen(j, false); }
+        let (dock, s) = (&mut self.dock, &mut self.s); s.open_doc(dock, j);
+    }
+
+    fn src_remove(&mut self, ctx: &egui::Context, i: usize, new_top: Option<&str>) {
+        // a schematic with unsaved changes is saved as Save File does it, with its Verilog, which stays in the project
+        if self.s.proj.docs[i].kind == Kind::Schematic && self.s.modified(i) { self.s.save_one(i); if self.s.modified(i) || self.s.sch_conflict.is_some() { return; } }
+        let (name, k, old_top) = (self.s.proj.docs[i].name.clone(), self.s.proj.docs[i].kind, self.s.proj.top.clone());
+        let r = self.s.proj.leave_out(i, new_top).map(|n| (format!("{name} is out of the project; the file stays in the folder"), n));
+        if !self.src_done("Remove from Project", r) { return; }
+        self.doc_removed(ctx, i);
+        self.src_changed(k);
+        self.s.vwf_dut = None;
+        if self.s.proj.top != old_top { let ports = self.s.proj.top_ports(); if !ports.is_empty() { self.s.wave.set_ports(&ports); } }
+    }
+
+    /// Document `gone` left `proj.docs`: its tabs close, and everything that counts documents moves down by one for those after it.
+    fn doc_removed(&mut self, ctx: &egui::Context, gone: usize) {
+        let down = |j: usize| if j > gone { j - 1 } else { j };
+        docks::remove_tabs(&mut self.dock, &|t| docviews::doc_of(t) == Some(gone));
+        let shift = |t: Tab| match t { Tab::Editor(j) => Tab::Editor(down(j)), Tab::EditorView(j, n) => Tab::EditorView(down(j), n), t => t };
+        for (_, t) in self.dock.iter_all_tabs_mut() { *t = shift(*t); }
+        let s = &mut self.s;
+        let keep = |t: Option<Tab>| t.filter(|t| docviews::doc_of(t) != Some(gone)).map(shift);
+        s.maxed = keep(s.maxed); s.last_central = keep(s.last_central);
+        // the editors' cursors and undo histories move with their files
+        let n = s.proj.docs.len();
+        let mut moved = std::collections::HashMap::new();
+        for j in gone..=n { for v in 0..=u8::MAX {
+            let id = ed_id(j, v);
+            let Some(path) = s.ed_path.remove(&id) else { continue };
+            let Some(st) = egui::text_edit::TextEditState::load(ctx, id) else { continue };
+            egui::text_edit::TextEditState::default().store(ctx, id);
+            if j > gone { let to = ed_id(j - 1, v); st.store(ctx, to); s.ed_path.insert(to, path); moved.insert(id, to); }
+        } }
+        s.undo.doc_removed(gone, &|id| moved.get(&id).copied().unwrap_or(id));
+        s.sch = s.sch.drain().filter(|x| x.0 != gone).map(|(j, x)| (down(j), x)).collect();
+        s.sch_posted = s.sch_posted.drain().filter(|x| x.0 != gone).map(|(j, x)| (down(j), x)).collect();
+        s.sch_conflict = s.sch_conflict.take().filter(|x| x.0 != gone).map(|(j, a, b)| (down(j), a, b));
+        s.jump = s.jump.filter(|x| x.0 != gone).map(|(j, l)| (down(j), l));
+        let view = |v: Option<(usize, u8)>| v.filter(|x| x.0 != gone).map(|(j, n)| (down(j), n));
+        s.jump_view = view(s.jump_view); s.sync_hover = view(s.sync_hover); s.hover_cur = view(s.hover_cur);
+        s.drawn_views.clear();
+        s.cur_chars = if s.cur_chars.0 == gone { (usize::MAX, 0, 0) } else { (down(s.cur_chars.0), s.cur_chars.1, s.cur_chars.2) };
+        let was = s.active_doc == gone || s.active_view.0 == gone;
+        let top = s.proj.top_doc().unwrap_or(0);
+        s.sel_src = if s.sel_src == gone { top } else { down(s.sel_src) };
+        if was {
+            // the user worked in the file that left: the top module's file, or another open one, takes its place
+            let open: Vec<usize> = self.dock.iter_all_tabs().filter_map(|(_, t)| docviews::doc_of(t)).collect();
+            let next = if open.contains(&top) { top } else { open.first().copied().unwrap_or(top) };
+            s.active_doc = next; s.active_view = (next, 0);
+            if !s.proj.docs.is_empty() { s.open_doc(&mut self.dock, next); }
+        } else { s.active_doc = down(s.active_doc); s.active_view = (down(s.active_view.0), s.active_view.1); }
+    }
+
     /// Writes a new source file of the project (a template as a file), adds it to the project (`sources=` in similera.proj) and opens it. Never overwrites.
     fn add_source_file(&mut self, name: &str, text: &str) {
-        let Some((lang, kind)) = project::classify_text(name, text) else { self.s.toast(Sev::Error, format!("{name} is not a source file")); return };
+        let Some((lang, kind)) = self.s.proj.classify_text(name, text) else { self.s.toast(Sev::Error, format!("{name} is not a source file")); return };
         if self.s.proj.dir.join(name).fs_exists() || self.s.proj.docs.iter().any(|d| d.name == name) {
             self.s.toast(Sev::Error, format!("{name} already exists: change the module name in the form"));
             self.s.say(Sev::Error, "flow", format!("PRJ-005: {name} already exists in the project; nothing was written"));
@@ -2771,6 +3427,7 @@ impl App {
                 Act::Lint => { if !self.s.busy() { self.s.start_lint("Check design started"); } }
                 // N-05: the Device view; loads the placed design the first time (Reload in its toolbar loads it again)
                 Act::Fsm => self.show_central_tab(Tab::Fsm),
+                Act::Truth => self.s.truth.show(&self.s.proj),
                 Act::Mem => self.show_central_tab(Tab::Mem),
                 Act::Timing => self.show_central_tab(Tab::Timing),
                 Act::Cov => self.show_central_tab(Tab::Cov),
@@ -2784,6 +3441,7 @@ impl App {
                     }
                     None => self.s.toast(Sev::Info, "Run Simulation (F5) first: the trace reads its waveform"),
                 },
+                Act::Device if no_device_view(&self.s.proj.part).is_some() => { if let Some(w) = no_device_view(&self.s.proj.part) { self.s.say(Sev::Info, "flow", w.into()); self.s.toast(Sev::Info, w.to_string()); } }
                 Act::Device => { self.show_central_tab(Tab::Device); if self.s.dev.data.is_none() && !self.s.dev.running() { self.s.start_device(ctx); } }
                 // GS-14 b2: the post-synthesis functional simulation (RTL against the mapped netlist); `Some(cell)` is for checks: flips that LUT cell first
                 Act::SimNet(cell) => {
@@ -2921,8 +3579,10 @@ impl App {
                     }
                 }
                 Act::ExplainStep(st) => { let k = match st { Step::Synth => "synthesize", Step::Impl => "implement", _ => "bitstream" }; ctx.data_mut(|d| d.insert_temp(egui::Id::new(STEP_HELP_ID), k.to_string())); }
-                Act::Board => { self.s.board.opened(); self.show_central_tab(Tab::Board) }
+                // author 2027-01-02: with the pane come its commands, the ribbon's Board Sim tab
+                Act::Board => { self.s.board_seen = true; self.s.board.opened(); self.s.ribbon_tab = RIBBON_BOARD; self.show_central_tab(Tab::Board) }
                 Act::SerialMonitor => { self.s.serial_closed = false; self.show_central_tab(Tab::Board); self.show_serial_tab(); }
+                Act::Bread => if self.show_bread(Some(true)) { self.s.ribbon_tab = RIBBON_BOARD; },
                 Act::BoardDemo => { self.s.board.demo = true; self.show_central_tab(Tab::Board); }
                 Act::Settings(req) => {
                     let id = egui::Id::new("settings_category");
@@ -2938,8 +3598,7 @@ impl App {
                 Act::CheckEnv => { let o = self.s.doctor_opts(); self.s.doc.open_and_check(ctx, o); }
                 Act::Pins => self.show_tab_in_right(Tab::Pins),
                 Act::About => self.s.win_about = true,
-                Act::UsbHelp => self.s.win_usb_help = true,
-                Act::LiveHelp => self.s.win_live_help = true,
+                Act::Help(t) => self.s.help.show(t),
                 Act::FontReset => self.s.set_editor_pt(14.0),
                 Act::FontStep(d) => { let v = self.s.cfg.editor_pt + d; self.s.set_editor_pt(v); }
                 Act::ToggleRibbon => { self.s.cfg.ribbon_collapsed = !self.s.cfg.ribbon_collapsed; self.s.ribbon_overlay = false; self.s.cfg.save(); }
@@ -2961,7 +3620,7 @@ impl App {
                 Act::NewProject => { let b = self.s.cfg.bundle_dir(); let d = self.s.cfg.np.clone(); self.s.wiz.open_with(Some(&b), &d); }
                 Act::NewFromExample(id) => { let b = self.s.cfg.bundle_dir(); let d = self.s.cfg.np.clone(); self.s.wiz.open_example(Some(&b), &d, &id); }
                 Act::NewBoardPack => { let tl = self.s.tools(); self.s.packs.ensure(&tl); self.s.nbw.open(); }
-                Act::OpenProjectDlg => { self.s.win_open = true; if self.s.open_path.is_empty() { self.s.open_path = self.s.cfg.recent.first().cloned().unwrap_or_default(); } }
+                Act::OpenProjectDlg => self.s.op.open_dialog(),
                 Act::OpenProject(p) => { self.open_project(&p); }
                 Act::Welcome => self.show_tab(Tab::Welcome),
                 Act::Lab => { self.s.lab.poke(); self.show_tab_in_right(Tab::Lab) }
@@ -3078,30 +3737,22 @@ impl App {
                     self.show_tab_in_right(Tab::Cause);
                 }
                 // U-2: the ribbon's Board Sim tab shows the pane (the Serial Monitor its own tab) and carries the command out as the pane would
+                Act::BoardCmd(ui_board::BoardCmd::Breadboard) => { self.show_bread(None); }
                 Act::BoardCmd(c) => {
                     if board_cmd_shows(c).is_none() { self.s.acts.push(Act::SerialMonitor); }
                     else {
+                        self.s.board_seen = true;
                         if matches!(c, ui_board::BoardCmd::ShowBoard | ui_board::BoardCmd::Checks) { self.s.board.opened(); }
-                        self.show_central_tab(Tab::Board);
+                        // the Breadboard in front shows the same run
+                        if !(ui_board::acts_on_the_run(c) && self.s.bread.with_fpga() && self.active_tabs().contains(&Tab::Bread)) { self.show_central_tab(Tab::Board); }
                         let o = ui_board::board_cmd(&mut self.s.board, c);
                         board_out(&mut self.s, ctx, o);
                     }
                 }
-                Act::ResetLayout => { self.dock = layout(); self.docks = docks::Docks::default(); self.overlay = None; let i = self.s.sel_src; let (dock, s) = (&mut self.dock, &mut self.s); if i < s.proj.docs.len() { s.open_doc(dock, i); } }
-                Act::Save => {
-                    let i = self.s.active_doc;
-                    if i < self.s.proj.docs.len() {
-                        let d = &mut self.s.proj.docs[i];
-                        match similera_core::fsx::write(&d.path, &d.text) {
-                            Ok(_) => {
-                                d.saved = d.text.clone(); let n = d.name.clone(); let sch = d.kind == Kind::Schematic;
-                                self.s.say(Sev::Info, "flow", format!("Saved {n}")); self.s.toast(Sev::Info, format!("Saved {n}"));
-                                if sch { self.s.regen(i, false); self.s.regen_children(i); }
-                            }
-                            Err(e) => { let n = d.name.clone(); self.s.say(Sev::Error, "flow", format!("cannot save {n}: {e}")); self.s.toast(Sev::Error, format!("cannot save {n}")); }
-                        }
-                    }
-                }
+                Act::Mode(m) => self.set_mode(ctx, m),
+                Act::ResetLayout => { self.default_layout(); let i = self.s.sel_src; let (dock, s) = (&mut self.dock, &mut self.s); if i < s.proj.docs.len() { s.open_doc(dock, i); } }
+                Act::Save => { let i = self.s.active_doc; self.s.save_one(i); }
+                Act::Src(c) => self.src_cmd(ctx, c),
                 Act::Archive(runs, to) => {
                     if let Err(e) = self.s.save_all_files() { self.s.say(Sev::Error, "flow", e); }
                     let dir = self.s.proj.dir.clone();
@@ -3149,6 +3800,17 @@ impl App {
                     if self.s.job.is_some() { similera_core::webclient::cancel(); }
                     if let Some(j) = &self.s.lint_job { j.cancel.store(true, std::sync::atomic::Ordering::Relaxed); }
                     self.s.net.cancel();
+                }
+                Act::FindAll => { self.s.find.open = true; self.s.find.focus = true; self.s.find.all = true; }
+                Act::Commands => { self.s.cmds = cmdsearch::State { open: true, focus: true, ..Default::default() }; }
+                Act::GoTo => { self.s.find.goto = true; self.s.find.goto_text.clear(); }
+                Act::EditKey(key) => {
+                    // the menu took the keyboard and with it the selection of the text: both are given back, then the key is pressed
+                    let (i, view) = self.s.active_view; let id = ed_id(i, view);
+                    let (d, a, b) = self.s.cur_chars;
+                    if let (true, Some(mut st)) = (d == i, egui::TextEdit::load_state(&ctx, id)) { st.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(a), egui::text::CCursor::new(b)))); st.store(&ctx, id); }
+                    ctx.memory_mut(|m| m.request_focus(id));
+                    self.raw_pending.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }); ctx.request_repaint();
                 }
                 Act::Find(rep) => { self.s.find.open = true; self.s.find.focus = true; if rep { self.s.find.replace = true; } }
                 Act::JumpKeep(f, line) => { self.s.jump_focus = false; self.s.acts.push(Act::Jump(f, line)); }
@@ -3221,6 +3883,7 @@ impl App {
                 ui.label("SIMulation and Implementation Lab for Education on Reconfigurable Arrays");
                 ui.add_space(6.0);
                 ui.label(RichText::new(format!("{} version {} ({}; built on egui 0.38 + egui_dock 0.23)", similera_core::PRODUCT, similera_core::SHOWN_VERSION, if cfg!(feature = "web") { "runs in the browser" } else if similera_core::EDITION == "lab" { "lab edition: no command line" } else { "full edition" })).color(p.dim));
+                if ui.small_button("Copy version").on_hover_text("For a message about a fault").clicked() { crate::export::copy_text(ctx, format!("{} {}, {}", similera_core::PRODUCT, similera_core::SHOWN_VERSION, std::env::consts::OS)); }
                 ui.label(RichText::new("Copyright (c) 2026 Sajid Muhaimin Choudhury.").color(p.dim));
                 ui.label(RichText::new("Licensed under the Apache License, Version 2.0 (LICENSE and NOTICES.md in the program folder).").color(p.dim));
                 credit_line(ui, &p);
@@ -3232,12 +3895,14 @@ impl App {
                 ui.label(RichText::new(format!("Display scale {:.2} pixels per point, UI scale setting {:.2}", ppp, self.s.cfg.ui_scale)).color(p.dim).small());
                 ui.label(RichText::new(format!("Fonts: {}", if self.s.fonts_note.is_empty() { "egui built-in" } else { &self.s.fonts_note })).color(p.dim).small());
                 ui.add_space(8.0);
+                egui::CollapsingHeader::new("Libraries, fonts and tools, with their licences").show(ui, |ui| {
                 ui.label(RichText::new("Rust libraries (licence fields from cargo metadata; full list in THIRD_PARTY.md)").strong());
                 for (n, l) in [("eframe, egui, egui_dock 0.23, accesskit", "MIT OR Apache-2.0 (egui_dock: MIT; accesskit_winit: Apache-2.0)"), ("rfd (file dialogs)", "MIT"), ("png, skrifa, raw-window-handle", "MIT OR Apache-2.0 (raw-window-handle: also Zlib)"), ("serde, serde_json", "MIT OR Apache-2.0")] {
                     ui.horizontal(|ui| { ui.label(RichText::new(n).monospace()); ui.label(RichText::new(l).color(p.dim)); });
                 }
                 ui.label(RichText::new("Fonts embedded by egui: Hack (MIT), Ubuntu-Light (Ubuntu Font Licence 1.0), Noto Emoji (SIL OFL 1.1), emoji-icon-font (MIT).").color(p.dim).small());
-                ui.label(RichText::new("Tools in the bundle (Yosys, nextpnr, fpga-as, Icarus Verilog, openFPGALoader) keep their own licences: see NOTICES.md and LICENSES/ in the bundle.").color(p.dim).small());
+                ui.label(RichText::new("Tools in the bundle (Yosys, nextpnr, fpga-as, Project Apicula, Icarus Verilog, openFPGALoader) keep their own licences: see NOTICES.md and LICENSES/ in the bundle.").color(p.dim).small());
+                });
                 ui.label(RichText::new("Board names (such as Nexys A7-100T, Digilent) are used only to say which board a pack is for. SIMILERA is not affiliated with or endorsed by Digilent. The board drawings are SIMILERA's own; pin data from Digilent's digilent-xdc files (MIT).").color(p.dim).small());
             });
             self.s.win_about = open;
@@ -3262,32 +3927,10 @@ impl App {
                 None => {}
             }
         }
-        if self.s.win_usb_help {
-            let title = similera_core::drivers::USB_HELP_TITLE;
-            let mut open = !crate::esc_top(ctx, title);
-            egui::Window::new(title).id(egui::Id::new(title)).open(&mut open).collapsible(false).vscroll(true).max_width(560.0).max_height((ctx.content_rect().height() - 24.0).max(120.0)).constrain_to(ctx.content_rect().shrink(8.0)).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
-                for sec in similera_core::drivers::usb_driver_help() {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(sec.heading).strong());
-                    for para in sec.body.split('\n') { ui.add(egui::Label::new(para).wrap()); }
-                }
-                ui.add_space(8.0);
-                ui.label(RichText::new("Links (open in your browser; the author has not yet verified the FTDI and Digilent pages):").color(p.dim).small());
-                for u in [similera_core::drivers::FTDI_DRIVER_URL, similera_core::drivers::DIGILENT_URL, similera_core::drivers::ZADIG_URL] { ui.hyperlink_to(u, u); }
-            });
-            self.s.win_usb_help = open;
-        }
-        if self.s.win_live_help {
-            let title = similera_core::livehelp::LIVE_HELP_TITLE;
-            let mut open = !crate::esc_top(ctx, title);
-            egui::Window::new(title).id(egui::Id::new(title)).open(&mut open).collapsible(false).vscroll(true).max_width(560.0).max_height((ctx.content_rect().height() - 24.0).max(120.0)).constrain_to(ctx.content_rect().shrink(8.0)).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
-                for sec in similera_core::livehelp::live_help(web::WEB) {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(sec.heading).strong());
-                    for para in sec.body.split('\n') { ui.add(egui::Label::new(para).wrap()); }
-                }
-            });
-            self.s.win_live_help = open;
+        self.command_search(ctx);
+        helpwin::show(ctx, &p, &mut self.s.help);
+        if ui_truth::show(ctx, &p, &mut self.s.truth, &self.s.proj) {
+            match self.s.proj.save_all() { Ok(_) => { let (d, t) = (self.s.proj.dir.clone(), self.s.tools()); self.s.truth.start(ctx, &d, t); } Err(e) => self.s.toast(Sev::Error, e) }
         }
         { let o = self.s.doctor_opts(); ui_doctor::show(ctx, &mut self.s.doc, &p, &|| o.clone()); }
         if let ui_ta::Out::Open(zip) = ui_ta::show(ctx, &p, &mut self.s.ta) { self.ta_open(&zip); }
@@ -3301,6 +3944,7 @@ impl App {
                 // U-6: a sample brings a student README; it opens read-only beside the top module
                 if !opened { if let Some(leave::To::Open { readme, .. }) = &mut self.s.leave { *readme = true; } }
                 else if self.s.proj.dir.join("README.md").fs_is_file() { self.s.readme = None; self.show_central_tab(Tab::Readme); }
+                else if self.s.proj.dir.join(similera_core::breadboard::FILE).fs_is_file() { self.show_bread(Some(true)); }
             }
             // S22: Create did not proceed: say why in Messages too (the wizard shows it beside its buttons)
             ui_wizard::Out::Failed(why) => { self.s.say(Sev::Error, "flow", format!("New Project: the project was not created: {why}")); self.s.toast(Sev::Error, "New Project: not created (see Messages)"); }
@@ -3309,7 +3953,22 @@ impl App {
         {
             // S23: the Add Source prompt
             let (dir, docs) = (self.s.proj.dir.clone(), self.s.proj.docs.iter().map(|d| d.name.to_ascii_lowercase()).collect::<Vec<_>>());
-            if let ui_addsrc::Out::Create { file, text } = ui_addsrc::show(ctx, &mut self.s.addsrc, &p, &|f: &str| dir.join(f).fs_exists() || docs.contains(&f.to_ascii_lowercase())) { self.add_source_file(&file, &text); }
+            // the modules a testbench can be for: the top module first
+            let mut mods: Vec<String> = if self.s.addsrc.open { self.s.proj.docs.iter().filter(|d| d.kind == Kind::Design).flat_map(|d| project::module_names(&d.text)).collect() } else { vec![] };
+            mods.sort_by_key(|m| *m != self.s.proj.top);
+            match ui_addsrc::show(ctx, &mut self.s.addsrc, &p, &self.s.proj.pin_file(), &mods, &|f: &str| dir.join(f).fs_exists() || docs.contains(&f.to_ascii_lowercase())) {
+                ui_addsrc::Out::Create { file, text } => self.add_source_file(&file, &text),
+                ui_addsrc::Out::Testbench(m) => self.s.acts.push(Act::NewTestbench(m)),
+                ui_addsrc::Out::Existing => self.s.acts.push(Act::Src(ui_srcmenu::Cmd::AddExisting)),
+                ui_addsrc::Out::None => {}
+            }
+        }
+        match { let s = &mut self.s; ui_srcmenu::show(ctx, &mut s.srcmenu, &p, &s.proj) } {
+            ui_srcmenu::Out::None => {}
+            _ if self.s.busy() => self.s.toast(Sev::Warning, "A run is using the files: wait until it ends"),
+            ui_srcmenu::Out::Rename(i, n) => self.src_rename(i, &n),
+            ui_srcmenu::Out::Duplicate(i, n) => self.src_duplicate(i, &n),
+            ui_srcmenu::Out::Remove(i, t) => self.src_remove(ctx, i, Some(&t)),
         }
         self.s.disk_ask_window(ctx); // S11
         self.leave_window(ctx);
@@ -3319,31 +3978,17 @@ impl App {
             ui_editproj::Out::Timing => self.s.acts.push(Act::Timing),
             ui_editproj::Out::None => {}
         }
-        if self.s.win_open {
-            let mut open = !crate::esc_top(ctx, "Open Project");
-            // S9: Open opens the text that is in the field now (forward slashes accepted); a Recent entry opens on a click
-            let mut go: Option<PathBuf> = None;
-            let area = dlgutil::dialog_area(ctx);
-            egui::Window::new("Open Project").id(egui::Id::new("Open Project")).open(&mut open).collapsible(false).vscroll(true).max_height(area.height().max(120.0)).constrain_to(area).resizable(false).default_width(520.0f32.min(web::fit_w(ctx))).max_width(web::fit_w(ctx)).anchor(Align2::CENTER_CENTER, area.center() - ctx.content_rect().center()).show(ctx, |ui| {
-                ui.label(RichText::new("A project is a folder of .v, .sv and .xdc files (optionally with a similera.proj file).").color(p.dim));
-                ui.horizontal(|ui| {
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.s.open_path).id(egui::Id::new("open_project_path")).desired_width(360.0).hint_text("Project folder"));
-                    if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !self.s.open_path.trim().is_empty() { go = Some(dlgutil::typed_path(&self.s.open_path)); }
-                    if ui.button("Browse...").clicked() { if let Some(d) = pick_folder("Open project folder", &self.s.open_path) { self.s.open_path = d.display().to_string(); } }
-                });
-                let typed = dlgutil::typed_path(&self.s.open_path);
-                if !self.s.open_path.trim().is_empty() { ui.label(RichText::new(format!("Open will open {}", typed.display())).small().color(p.dim)); }
-                if ui.add_enabled(!self.s.open_path.trim().is_empty(), egui::Button::new("Open")).on_hover_text("Open the folder typed above (Enter in the field does the same)").clicked() { go = Some(typed.clone()); }
-                if !self.s.cfg.recent.is_empty() {
-                    // B2-07 (author 2026-12-19): folded by default
-                    ui.add_space(8.0);
-                    egui::CollapsingHeader::new(RichText::new(format!("Recent projects ({})", self.s.cfg.recent.len())).color(p.dim)).id_salt("open_dlg_recent").default_open(false).show(ui, |ui| {
-                        for r in self.s.cfg.recent.clone() { if ui.link(short_path(&r)).on_hover_text(format!("Open {r}")).clicked() { self.s.open_path = r.clone(); go = Some(PathBuf::from(r)); } }
-                    });
-                }
-            });
-            if let Some(pth) = go { self.s.win_open = true; self.open_project(&pth); if self.s.win_open { /* failed: keep the window (the reason is in Messages) */ } else { open = false; } }
-            self.s.win_open = open && self.s.win_open;
+        if self.s.op.open {
+            let mut rec: Vec<PathBuf> = self.s.recents().into_iter().map(PathBuf::from).collect();
+            // SIMILERA Web: every project kept in the browser, the recent ones first
+            if web::WEB { for d in ui_openproj::projects_in(&config::dir().join("projects")) { if !rec.contains(&d) { rec.push(d); } } }
+            match ui_openproj::show(ctx, &mut self.s.op, &p, &rec, &|t, s| pick_folder(t, s)) {
+                ui_openproj::Out::Open(d) => if !self.open_project(&d) && self.s.leave.is_none() { self.s.op.err = Some(match Project::load(&d) { Err(e) => format!("Not opened: {e}"), Ok(_) => "Not opened: see Messages.".into() }); },
+                ui_openproj::Out::Forget(d) => { let k = d.display().to_string(); self.s.cfg.recent.retain(|r| *r != k); self.s.cfg.save(); }
+                ui_openproj::Out::Zip => if let Some(z) = dlgutil::file_dialog().set_title(OPEN_ZIP_TITLE).add_filter("Zip archive", &["zip"]).pick_file() { self.open_zip(&z, &self.s.new_location()); },
+                ui_openproj::Out::New => { self.s.op.open = false; self.s.acts.push(Act::NewProject); }
+                ui_openproj::Out::None => {}
+            }
         }
         {
             let can_insert = self.s.active_doc < self.s.proj.docs.len() && self.s.proj.docs[self.s.active_doc].lang == Lang::Verilog;
@@ -3355,13 +4000,12 @@ impl App {
                 ui_templates::Out::None => {}
             }
         }
-        // toasts
-        self.s.toasts.retain(|t| t.at.elapsed().as_secs_f32() < 4.5);
-        if !self.s.toasts.is_empty() {
+        // W6: one notice at a time, in the middle just above the status bar
+        if let Some(left) = toast_turn(&mut self.s.toasts, Instant::now()) {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
-            egui::Area::new(egui::Id::new("toasts")).anchor(Align2::RIGHT_BOTTOM, vec2(-16.0, -40.0)).order(egui::Order::Tooltip).interactable(false).show(ctx, |ui| {
-                for t in self.s.toasts.iter().rev().take(4) {
-                    let a = (1.0 - ((t.at.elapsed().as_secs_f32() - 3.8) / 0.7).clamp(0.0, 1.0)) as f32;
+            egui::Area::new(egui::Id::new("toasts")).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -32.0)).order(egui::Order::Tooltip).interactable(false).show(ctx, |ui| {
+                for t in self.s.toasts.iter().take(1) {
+                    let a = (left / 0.5).clamp(0.0, 1.0);
                     let c = sev_color(&p, t.sev);
                     egui::Frame::new().fill(p.raised.gamma_multiply(a)).stroke(Stroke::new(1.0, c.gamma_multiply(a))).corner_radius(CornerRadius::same(8)).inner_margin(Margin::symmetric(14, 9)).show(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -3370,7 +4014,6 @@ impl App {
                             ui.label(RichText::new(&t.text).color(p.text.gamma_multiply(a)));
                         });
                     });
-                    ui.add_space(6.0);
                 }
             });
         }
@@ -3414,6 +4057,7 @@ impl App {
             ui.horizontal(|ui| {
                 if ui.button("Copy").on_hover_text("Copy the text").clicked() { crate::export::copy_text(ui.ctx(), similera_core::steps::render(e)); }
                 if ui.button("Close").clicked() { self.s.step_help = None; }
+                if let Some(n) = step_after(&key).and_then(similera_core::steps::info) { if ui.button(format!("Next: {}", n.title)).on_hover_text("Explain the step after this one").clicked() { self.s.step_help = step_after(&key).map(str::to_string); } }
             });
         });
         if let Some(r) = shown {
@@ -3521,7 +4165,7 @@ impl App {
                             font_out = Some(o);
                         }
                         Section::Waveform => {
-                            ui.label(RichText::new("Grid, snap, edge style and image export are set in the waveform toolbar (Grid..., Style..., Export image) and are saved with the waveform and in gui.cfg.").color(p.dim));
+                            ui.label(RichText::new("Grid, snap, edge style and image export are set in the controls of the waveform (the ... button: Display for Grid and Style, File for Export image) and are saved with the waveform and in gui.cfg.").color(p.dim));
                         }
                         Section::Tools => {
                             // DEC-103/105: which loader talks to the board; changes no driver (core backend.rs)
@@ -3537,7 +4181,7 @@ impl App {
                             if !similera_core::backend::D2XX_UNVERIFIED.is_empty() && self.s.cfg.backend() != similera_core::backend::Choice::Ofl {
                                 ui.label(RichText::new(similera_core::backend::D2XX_UNVERIFIED).size(12.5).color(p.warn));
                             }
-                            ui.horizontal(|ui| { if ui.small_button("USB driver for the board...").clicked() { self.s.win_usb_help = true; } });
+                            ui.horizontal(|ui| { if ui.small_button("USB driver for the board...").clicked() { self.s.help.show(helpwin::Topic::Usb); } });
                             ui.separator();
                             ui.label(RichText::new("empty field = default inside the tool folder").size(12.0).color(p.dim));
                             ui.horizontal(|ui| {
@@ -3633,6 +4277,9 @@ impl App {
                             if ui_projset::new_defaults_page(ui, &p, &mut self.s.cfg.np, &boards, &tpls, t) { self.s.cfg.save(); }
                         }
                         Section::DevicePacks => {
+                            // 9f: a tool for instructors: here instead of in the File menu
+                            if ui.button("New Board Pack...").on_hover_text("Build a board pack from an XDC file (instructors)").clicked() { self.s.acts.push(Act::NewBoardPack); }
+                            ui.add_space(6.0);
                             // GS-13: the discovered device packs and boards, and Rescan
                             let tl = self.s.tools();
                             ui_packs::settings_page(ui, &mut self.s.packs, &p, &tl);
@@ -3684,7 +4331,7 @@ impl Section {
     /// Where the page's values are saved (shown under its title).
     fn saved_in(self) -> &'static str {
         match self {
-            Section::Project => "Saved in this project (similera.proj); the clock in its constraints file (.xdc).",
+            Section::Project => "Saved in this project (similera.proj); the clock in its constraints file.",
             Section::NewProject => "Saved for every new project on this PC (gui.cfg); the limits ticked here are written into each new project's similera.proj.",
             Section::DevicePacks => "Nothing is saved here: the packs ship read-only with the program. A project's pack and board are set in Edit Project.",
             Section::DeviceData => "Saved in the tool bundle's data folder.",
@@ -3711,6 +4358,47 @@ impl Section {
 fn settings_target(req: Option<Section>, last: Section) -> Section { req.unwrap_or(if last.is_app() { last } else { Section::General }) }
 
 /// Why the Project page is greyed out: no project file (the program could not open or create a project and works on a placeholder).
+/// The title of the file dialog of Add Existing Files in the Sources menu; in a browser the picked files come back under it.
+const ADD_FILES_TITLE: &str = "Add files to the project";
+/// The bar at the bottom of a phone: the main area and the folded panes, one button each.
+const PHONE_BAR_H: f32 = 48.0;
+/// Returns what was tapped: `Some(None)` the main area, `Some(Some(i))` pane `i`. `open`: the pane shown now.
+fn phone_bar(ui: &mut Ui, p: &Palette, panes: &[Tab], open: Option<usize>) -> Option<Option<usize>> {
+    let r = ui.max_rect();
+    ui.painter().rect_filled(r, CornerRadius::ZERO, p.panel);
+    ui.painter().hline(r.x_range(), r.top() + 0.5, Stroke::new(1.0, p.border));
+    let w = r.width() / (panes.len() + 1) as f32;
+    let mut hit = None;
+    for k in 0..=panes.len() {
+        let on = open.map_or(k == 0, |o| o + 1 == k);
+        let (name, short, ic) = match k { 0 => ("Main area".to_string(), "Main", Icon::Pencil), _ => { let t = &panes[k - 1]; let (s, i) = match t { Tab::Flow => ("Steps", Icon::Play), Tab::Sources => ("Sources", Icon::Doc), Tab::Output => ("Output", Icon::Info), Tab::Properties => ("Properties", Icon::Sliders), Tab::Pins => ("Pins", Icon::Pin), Tab::Hardware => ("Hardware", Icon::Plug), Tab::Lab => ("Lab", Icon::Check), _ => ("Pane", Icon::Block) }; (tab_title(t), s, i) } };
+        let b = Rect::from_min_size(pos2(r.left() + k as f32 * w, r.top()), vec2(w, r.height()));
+        let resp = ui.interact(b, ui.id().with(("phone_bar", k)), Sense::click());
+        a11y::selected(&resp, &name, on);
+        let c = if on { p.accent } else { p.dim };
+        if on { ui.painter().rect_filled(Rect::from_min_size(b.min, vec2(w, 2.0)), CornerRadius::ZERO, p.accent); }
+        icons::paint(ui.painter(), pos2(b.center().x, b.top() + 17.0), 7.0, ic, c);
+        ui.painter().with_clip_rect(b.intersect(ui.clip_rect())).text(pos2(b.center().x, b.top() + 37.0), Align2::CENTER_CENTER, short, FontId::proportional(11.0), if on { p.text } else { p.dim });
+        if resp.on_hover_text(name).clicked() { hit = Some(if k == 0 { None } else { Some(k - 1) }); }
+    }
+    hit
+}
+
+/// Files dropped on the page of SIMILERA Web arrive like those of the file picker, under this title.
+const DROP_TITLE: &str = "Files dropped on the window";
+
+/// Opens Windows Explorer with the file selected.
+fn show_in_folder(path: &Path) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        // Explorer reads its command line itself: only the path is quoted, and it knows no forward slashes
+        let _ = std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", path.display().to_string().replace('/', "\\"))).spawn();
+    }
+    #[cfg(not(windows))]
+    let _ = path;
+}
+
 fn project_disabled_reason(proj: &Project) -> Option<&'static str> {
     if proj.dir.join("similera.proj").fs_is_file() { None } else { Some("No project is open: open or create one (Home > Open or New); its settings are saved in its similera.proj.") }
 }
@@ -3751,13 +4439,14 @@ impl App {
     /// limits of similera.proj (the tuning values).
     fn project_page(&mut self, ui: &mut Ui, p: &Palette) {
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Edit Project...").on_hover_text("The project's files, top modules, board, part, pack and constraints, in a wizard").clicked() { self.s.acts.push(Act::EditProject); }
+            if ui.button("Edit Project...").on_hover_text("The project's files, top modules, board, part, pack and constraints").clicked() { self.s.acts.push(Act::EditProject); }
             ui.add(egui::Label::new(RichText::new(short_path(&self.s.proj.dir.display().to_string())).color(p.dim)).truncate());
         });
         ui.add_space(6.0);
         let pr = &self.s.proj;
         let xdc = clock_card::xdc_index(pr);
-        let clock = xdc.and_then(|i| similera_core::clockcfg::single_period(&pr.docs[i].text)).map_or("no single create_clock line".to_string(), |ns| format!("{:.2} MHz ({} ns)", similera_core::clockcfg::mhz_of(ns), similera_core::clockcfg::fmt_num(ns)));
+        let of_board = xdc.filter(|i| similera_core::board::is_cst(&pr.docs[*i].name)).and_then(|_| similera_core::board::BoardPack::for_part(&pr.part)).and_then(|b| Some(b.clock.mhz));
+        let clock = if let Some(f) = of_board { format!("{f} MHz (the clock of the board)") } else { xdc.and_then(|i| similera_core::clockcfg::single_period(&pr.docs[i].text)).map_or("no single create_clock line".to_string(), |ns| format!("{:.2} MHz ({} ns)", similera_core::clockcfg::mhz_of(ns), similera_core::clockcfg::fmt_num(ns))) };
         let n_out = pr.excluded().len();
         egui::Grid::new("set_proj").num_columns(2).spacing([16.0, 6.0]).min_col_width(120.0).show(ui, |ui| {
             for (k, v) in [
@@ -3777,6 +4466,9 @@ impl App {
         ui.add_space(8.0);
         ui.label(RichText::new("TIMING").size(11.5).color(p.dim));
         ui_projset::timing_toggle(ui, p, &mut self.s.proj);
+        ui.add_space(8.0);
+        ui.label(RichText::new("PLACE AND ROUTE").size(11.5).color(p.dim));
+        ui_projset::pnr_fast_toggle(ui, p, &mut self.s.proj);
         ui.add_space(8.0);
         ui.label(RichText::new("SIMULATION").size(11.5).color(p.dim));
         ui_projset::wall_toggle(ui, p, &mut self.s.proj);
@@ -3837,14 +4529,16 @@ fn win_button(ui: &mut Ui, p: &Palette, g: Glyph, w: f32, tip: &str) -> bool {
 // ---- U-2 + U-3a: the ribbon's tabs, groups and commands. One table (`ribbon_groups`) holds every button; `rc_act` gives each command its Act.
 // Rule: a command appears at most in its step's tab and in Home (View holds the panels; Reports serves Synthesis and Implementation, Pin
 // Assignment Implementation and Board Sim).
+/// The ribbon tab of Board Simulation.
+const RIBBON_BOARD: usize = 2;
 const RIBBON_TABS: [&str; 8] = ["Home", "Simulation", "Board Sim", "RTL Analysis", "Synthesis", "Implementation", "Program and Debug", "View"];
 
 /// A ribbon command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Rc {
     New, Open, Save, SaveAll, Welcome, Archive, ExportVivado, Find, Replace, Settings, CheckEnv, Theme,
-    Sim, NewTb, Vwf, WaveEditor, Results, VcdOpen, VcdSave, VcdPorts, VcdCompare, Mem,
-    Lint, Schematic, Fsm, Cov, Cause, Templates,
+    Sim, /** the Board Simulation tab (Home) */ BoardSim, NewTb, Vwf, WaveEditor, Results, VcdOpen, VcdSave, VcdPorts, VcdCompare, Mem,
+    Lint, Schematic, Fsm, Truth, Cov, Cause, Templates,
     Synth, SimNet, Reports, Impl, Pins, Timing, Device, Bit, Hardware, Messages, Consoles, Stop,
     ResetLayout, Split, About, /** G-05 */ Lab,
     Board(ui_board::BoardCmd),
@@ -3882,6 +4576,9 @@ fn step_links(s: Step) -> RGroup {
 }
 
 /// The groups of ribbon tab `tab` (an index into `RIBBON_TABS`).
+/// The icon of the command named `name` in the ribbon (the Lab page draws the button a step means).
+pub fn command_icon(name: &str) -> Option<Icon> { (0..RIBBON_TABS.len()).flat_map(ribbon_groups).flat_map(|g| g.items).find(|i| i.label.replace('\n', " ") == name).map(|i| i.ic) }
+
 fn ribbon_groups(tab: usize) -> Vec<RGroup> {
     use ui_board::BoardCmd as B;
     use Tint::*;
@@ -3893,13 +4590,14 @@ fn ribbon_groups(tab: usize) -> Vec<RGroup> {
                 small(Rc::Save, Icon::Save, Dim, "Save", "Save the open file (Ctrl+S)"),
                 small(Rc::SaveAll, Icon::Save, Dim, "Save All", "Save every modified file (Ctrl+Shift+S)"),
                 small(Rc::Welcome, Icon::Home, Dim, "Welcome", "Show the start page"),
-                small(Rc::Archive, Icon::Folder, Dim, "Archive", "Archive Project: one .zip of the project for handing in (build output and waveform files left out)"),
-                small(Rc::ExportVivado, Icon::Arrow, Dim, "Export for Vivado", "Save all files, then copy the sources, constraints and memory files to a folder with create_project.tcl for Vivado"),
             ]),
             group("Build", vec![
-                big(Rc::Synth, Icon::Gear, Accent, "Synthesis", "Run Synthesis: Yosys for the project's part (F6)"),
-                big(Rc::Impl, Icon::Chip, Accent, "Implement", "Run Implementation: nextpnr places and routes; runs synthesis first if needed (F7)"),
-                big(Rc::Bit, Icon::Bits, Accent, "Bitstream", "Generate Bitstream: fpga-as writes it; runs the earlier steps first if needed (F8)"),
+                big(Rc::Sim, Icon::Play, Ok, "Run Simulation", "Compile and run the testbench (F5)"),
+                big(Rc::BoardSim, Icon::Board, Ok, "Board Simulation", "Show the project's board on the screen and run the design on it"),
+                big(Rc::Synth, Icon::Gate, Accent, "Run Synthesis", "Yosys turns the design into the cells of the project's part (F6)"),
+                big(Rc::Impl, Icon::Route, Accent, "Run Implementation", "Place and route; runs synthesis first if needed (F7)"),
+                big(Rc::Bit, Icon::Bits, Accent, "Generate Bitstream", "Write the file that is loaded into the FPGA; runs the earlier steps first if needed (F8)"),
+                big(Rc::Program, Icon::Plug, Warn, "Program Device", "Load the last built bitstream into the FPGA's SRAM (lost at power-off) after checking the board's part. The result is in the Hardware tab"),
                 big(Rc::Stop, Icon::Stop, Err, "Stop", "Stop the running step"),
             ]),
             group("Edit", vec![
@@ -3907,21 +4605,25 @@ fn ribbon_groups(tab: usize) -> Vec<RGroup> {
                 small(Rc::Replace, Icon::Search, Accent, "Replace", "Find and replace (Ctrl+H)"),
             ]),
             group("Tools", vec![
-                big(Rc::Settings, Icon::Gear, Dim, "Settings", "Application settings (appearance, editor, tools, flow), saved for every project on this PC; the project's own settings are under Project Settings in the Flow Navigator"),
+                big(Rc::Settings, Icon::Gear, Dim, "Settings", "Application settings (appearance, editor, tools, flow), saved for every project on this PC; the project's own settings are under More > Project Settings in the Flow Navigator"),
                 small(Rc::CheckEnv, Icon::Check, Accent, "Check Environment", "Check the tools, the chip databases and the board: what is missing and what to do"),
                 small(Rc::Theme, Icon::Moon, Warn, "Theme", "Switch between the dark and the light theme"),
+            ]),
+            group("Hand in", vec![
+                small(Rc::Archive, Icon::Folder, Dim, "Archive", "Archive Project: one .zip of the project for handing in (build output and waveform files left out)"),
+                small(Rc::ExportVivado, Icon::Arrow, Dim, "Export for Vivado", "Save all files, then copy the sources, constraints and memory files to a folder with create_project.tcl for Vivado"),
             ]),
         ],
         1 => vec![
             group("Run", vec![
-                big(Rc::Sim, Icon::Play, Ok, "Testbench", "Run Simulation: compile and run the testbench (F5)"),
-                big(Rc::Vwf, Icon::Wave, Accent, "Waveform sim", "Waveform Simulation: drive the design from the drawn input waveform"),
+                big(Rc::Sim, Icon::Play, Ok, "Run Simulation", "Compile and run the testbench (F5)"),
+                big(Rc::Vwf, Icon::Wave, Accent, "Waveform Simulation", "Drive the design from the drawn input waveform and fill the output traces"),
                 small(Rc::NewTb, Icon::Plus, Accent, "New Testbench", "Write tb_<top>.sv for the top module: its ports, the instance, a clock and reset if it has them, and a place for stimulus and checks"),
             ]),
             group("Views", vec![
-                big(Rc::WaveEditor, Icon::Wave, Accent, "Waveform editor", "Show the waveform editor"),
-                big(Rc::Results, Icon::Bars, Accent, "Results", "Show the testbench results (Simulation)"),
-                big(Rc::Mem, Icon::Bars, Accent, "Memory", "The words of the design's memories in the last simulation, at the time of the Simulation view's cursor"),
+                big(Rc::WaveEditor, Icon::Wave, Accent, "Waveform", "Show the Waveform tab: draw the inputs of the design"),
+                big(Rc::Results, Icon::Bars, Accent, "Simulation Results", "Show the Simulation tab: the waveform of the last Run Simulation"),
+                big(Rc::Mem, Icon::Mem, Accent, "Memory", "The words of the design's memories in the last simulation, at the time of the Simulation view's cursor"),
             ]),
             group("VCD files", vec![
                 small(Rc::VcdOpen, Icon::Folder, Accent, "Open VCD", "Load a waveform file into the waveform editor"),
@@ -3941,13 +4643,15 @@ fn ribbon_groups(tab: usize) -> Vec<RGroup> {
             group("Engine", vec![
                 big(Rc::Board(B::Build), Icon::Gear, Accent, "Build", ""),
                 small(Rc::Board(B::Icarus), Icon::Play, Accent, "Icarus", ""),
+                small(Rc::Board(B::Celox), Icon::Live, Accent, web::CELOX, ""),
                 small(Rc::Board(B::Verilator), Icon::Gear, Accent, "Verilator", ""),
                 small(Rc::Board(B::RunSettings), Icon::Clock, Accent, "Run length", ""),
-            ].into_iter().flat_map(|b| { let web = web::WEB && matches!(b.cmd, Rc::Board(B::Icarus)); std::iter::once(b).chain(web.then(|| small(Rc::Board(B::SimileraWeb), Icon::Live, Accent, web::SWEB, ""))) }).collect()),
+            ]),
             group("Board", vec![
-                big(Rc::Board(B::ShowBoard), Icon::Chip, Ok, "Show Board", ""),
+                big(Rc::Board(B::ShowBoard), Icon::Board, Ok, "Show Board", ""),
+                big(Rc::Board(B::Breadboard), Icon::Holes, Accent, "Breadboard", ""),
                 small(Rc::Board(B::Demo), Icon::Sun, Accent, "Demo", ""),
-                small(Rc::Pins, Icon::Chip, Accent, "Pin Assignment", "Assign the ports of the top module to the pins of the board and write the constraints file"),
+                small(Rc::Pins, Icon::Pin, Accent, "Pin Assignment", "Assign the ports of the top module to the pins of the board and write the constraints file"),
             ]),
             group("Results", vec![
                 big(Rc::Board(B::OpenWave), Icon::Wave, Accent, "Open in Waveform", ""),
@@ -3965,23 +4669,24 @@ fn ribbon_groups(tab: usize) -> Vec<RGroup> {
             group("Views", vec![
                 big(Rc::Schematic, Icon::Schem, Accent, "Schematic", "Show Schematic: block diagram of the RTL design from Yosys; click a box for its source line"),
                 big(Rc::Fsm, Icon::Schem, Accent, "State Machines", "The state machines of the design read from its sources: states, transitions and their conditions"),
+                big(Rc::Truth, Icon::Table, Accent, "Truth Table", "The truth table of a module without memory, the Karnaugh map of each output and a simplified formula"),
             ]),
             group("Coverage", vec![
-                big(Rc::Cov, Icon::Bars, Accent, "Coverage", "Toggle coverage of the last simulation: which bits of the design the testbench never moved"),
+                big(Rc::Cov, Icon::Cover, Accent, "Coverage", "Toggle coverage of the last simulation: which bits of the design the testbench never moved"),
                 big(Rc::Cause, Icon::Search, Accent, "Cause", "Show the Cause panel (Why this value?): right-click a signal in the Simulation view to ask; it shows the line that gave the signal its value at cursor A and the conditions that led there"),
             ]),
             group("Code", vec![big(Rc::Templates, Icon::Braces, Accent, "Templates", "Language Templates: insert a code template into the open file")]),
         ],
         4 => vec![
-            group("Run", vec![big(Rc::Synth, Icon::Play, Ok, "Run Synthesis", "Synthesize the design for the project's part with Yosys (F6)")]),
+            group("Run", vec![big(Rc::Synth, Icon::Gate, Accent, "Run Synthesis", "Synthesize the design for the project's part with Yosys (F6)")]),
             group("Verify", vec![big(Rc::SimNet, Icon::Play, Accent, "Simulate Netlist", "Simulate Mapped Netlist: the testbench on the RTL and on the netlist Yosys makes from it, compared at the clock edges (no delays)")]),
             group("Results", vec![big(Rc::ReportAt(Step::Synth), Icon::Doc, Accent, "Reports", "The cell counts of the last synthesis (Reports > Synthesis)")]),
             step_links(Step::Synth),
         ],
         5 => vec![
-            group("Run", vec![big(Rc::Impl, Icon::Play, Ok, "Run Implementation", "Place and route with nextpnr; runs synthesis first if needed (F7)")]),
+            group("Run", vec![big(Rc::Impl, Icon::Route, Accent, "Run Implementation", "Place and route with nextpnr; runs synthesis first if needed (F7)")]),
             group("Constraints", vec![
-                big(Rc::Pins, Icon::Chip, Accent, "Pin Assignment", "Assign the ports of the top module to the pins of the board and write the constraints file"),
+                big(Rc::Pins, Icon::Pin, Accent, "Pin Assignment", "Assign the ports of the top module to the pins of the board and write the constraints file"),
                 big(Rc::Timing, Icon::Clock, Accent, "Timing Constraints", "The clocks of the constraints file with their periods, every timing command and what the open-source flow does with it"),
             ]),
             group("Results", vec![
@@ -3992,7 +4697,7 @@ fn ribbon_groups(tab: usize) -> Vec<RGroup> {
             step_links(Step::Impl),
         ],
         6 => vec![
-            group("Bitstream", vec![big(Rc::Bit, Icon::Bits, Ok, "Generate Bitstream", "Write the bitstream with fpga-as; runs the earlier steps first if needed (F8)")]),
+            group("Bitstream", vec![big(Rc::Bit, Icon::Bits, Ok, "Generate Bitstream", "Write the bitstream; runs the earlier steps first if needed (F8)")]),
             group("Hardware", vec![
                 big(Rc::Detect, Icon::Search, Accent, "Detect Board", "Scan USB and read the JTAG chain (writes nothing to the board); the answer is in the Hardware tab"),
                 big(Rc::Program, Icon::Plug, Warn, "Program Device", "Load the last built bitstream into the FPGA's SRAM (lost at power-off) after checking the board's part; flash is not offered. The result is in the Hardware tab"),
@@ -4039,6 +4744,11 @@ fn drop_tagged<T>(items: &mut Vec<T>, tags: &mut Vec<Option<Step>>, marks: &mut 
 mod msg_replace_tests {
     use super::*;
 
+    #[test]
+    fn one_warning_is_not_one_warnings() {
+        assert_eq!([count_of(0, "warning"), count_of(1, "warning"), count_of(2, "error")], ["0 warnings", "1 warning", "2 errors"]);
+    }
+
     /// A new run of a step drops that step's earlier messages, keeps the others (other steps, untagged ones), and the run marks still
     /// point at the first kept message of their run.
     #[test]
@@ -4062,9 +4772,9 @@ fn rc_act(c: Rc, top: &str) -> Act {
         Rc::Archive => Act::Archive(false, None), Rc::ExportVivado => Act::ExportVivado(None), Rc::Find => Act::Find(false), Rc::Replace => Act::Find(true),
         Rc::Settings => Act::Settings(None), Rc::CheckEnv => Act::CheckEnv, Rc::Theme => Act::ToggleTheme,
         Rc::Sim => Act::Run(Step::Sim), Rc::NewTb => Act::NewTestbench(top.to_string()), Rc::Vwf => Act::Run(Step::Vwf), Rc::WaveEditor => Act::ShowWave,
-        Rc::Results => Act::ShowSim, Rc::VcdOpen => Act::WaveOpenVcd(false), Rc::VcdSave => Act::WaveSaveVcd(false), Rc::VcdPorts => Act::WavePorts,
+        Rc::Results => Act::ShowSim, Rc::BoardSim => Act::Board, Rc::VcdOpen => Act::WaveOpenVcd(false), Rc::VcdSave => Act::WaveSaveVcd(false), Rc::VcdPorts => Act::WavePorts,
         Rc::VcdCompare => Act::WaveCompareVcd(false), Rc::Mem => Act::Mem,
-        Rc::Lint => Act::Lint, Rc::Schematic => Act::Schematic, Rc::Fsm => Act::Fsm, Rc::Cov => Act::Cov, Rc::Cause => Act::Cause, Rc::Templates => Act::Templates,
+        Rc::Lint => Act::Lint, Rc::Schematic => Act::Schematic, Rc::Fsm => Act::Fsm, Rc::Truth => Act::Truth, Rc::Cov => Act::Cov, Rc::Cause => Act::Cause, Rc::Templates => Act::Templates,
         Rc::Synth => Act::Run(Step::Synth), Rc::SimNet => Act::SimNet(None), Rc::Reports => Act::ShowReports, Rc::Impl => Act::Run(Step::Impl), Rc::Pins => Act::Pins,
         Rc::Timing => Act::Timing, Rc::Device => Act::Device, Rc::Bit => Act::Run(Step::Bit), Rc::Hardware => Act::Hardware,
         Rc::Messages => Act::ShowOutput(OutTab::Messages), Rc::Consoles => Act::ShowOutput(OutTab::Consoles), Rc::Stop => Act::Stop,
@@ -4076,6 +4786,35 @@ fn rc_act(c: Rc, top: &str) -> Act {
         Rc::Status(s) | Rc::Log(s) => Act::StepLog(s), Rc::CmdLine(s) => Act::StepScript(s), Rc::History(_) => Act::RunHistory,
         Rc::Compare(s) => Act::CompareRuns(s), Rc::Explain(s) => Act::ExplainStep(s),
     }
+}
+
+/// W7: the commands of the menus that no ribbon tab has: name, menu, explanation.
+fn menu_commands() -> Vec<(&'static str, &'static str, &'static str, Act)> {
+    vec![
+        ("New Schematic", "File", "Draw a module from gates and flip-flops", Act::NewSchematic),
+        ("Edit Project", "Project", "Name, sources, board and constraints of this project", Act::EditProject),
+        ("Project Settings", "Project", "Limits and settings of this project", Act::Settings(Some(Section::Project))),
+        ("New Board Pack", "Settings", "Build a board pack from an XDC file (instructors)", Act::NewBoardPack),
+        ("Add Sources", "Project", "A new design file, testbench or constraints file, or existing files", Act::AddSource),
+        ("Layout: Write", "Window", modes::Mode::Write.tip(), Act::Mode(modes::Mode::Write)),
+        ("Layout: Simulate", "Window", modes::Mode::Simulate.tip(), Act::Mode(modes::Mode::Simulate)),
+        ("Layout: Board", "Window", modes::Mode::Board.tip(), Act::Mode(modes::Mode::Board)),
+        ("Layout: Build", "Window", modes::Mode::Build.tip(), Act::Mode(modes::Mode::Build)),
+        ("Go to Line", "Edit", "Ctrl+G", Act::GoTo),
+        ("Find in All Files", "Edit", "Ctrl+Shift+F", Act::FindAll),
+        ("Comment or Uncomment", "Edit", "The selected lines, Ctrl+/", Act::EditKey(egui::Key::Slash)),
+        ("Truth Table", "Simulation", "Truth table, Karnaugh map and formula of a module", Act::Truth),
+        ("Breadboard", "Simulation", "Wire chips, LEDs and buttons on a virtual breadboard", Act::Bread),
+        ("Serial Monitor", "Window", "Text to and from the board's serial port", Act::SerialMonitor),
+        ("Full Screen", "View", "F11", Act::ToggleFull),
+        ("Maximize Pane", "View", "Ctrl+Shift+M", Act::MaxPane(None)),
+        ("Lab 1 walkthrough (guided)", "Help", "Steps with buttons and ticks", Act::Lab),
+        ("Help Topics", "Help", "Every help text, with a search", Act::Help(helpwin::Topic::Window)),
+        ("Keyboard Shortcuts", "Help", "All shortcuts in one list", Act::Help(helpwin::Topic::Keys)),
+        (similera_core::livehelp::LIVE_HELP_TITLE, "Help", "How the live board simulation works", Act::Help(helpwin::Topic::Live)),
+        (similera_core::livehelp::BREADBOARD_HELP_TITLE, "Help", "Parts, wires and checks of the breadboard", Act::Help(helpwin::Topic::Breadboard)),
+        (similera_core::drivers::USB_HELP_TITLE, "Help", "The board is not found, drivers", Act::Help(helpwin::Topic::Usb)),
+    ]
 }
 
 /// SIMILERA Web (EW-4): the desktop program an action needs, in the browser build only (None on the desktop and for every action that works
@@ -4129,7 +4868,16 @@ fn collapse_plan(full: &[f32], folded: &[f32], keep: &[u8], avail: f32) -> Vec<b
 
 const BIG_FONT: f32 = 12.0;
 const SMALL_FONT: f32 = 12.5;
-fn big_w(ui: &Ui, label: &str) -> f32 { (ui.painter().layout_no_wrap(label.into(), FontId::proportional(BIG_FONT), Color32::WHITE).size().x + 14.0).max(58.0) }
+fn big_w(ui: &Ui, label: &str) -> f32 {
+    let w = |t: &str| ui.painter().layout_no_wrap(t.into(), FontId::proportional(BIG_FONT), Color32::WHITE).size().x;
+    let (a, b) = two_lines(label);
+    (w(a).max(w(b)) + 14.0).max(58.0)
+}
+/// The label of a big button on one or two lines: a name of more than ten letters is divided at the space nearest its middle.
+fn two_lines(label: &str) -> (&str, &str) {
+    if label.len() <= 10 { return (label, ""); }
+    match label.match_indices(' ').min_by_key(|(i, _)| i.max(&(label.len() - 1 - i)).to_owned()) { Some((i, _)) => (&label[..i], &label[i + 1..]), None => (label, "") }
+}
 fn small_w(ui: &Ui, label: &str) -> f32 { (ui.painter().layout_no_wrap(label.into(), FontId::proportional(SMALL_FONT), Color32::WHITE).size().x + 34.0).max(110.0) }
 
 /// The end of the column of small buttons that starts at `i`: up to three that follow each other in the table.
@@ -4143,10 +4891,14 @@ fn ribbon_big(ui: &mut Ui, p: &Palette, ic: Icon, icol: Color32, label: &str, en
     let resp = if enabled { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp };
     a11y::name(&resp, label, enabled);
     if on { ui.painter().rect_filled(r, CornerRadius::same(6), p.accent_soft); } else if resp.hovered() && enabled { ui.painter().rect_filled(r, CornerRadius::same(6), p.hover); }
-    icons::paint(ui.painter(), pos2(r.center().x, r.top() + 22.0), 11.0, ic, if enabled { icol } else { p.dim });
+    icons::paint(ui.painter(), pos2(r.center().x, r.top() + 17.0), 10.5, ic, if enabled { icol } else { p.dim });
+    let col = if enabled { p.text } else { p.dim };
+    let (a, b) = two_lines(label);
     let lx = if drop { r.center().x - 5.0 } else { r.center().x };
-    let g = ui.painter().text(pos2(lx, r.bottom() - 12.0), Align2::CENTER_CENTER, label, FontId::proportional(BIG_FONT), if enabled { p.text } else { p.dim });
-    if drop { icons::paint(ui.painter(), pos2(g.right() + 6.0, g.center().y), 3.5, Icon::ChevDown, if enabled { p.text } else { p.dim }); }
+    let line = |t: &str, y: f32| ui.painter().text(pos2(lx, r.top() + y), Align2::CENTER_CENTER, t, FontId::proportional(BIG_FONT), col);
+    let mut g = line(a, 39.0);
+    if !b.is_empty() { g = line(b, 53.0); }
+    if drop { icons::paint(ui.painter(), pos2(g.right() + 6.0, g.center().y), 3.5, Icon::ChevDown, col); }
     resp.on_hover_text(tip)
 }
 
@@ -4155,7 +4907,7 @@ fn ribbon_big(ui: &mut Ui, p: &Palette, ic: Icon, icol: Color32, label: &str, en
 enum Mark { None, Check, Radio }
 fn mark_of(c: Rc) -> Mark {
     use ui_board::BoardCmd as B;
-    match c { Rc::Board(B::NetlistCmp | B::Keyboard | B::Force | B::Demo | B::RunSettings) => Mark::Check, Rc::Board(B::Icarus | B::SimileraWeb | B::Verilator) => Mark::Radio, _ => Mark::None }
+    match c { Rc::Board(B::NetlistCmp | B::Keyboard | B::Force | B::Demo | B::RunSettings) => Mark::Check, Rc::Board(B::Icarus | B::Celox | B::Verilator) => Mark::Radio, _ => Mark::None }
 }
 
 /// A small ribbon button (icon beside the label), three to a column; `on`: its option is on (`mark` a checkbox or a radio dot), or for a
@@ -4226,22 +4978,151 @@ impl App {
                 if lresp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("About {}", similera_core::PRODUCT)).clicked() { self.s.acts.push(Act::About); }
             } else { ui.label(RichText::new("SIMILERA").strong().size(17.0).color(p.text)); }
             // the program's version beside the logo (author 2026-12-14), read from the crate so it cannot drift from the build
-            ui.add_space(8.0);
-            ui.label(RichText::new(version_label()).size(12.0).color(p.dim)).on_hover_text(format!("{} {}", similera_core::PRODUCT, similera_core::VERSION));
-            ui.add_space(16.0);
-            ui.label(RichText::new(format!("{}  \u{2013}  {}", self.s.proj.name, self.s.proj.part)).size(13.0).color(p.dim));
-            if !web::WEB { ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // on a phone there is only room for the switch; About shows the version
+            if ui.available_width() > 280.0 {
+                ui.add_space(8.0);
+                ui.label(RichText::new(version_label()).size(12.0).color(p.dim)).on_hover_text(format!("{} {}", similera_core::PRODUCT, similera_core::VERSION));
+            }
+            // the switch and the window buttons are at the right; the project's name gets the rest
+            let buttons = if web::WEB { 6.0 } else { 220.0 };
+            let words = ui.available_width() - buttons >= 330.0;
+            let left = ui.available_width() - buttons - if words { 290.0 } else { 150.0 };
+            if left > 90.0 {
+                ui.add_space(16.0);
+                let (g, _) = one_line(ui, &format!("{}  \u{2013}  {}", self.s.proj.name, self.s.proj.part), 13.0, p.dim, left - 32.0);
+                ui.label(g);
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+              if web::WEB { ui.add_space(6.0); } else {
                 if win_button(ui, &p, Glyph::Close, 48.0, "Close") { vcmd(&ctx, egui::ViewportCommand::Close); }
                 if win_button(ui, &p, if fullscreen { Glyph::FullExit } else { Glyph::Full }, 44.0, if fullscreen { "Leave full screen (F11)" } else { "Full screen (F11)" }) { self.s.acts.push(Act::ToggleFull); }
                 let pinned = self.s.cfg.pin_top;
                 if win_button(ui, &p, if pinned { Glyph::PinOn } else { Glyph::Pin }, 40.0, if pinned && (maximized || fullscreen) { "Keep window on top: on (paused while the window is maximized or full screen)" } else if pinned { "Keep window on top: on" } else { "Keep window on top: off" }) { self.s.acts.push(Act::TogglePin); }
                 if win_button(ui, &p, if maximized { Glyph::Restore } else { Glyph::Max }, 44.0, if maximized { "Restore" } else { "Maximize" }) { if fullscreen { self.s.acts.push(Act::ToggleFull); } else { toggle_max(&ctx, hwnd, maximized); } }
                 if win_button(ui, &p, Glyph::Min, 44.0, "Minimize") { vcmd(&ctx, egui::ViewportCommand::Minimized(true)); }
-            }); }
+                ui.add_space(12.0);
+              }
+              self.mode_switch(ui, words);
+            });
         });
     }
 
+    /// 9c: the switch Write | Simulate | Board | Build of the title bar; without room for the words it shows icons. Drawn from the right.
+    fn mode_switch(&mut self, ui: &mut Ui, words: bool) {
+        let p = self.s.p;
+        let open = !self.s.proj.docs.is_empty();
+        let mut all: Option<Rect> = None;
+        for m in modes::Mode::ALL.into_iter().rev() {
+            let on = self.s.mode == m && open;
+            let g = ui.painter().layout_no_wrap(m.name().into(), FontId::proportional(13.0), if on { p.text } else { p.dim });
+            let (r, resp) = ui.allocate_exact_size(vec2(if words { g.size().x + 26.0 } else { 34.0 }, 26.0), if open { Sense::click() } else { Sense::hover() });
+            guide::anchor(ui.ctx(), || format!("mode:{}", m.name()), r);
+            a11y::selected(&resp, &format!("{} layout", m.name()), on);
+            if on { ui.painter().rect_filled(r, CornerRadius::same(5), p.accent_soft); } else if resp.hovered() && open { ui.painter().rect_filled(r, CornerRadius::same(5), p.hover); }
+            if words { ui.painter().galley(r.center() - g.size() * 0.5, g, p.dim); } else { icons::paint(ui.painter(), r.center(), 7.0, m.icon(), if on { p.accent } else { p.dim }); }
+            if resp.on_hover_text(if open { m.tip() } else { "Open a project first" }).clicked() { self.s.acts.push(Act::Mode(m)); }
+            all = Some(all.map_or(r, |a| a.union(r)));
+        }
+        if let Some(r) = all { ui.painter().rect_stroke(r.expand(2.0), CornerRadius::same(6), Stroke::new(1.0, p.border), StrokeKind::Outside); }
+    }
+
+    /// 9c: the panes arranged for `m`; every open tab stays open.
+    fn set_mode(&mut self, ctx: &egui::Context, m: modes::Mode) {
+        self.restore_panes();
+        let bench = self.s.proj.sim_top_used().and_then(|t| self.s.proj.docs.iter().position(|d| d.kind == Kind::Sim && project::module_names(&d.text).contains(&t)));
+        let bench = bench.or_else(|| self.s.proj.docs.iter().position(|d| d.kind == Kind::Sim));
+        let n = self.s.proj.docs.len();
+        let doc = Some(self.s.active_doc).filter(|i| *i < n).or((n > 0).then_some(0));
+        if m == modes::Mode::Board { self.s.board.opened(); self.s.board_seen = true; }
+        let uart = m == modes::Mode::Board && !self.s.serial_closed && self.s.board.map_of(&self.s.proj).is_some_and(|x| similera_core::boardsim::parts::has(&x, "uart"));
+        let (d, k) = modes::arrange(&self.dock, &self.docks, m, modes::Need { doc, bench, width: ctx.content_rect().width(), right_open: uart });
+        self.dock = d; self.docks = k; self.overlay = None; self.dock_dirty = 2; self.s.mode = m;
+        self.fold_for_phone();
+        // what the user works in now: the document of the chosen pane
+        self.s.last_central = Some(match m { modes::Mode::Board => Tab::Board, modes::Mode::Simulate => Tab::SimView, _ => doc.map_or(Tab::Welcome, Tab::Editor) });
+    }
+
+    /// The layout a project opens with.
+    fn default_layout(&mut self) {
+        (self.dock, self.docks) = fresh_layout();
+        self.overlay = None; self.s.mode = modes::Mode::Write;
+        self.fold_for_phone();
+    }
+
+    /// SIMILERA Web on a narrow page (a phone): one pane at a time. The panes around the main area are folded; the bar at the bottom shows one
+    /// of them in the place of the main area.
+    fn fold_for_phone(&mut self) {
+        self.phone_folded.clear();
+        if !self.s.one_pane { return; }
+        for side in docks::Side::ALL { if !self.docks.slot(side).collapsed { self.collapse_dock(side); self.phone_folded.push(side); } }
+    }
+
+    /// The page became narrow or wide (a phone turned round): the panes are folded, or those folded for it come back.
+    fn phone_changed(&mut self) {
+        self.overlay = None;
+        if self.s.one_pane { self.fold_for_phone(); } else { for side in std::mem::take(&mut self.phone_folded) { if self.docks.slot(side).collapsed { self.expand_dock(side); } } }
+    }
+
     /// The state of ribbon button `it` this frame; `bc`: the Board Simulation commands (`ui_board::board_commands`), only for the Board Sim tab.
+    /// W7: the command search (Ctrl+Shift+P): type a few letters, Enter runs the marked command. A command that is off now is shown dim.
+    fn command_search(&mut self, ctx: &egui::Context) {
+        if !self.s.cmds.open { return; }
+        let p = self.s.p;
+        let bc = { let m = self.s.board.map_of(&self.s.proj); ui_board::board_commands(&self.s.board, &self.s.proj, m.as_ref()) };
+        let top = self.s.proj.top.clone();
+        let mut seen: Vec<Rc> = vec![];
+        let mut all: Vec<cmdsearch::Entry> = vec![]; let mut on: Vec<bool> = vec![]; let mut acts: Vec<Option<Act>> = vec![];
+        for (t, tab) in RIBBON_TABS.iter().enumerate() {
+            for it in ribbon_groups(t).into_iter().flat_map(|g| g.items) {
+                if seen.contains(&it.cmd) { continue; }
+                seen.push(it.cmd);
+                let st = self.rc_state(&it, &bc);
+                all.push(cmdsearch::Entry { name: it.label.replace('\n', " "), place: tab.to_string(), tip: st.tip.clone().unwrap_or_else(|| it.tip.to_string()) });
+                on.push(st.enabled || st.web_off); acts.push(Some(rc_act(it.cmd, &top)));
+            }
+        }
+        for (n, place, tip, a) in menu_commands() { all.push(cmdsearch::Entry { name: n.into(), place: place.into(), tip: tip.into() }); on.push(true); acts.push(Some(a)); }
+        let none = egui::Modifiers::NONE;
+        let (up, down, enter, esc) = ctx.input_mut(|x| (x.consume_key(none, egui::Key::ArrowUp), x.consume_key(none, egui::Key::ArrowDown), x.consume_key(none, egui::Key::Enter), x.key_pressed(egui::Key::Escape)));
+        let mut run = None;
+        let w = (ctx.content_rect().width() - 40.0).min(520.0);
+        let r = egui::Area::new(egui::Id::new("cmd_search")).order(egui::Order::Foreground).anchor(Align2::CENTER_TOP, vec2(0.0, 90.0)).show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).inner_margin(10.0).show(ui, |ui| {
+                ui.set_width(w);
+                let r = ui.add(egui::TextEdit::singleline(&mut self.s.cmds.text).id(egui::Id::new("cmd_text")).desired_width(f32::INFINITY).font(FontId::proportional(16.0)).hint_text("Find a command: type a few letters"));
+                if self.s.cmds.focus { r.request_focus(); self.s.cmds.focus = false; }
+                if r.changed() { self.s.cmds.sel = 0; }
+                ui.add_space(4.0);
+                let hits = cmdsearch::find(&all, &self.s.cmds.text);
+                let n = hits.len().max(1);
+                if down { self.s.cmds.sel = (self.s.cmds.sel + 1) % n; }
+                if up { self.s.cmds.sel = (self.s.cmds.sel + n - 1) % n; }
+                self.s.cmds.sel = self.s.cmds.sel.min(n - 1);
+                if hits.is_empty() { ui.label(RichText::new("No command fits").color(p.dim)); }
+                egui::ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for (k, &i) in hits.iter().enumerate() {
+                        let e = &all[i];
+                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+                        a11y::name(&resp, &e.name, on[i]);
+                        if k == self.s.cmds.sel { ui.painter().rect_filled(r, CornerRadius::same(4), p.accent_soft); if up || down { ui.scroll_to_rect(r, None); } }
+                        else if resp.hovered() { ui.painter().rect_filled(r, CornerRadius::same(4), p.hover); }
+                        ui.painter().text(pos2(r.left() + 8.0, r.center().y), Align2::LEFT_CENTER, &e.name, FontId::proportional(14.0), if on[i] { p.text } else { p.dim });
+                        ui.painter().text(pos2(r.right() - 10.0, r.center().y), Align2::RIGHT_CENTER, &e.place, FontId::proportional(12.0), p.dim);
+                        let resp = resp.on_hover_text(&e.tip);
+                        if resp.clicked() || (enter && k == self.s.cmds.sel) { run = Some(i); }
+                    }
+                });
+            });
+        }).response.rect;
+        let outside = ctx.input(|x| x.pointer.any_pressed() && x.pointer.interact_pos().map_or(false, |q| !r.contains(q)));
+        if esc || outside { self.s.cmds.open = false; }
+        if let Some(i) = run {
+            if on[i] { self.s.cmds.open = false; if let Some(a) = acts[i].take() { self.s.acts.push(a); } }
+            else { let t = format!("{} cannot be used now", all[i].name); self.s.toast(Sev::Info, t); }
+        }
+    }
+
     fn rc_state(&self, it: &RItem, bc: &[ui_board::CmdState]) -> RcState {
         let busy = self.s.busy();
         let p = &self.s.p;
@@ -4256,9 +5137,10 @@ impl App {
                 if self.s.central_n >= 2 { st.label = Some("Merge".into()); }
                 if !st.enabled { st.tip = Some("Split view is switched off in Settings.".into()); }
             }
+            Rc::Device => { if let Some(w) = no_device_view(&self.s.proj.part) { st.enabled = false; st.tip = Some(format!("{}\n\n{w}", it.tip)); } }
             Rc::Detect | Rc::Program => {
                 let job = if it.cmd == Rc::Detect { hardware::Job::Detect } else { hardware::Job::Program };
-                if let Err(e) = self.s.hw.can(job, &self.s.tools(), &self.s.proj.dir, &self.s.proj.top) { st.enabled = false; st.tip = Some(format!("{}\n\n{e}", it.tip)); }
+                if let Err(e) = self.s.hw.can(job, &self.s.tools(), &self.s.proj.dir, &self.s.proj.top, &self.s.proj.part) { st.enabled = false; st.tip = Some(format!("{}\n\n{e}", it.tip)); }
             }
             Rc::Status(s) => match self.s.step_stat(s) {
                 Some(x) => {
@@ -4370,7 +5252,7 @@ impl App {
         let p = self.s.p;
         let tab = self.s.ribbon_tab.min(RIBBON_TABS.len() - 1);
         let groups = ribbon_groups(tab);
-        let bc = if tab == 2 { let m = self.s.board.map_of(&self.s.proj); ui_board::board_commands(&self.s.board, &self.s.proj, m.as_ref()) } else { vec![] };
+        let bc = if tab == RIBBON_BOARD { let m = self.s.board.map_of(&self.s.proj); ui_board::board_commands(&self.s.board, &self.s.proj, m.as_ref()) } else { vec![] };
         let states: Vec<Vec<RcState>> = groups.iter().map(|g| g.items.iter().map(|it| self.rc_state(it, &bc)).collect()).collect();
         fn label_of(it: &RItem, st: &RcState) -> String { st.label.clone().unwrap_or_else(|| it.label.to_string()) }
         let mut full = vec![]; let mut folded = vec![];
@@ -4553,17 +5435,39 @@ fn load_logo(ctx: &egui::Context) -> Option<[egui::TextureHandle; 2]> {
     Some([dec(ctx, "logo-structure", include_bytes!("../assets/similera-logo-structure.png"))?, dec(ctx, "logo-accent", include_bytes!("../assets/similera-logo-accent.png"))?])
 }
 
+#[cfg(all(test, not(feature = "web")))]
+mod icon_tests {
+    #[test]
+    fn the_window_icon_is_drawn_for_the_size_asked_for() {
+        for (px, pre) in [(32, 32), (40, 48), (48, 48), (64, 64), (96, 64)] {
+            let rd = png::Decoder::new(std::io::Cursor::new(super::icon_for(px))).read_info().unwrap();
+            let want = if similera_core::datapack::PRERELEASE { pre } else { 64 };
+            assert_eq!((rd.info().width, rd.info().height), (want, want), "icon for {px} px");
+        }
+        assert!(super::app_icon().width >= 32);
+    }
+}
+
 /// Window and taskbar icon: the folded L, "tuned fold" (assets/similera-icon-64.png, made by assets/logo/tools/build_app_icons.py); falls back to the old drawn mark.
 /// The Lab edition shows the same mark with a yellow "Lab", fold and foot tile (assets/similera-lab-icon-64.png, same script; S-01).
 /// The browser build uses the Web edition's icon (assets/similera-web-icon-64.png, same script).
-#[cfg(not(feature = "lab"))]
-const APP_ICON_PNG: &[u8] = include_bytes!("../assets/similera-icon-64.png");
-#[cfg(all(feature = "lab", not(feature = "web")))]
-const APP_ICON_PNG: &[u8] = include_bytes!("../assets/similera-lab-icon-64.png");
+/// A pre-release shows ALPHA or BETA; those letters are drawn for 32, 48 and 64 px, so the picture is chosen for the size that Windows asks for.
+#[cfg(not(feature = "web"))]
+const APP_ICONS: [&[u8]; 3] = [include_bytes!(concat!("../assets/", env!("SIMILERA_ICON_32"))), include_bytes!(concat!("../assets/", env!("SIMILERA_ICON_48"))), include_bytes!(concat!("../assets/", env!("SIMILERA_ICON_64")))];
 #[cfg(feature = "web")]
-const APP_ICON_PNG: &[u8] = include_bytes!("../assets/similera-web-icon-64.png");
+const APP_ICONS: [&[u8]; 3] = [include_bytes!("../assets/similera-web-icon-64.png"); 3];
+/// The size of a window's large icon in pixels (32 at 100 %).
+#[cfg(windows)]
+fn big_icon_px() -> i32 {
+    #[link(name = "user32")]
+    extern "system" { fn GetSystemMetrics(index: i32) -> i32; }
+    unsafe { GetSystemMetrics(11) } // SM_CXICON
+}
+#[cfg(not(windows))]
+fn big_icon_px() -> i32 { 64 }
+fn icon_for(px: i32) -> &'static [u8] { APP_ICONS[if px <= 32 { 0 } else if px <= 48 { 1 } else { 2 }] }
 fn app_icon() -> egui::IconData {
-    let mut d = png::Decoder::new(std::io::Cursor::new(APP_ICON_PNG));
+    let mut d = png::Decoder::new(std::io::Cursor::new(icon_for(big_icon_px())));
     d.set_transformations(png::Transformations::EXPAND);
     if let Ok(mut rd) = d.read_info() {
         if let Some(sz) = rd.output_buffer_size() {
@@ -4631,7 +5535,8 @@ impl eframe::App for App {
             if let Err(e) = self.s.proj.save_proj_file() { self.s.say(Sev::Error, "flow", format!("cannot save the project file: {e}")); }
         }
         self.s.board.sim.pgo = similera_core::boardsim::pgo_of(&self.s.proj);
-        if web::WEB && web::sweb().loading.is_some() { ctx.request_repaint_after(std::time::Duration::from_millis(500)); }   // how much of SimileraWeb has been loaded
+        if self.s.board.sim.celox_check_due() { let t = self.s.tools(); self.s.board.sim.celox_check(&t.root); }
+        if web::WEB && web::celox(false).loading.is_some() { ctx.request_repaint_after(std::time::Duration::from_millis(500)); }   // how much of Celox has been loaded
         self.s.refresh_steps(false);   // U-3b: the build steps' state for the navigator and the ribbon (read again every 2 s)
         if std::mem::take(&mut self.s.board.sim.live_cfg_changed) { self.s.cfg.live_refresh = self.s.board.sim.live_refresh; self.s.cfg.live_low_prio = self.s.board.sim.live_low_prio; self.s.cfg.board_wave_coarse = self.s.board.sim.wave_coarse; self.s.cfg.board_fast = self.s.board.sim.fast; self.s.cfg.board_keys = self.s.board.sim.keys; self.s.cfg.board_all_parts = self.s.board.sim.all_parts; self.s.cfg.board_strip = self.s.board.sim.strip; self.s.cfg.board_arrows_ps2 = self.s.board.sim.arrows_ps2; self.s.cfg.board_engine = self.s.board.sim.engine.key().into(); self.s.settings_dirty = true; }
         // 'keep on top' (default off, for this run only): applied when the wanted state changes, so a window that is not pinned is explicitly put
@@ -4648,6 +5553,7 @@ impl eframe::App for App {
         // seconds, and "not saved in this browser" must still be readable later (ew9)
         for n in dlgutil::take_notices() { self.s.say(Sev::Warning, "web", n.clone()); self.s.toast(Sev::Warning, n); }
         for p in dlgutil::take_picked() { self.web_picked(p); }
+        self.file_drop(&ctx);
         if self.s.renderer.is_none() { self.s.renderer = Some(gl_renderer(frame)); }
         self.s.hw.level = self.s.cfg.level();
         self.s.hw.choice = self.s.cfg.backend();
@@ -4672,6 +5578,7 @@ impl eframe::App for App {
         ctx.input(|i| { let p = &i.pointer; if p.primary_pressed() { self.s.dbg_in[0] += 1; } if p.primary_clicked() { self.s.dbg_in[1] += 1; } if p.secondary_clicked() { self.s.dbg_in[2] += 1; } if p.button_double_clicked(egui::PointerButton::Primary) { self.s.dbg_in[3] += 1; } if p.is_decidedly_dragging() { self.s.dbg_in[4] += 1; } self.s.dbg_pos = format!("{:?}", p.latest_pos().map(|q| (q.x as i32, q.y as i32))); });
         self.s.poll();
         self.s.live_tick(&ctx);
+        self.s.board.keep_live(&ctx);
         self.s.disk_tick(&ctx); // S11
         // S22, S23: while the New Project wizard is open nothing behind it takes a click; the pane overlays (on the foreground layer) are closed
         if self.s.wiz.open { self.overlay = None; self.s.ribbon_overlay = false; }
@@ -4687,13 +5594,9 @@ impl eframe::App for App {
         // SIMILERA Web, narrow screens (W-6, phones: view and learn): when the page becomes narrower than web::NARROW_W (at the start or on a
         // rotation) the side panes fold into their strips, so the central area keeps the width; they open again from the strip. The tree has
         // drawn rectangles from the second frame on (collapse measures them).
-        if web::WEB && self.frames >= 3 {
-            let narrow = ctx.content_rect().width() < web::NARROW_W;
-            let key = egui::Id::new("web_narrow_seen");
-            if ctx.data(|d| d.get_temp::<bool>(key)) != Some(narrow) {
-                ctx.data_mut(|d| d.insert_temp(key, narrow));
-                if narrow { for side in [docks::Side::Left, docks::Side::Right] { if !self.docks.slot(side).collapsed { self.collapse_dock(side); } } }
-            }
+        if self.frames >= 3 {
+            let narrow = (web::WEB || self.s.as_phone) && ctx.content_rect().width() < web::NARROW_W;
+            if self.s.one_pane != narrow { self.s.one_pane = narrow; self.phone_changed(); }
         }
         if self.frames == 3 {
             // debug hooks for screenshots (environment variable SIMILERA_DEMO, comma separated): wave, sim, run, light, find, hw, sources, reports, vwf
@@ -4706,7 +5609,7 @@ impl eframe::App for App {
                     "find" => { self.s.find.open = true; self.s.find.text = "cnt".into(); }
                     "hw" => self.s.acts.push(Act::Hardware),
                     "pins" => self.s.acts.push(Act::Pins),
-                    "board" => self.s.acts.push(Act::Board), "serial" => self.s.acts.push(Act::SerialMonitor), "board_demo" => self.s.acts.push(Act::BoardDemo),
+                    "board" => self.s.acts.push(Act::Board), "bread" => self.s.acts.push(Act::Bread), "serial" => self.s.acts.push(Act::SerialMonitor), "board_demo" => self.s.acts.push(Act::BoardDemo),
                     "pin" => self.s.acts.push(Act::TogglePin),
                     "sources" => self.s.acts.push(Act::Open(self.s.proj.docs.len().saturating_sub(1))),
                     "reports" => self.s.acts.push(Act::ShowReports), "schematic" => self.s.acts.push(Act::Schematic), "simnet" => self.s.acts.push(Act::SimNet(None)), "device" => self.s.acts.push(Act::Device), "fsm" => self.s.acts.push(Act::Fsm), "mem" => self.s.acts.push(Act::Mem), "timing" => self.s.acts.push(Act::Timing), "cov" => self.s.acts.push(Act::Cov),
@@ -4721,8 +5624,8 @@ impl eframe::App for App {
                     "newboard" => self.s.acts.push(Act::NewBoardPack),
                     x if x.starts_with("newboard=") => { let a: Vec<&str> = x["newboard=".len()..].split('|').collect(); let tl = self.s.tools(); self.s.packs.ensure(&tl); self.s.nbw.demo_fill(&a); }
                     "about" => self.s.win_about = true,
-                    "usbhelp" => self.s.win_usb_help = true,
-                    "livehelp" => self.s.win_live_help = true,
+                    "usbhelp" => self.s.help.show(helpwin::Topic::Usb),
+                    "livehelp" => self.s.help.show(helpwin::Topic::Live), "breadhelp" => self.s.help.show(helpwin::Topic::Breadboard),
                     "doctor" => self.s.acts.push(Act::CheckEnv),
                     x if x.starts_with("stephelp=") => { ctx.data_mut(|d| d.insert_temp(egui::Id::new(STEP_HELP_ID), x["stephelp=".len()..].to_string())); }
                     x if x.starts_with("simnet_mut=") => self.s.acts.push(Act::SimNet(Some(x["simnet_mut=".len()..].to_string()))),
@@ -4745,6 +5648,13 @@ impl eframe::App for App {
                     }
                     // "pointer:x,y": the pointer moves there (points), so that a following "wheel:" scrolls the pane under it (window checks)
                     if let Some(v) = l.strip_prefix("pointer:") { let mut it = v.split(',').map(|x| x.trim().parse::<f32>().unwrap_or(0.0)); let (x, y) = (it.next().unwrap_or(0.0), it.next().unwrap_or(0.0)); self.raw_pending.push(egui::Event::PointerMoved(pos2(x, y))); ctx.request_repaint(); continue; }
+                    // "click:x,y": a click there (points), without the mouse of the person at the PC (window checks)
+                    if let Some((x, y)) = l.strip_prefix("click:").and_then(|v| v.split_once(',')).and_then(|(x, y)| Some((x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?))) {
+                        let pos = egui::pos2(x, y);
+                        self.raw_pending.push(egui::Event::PointerMoved(pos));
+                        for pressed in [true, false] { self.raw_pending.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }); }
+                        ctx.request_repaint(); continue;
+                    }
                     // G-05: "lab=guided" or "lab=page" opens the Lab 1 walkthrough
                     if let Some(v) = l.strip_prefix("lab=") { self.s.acts.push(if v.trim() == "page" { Act::LabPage } else { Act::Lab }); ctx.request_repaint(); continue; }
                     // "run=sim": Run Simulation, as the toolbar button does (window checks of the Messages setting)
@@ -4849,6 +5759,7 @@ impl eframe::App for App {
                         if let Ok((i, t)) = self.s.clock.apply(&self.s.proj) { if t != self.s.proj.docs[i].text { self.s.save_xdc(i, t); } }
                         ctx.request_repaint(); continue;
                     }
+                    if let Some(v) = l.strip_prefix("bb:") { self.s.bread.test_cmd(v); ctx.request_repaint(); continue; }
                     if let Some(v) = l.strip_prefix("board:") { let m = self.s.board.map_of(&self.s.proj); if self.s.board.test_cmd(v, m.as_ref()) { let t = self.s.tools(); if let Err(e) = ui_board::start_run(&mut self.s.board, &ctx, &mut self.s.proj, t) { self.s.toast(Sev::Error, e); } } ctx.request_repaint(); continue; }
                     // tab:<board|welcome|waveform> makes that tab the active one of its pane (to check that the Serial Monitor follows Board Simulation)
             if let Some(t) = l.strip_prefix("tab:") { let tab = match t.trim() { "board" => Some(Tab::Board), "welcome" => Some(Tab::Welcome), "waveform" => Some(Tab::Waveform), _ => None }; if let Some(p) = tab.and_then(|x| self.dock.find_tab(&x)) { let _ = self.dock.set_active_tab(p); } ctx.request_repaint(); continue; }
@@ -4867,6 +5778,9 @@ impl eframe::App for App {
             let mut v: Vec<Act> = vec![];
             if i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::S) { v.push(Act::SaveAll); }
             if i.consume_key(egui::Modifiers::COMMAND, egui::Key::S) { v.push(Act::Save); }
+            if i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::F) { v.push(Act::FindAll); }
+            if i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P) { v.push(Act::Commands); }
+            if i.consume_key(egui::Modifiers::COMMAND, egui::Key::G) { v.push(Act::GoTo); }
             if !con_find && i.consume_key(egui::Modifiers::COMMAND, egui::Key::F) { v.push(Act::Find(false)); }
             if i.consume_key(egui::Modifiers::COMMAND, egui::Key::H) { v.push(Act::Find(true)); }
             if i.consume_key(egui::Modifiers::COMMAND, egui::Key::N) { v.push(Act::NewProject); }
@@ -4903,8 +5817,16 @@ impl eframe::App for App {
         let mut strip_acts: Vec<(docks::Side, docks::StripAct)> = vec![];
         {
             let sc = docks::StripColors { bg: p.panel, border: p.border, text: p.text, dim: p.dim, hover: p.hover, accent: p.accent };
+            if self.s.one_pane {
+                let all: Vec<(docks::Side, usize, Tab)> = [docks::Side::Left, docks::Side::Bottom, docks::Side::Right].into_iter().filter(|s| self.docks.slot(*s).collapsed).flat_map(|s| self.docks.tabs(s).into_iter().enumerate().map(move |(i, t)| (s, i, t))).collect();
+                egui::Panel::bottom("phone_bar").exact_size(PHONE_BAR_H).frame(egui::Frame::new()).show(ui, |ui| {
+                    if let Some(a) = phone_bar(ui, &p, &all.iter().map(|x| x.2).collect::<Vec<_>>(), self.overlay.and_then(|o| all.iter().position(|x| (x.0, x.1) == o))) {
+                        match a { Some(k) => strip_acts.push((all[k].0, docks::StripAct::Overlay(all[k].1))), None => self.overlay = None }
+                    }
+                });
+            }
             for side in docks::Side::ALL {
-                if !self.docks.slot(side).collapsed { continue; }
+                if !self.docks.slot(side).collapsed || self.s.one_pane { continue; }
                 let titles: Vec<String> = self.docks.tabs(side).iter().map(tab_title).collect();
                 let open = match self.overlay { Some((s, i)) if s == side => Some(i), _ => None };
                 let panel = match side { docks::Side::Left => egui::Panel::left("strip_left"), docks::Side::Right => egui::Panel::right("strip_right"), docks::Side::Bottom => egui::Panel::bottom("strip_bottom") };
@@ -5018,10 +5940,12 @@ pub fn create_app(cc: &eframe::CreationContext<'_>) -> Box<dyn eframe::App> {
         s.logo_wm = load_logo_wm(&cc.egui_ctx);
         let loaded = if test_hook("SIMILERA_DEMO").is_some() { None } else { load_layout(s.proj.docs.len(), &s.proj.dir.display().to_string()) };
         let first_run = loaded.is_none();
-        let (mut dock, docks0) = loaded.unwrap_or_else(|| (layout(), docks::Docks::default()));
-        let mut app = App { pin_applied: None, hold_mods: None, raw_pending: vec![], was_max: false, timer: None, hwnd: 0, dock: DockState::new(vec![]), s, demo: test_hook("SIMILERA_DEMO").unwrap_or_default(), frames: 0, last_layout: String::new(), last_save: Instant::now(), last_state: String::new(), last_state_at: Instant::now(), state_file: test_hook("SIMILERA_STATE"), inject: test_hook("SIMILERA_INJECT"), docks: docks0, overlay: None, dock_rect: Rect::ZERO, dock_dirty: 0, step_help_frame: 0, first_run_checked: false };
+        if !first_run { s.mode = saved_mode(); }
+        let (mut dock, docks0) = loaded.unwrap_or_else(fresh_layout);
+        let mut app = App { pin_applied: None, hold_mods: None, raw_pending: vec![], was_max: false, timer: None, hwnd: 0, dock: DockState::new(vec![]), s, demo: test_hook("SIMILERA_DEMO").unwrap_or_default(), frames: 0, last_layout: String::new(), last_save: Instant::now(), last_state: String::new(), last_state_at: Instant::now(), state_file: test_hook("SIMILERA_STATE"), inject: test_hook("SIMILERA_INJECT"), docks: docks0, phone_folded: vec![], overlay: None, dock_rect: Rect::ZERO, dock_dirty: 0, step_help_frame: 0, first_run_checked: false };
         if first_run { let top = app.s.proj.top_doc().unwrap_or(0); if !app.s.proj.docs.is_empty() { app.s.open_doc(&mut dock, top); } }
         app.dock = dock;
+        app.bread_at_open();
         // B2-09: what the last run recorded before it closed unexpectedly (APP-001)
         if let Some(text) = crash_take() { let t = app.s.stamp(); app.s.msgs.push(messages::from_code("APP-001", "similera", text, &t)); app.s.toast(Sev::Warning, "SIMILERA closed unexpectedly last time: see Messages"); }
         Box::new(app)
@@ -5075,7 +5999,9 @@ mod ribbon_tests {
         // Home's Build group: the whole flow in order, then Stop (the Flow tab is gone)
         let home = ribbon_groups(0);
         let build = home.iter().find(|g| g.title == "Build").expect("Home has a Build group");
-        assert_eq!(build.items.iter().map(|i| i.cmd).collect::<Vec<_>>(), vec![Rc::Synth, Rc::Impl, Rc::Bit, Rc::Stop]);
+        assert_eq!(build.items.iter().map(|i| i.cmd).collect::<Vec<_>>(), vec![Rc::Sim, Rc::BoardSim, Rc::Synth, Rc::Impl, Rc::Bit, Rc::Program, Rc::Stop]);
+        // review W2: a command has the same name in every tab
+        for (_, _, a) in all() { for (_, _, b) in all() { if a.cmd == b.cmd && a.cmd != Rc::Reports { assert_eq!(a.label, b.label); } } }
         // Coverage and Cause under RTL Analysis, Memory under Simulation (the author's placement, 2026-12-10)
         let tab_of = |c: Rc| all().into_iter().filter(|x| x.2.cmd == c).map(|x| x.0).collect::<Vec<_>>();
         assert_eq!((tab_of(Rc::Cov), tab_of(Rc::Cause), tab_of(Rc::Mem)), (vec![3], vec![3], vec![1]));
@@ -5152,6 +6078,12 @@ mod ribbon_tests {
         st.sim.stop();
         std::thread::sleep(std::time::Duration::from_secs(2));   // the cancelled job ends; its folder is removed after
         let _ = similera_core::fsx::remove_dir_all(&work);
+    }
+
+    #[test]
+    fn long_names_of_big_buttons_take_two_lines() {
+        assert_eq!([two_lines("Run Implementation"), two_lines("Stop"), two_lines("Replay"), two_lines("Open in Waveform"), two_lines("Implementation")],
+            [("Run", "Implementation"), ("Stop", ""), ("Replay", ""), ("Open in", "Waveform"), ("Implementation", "")]);
     }
 
     #[test]
@@ -5317,7 +6249,7 @@ mod split_layout_tests {
     fn a_layout_with_a_split_survives_save_and_load() {
         let mut d = with_editors(1);
         docviews::split(&mut d, Tab::Editor(0), true, f32::NAN, None).unwrap();
-        let saved = json(&docks::Saved { dock: d.clone(), docks: docks::Docks::default(), project: "C:/work/p".into() });
+        let saved = json(&docks::Saved { dock: d.clone(), docks: docks::Docks::default(), project: "C:/work/p".into(), mode: Default::default() });
         let (back, _) = parse_layout(&saved, 1, "C:/work/p").expect("loads");
         assert_eq!(docviews::central_leaves(&back), 2);
         assert!(back.find_tab(&Tab::EditorView(0, 1)).is_some() && back.find_tab(&Tab::Editor(0)).is_some());
@@ -5354,7 +6286,7 @@ mod split_layout_tests {
     fn a_layout_saved_for_another_project_drops_its_editors_and_its_split() {
         let mut d = with_editors(2);
         docviews::split(&mut d, Tab::Editor(0), true, f32::NAN, None).unwrap();
-        let saved = json(&docks::Saved { dock: d, docks: docks::Docks::default(), project: "C:/work/other".into() });
+        let saved = json(&docks::Saved { dock: d, docks: docks::Docks::default(), project: "C:/work/other".into(), mode: Default::default() });
         let (back, _) = parse_layout(&saved, 2, "C:/work/this").expect("loads");
         assert!(back.find_tab(&Tab::Editor(0)).is_none() && back.find_tab(&Tab::Editor(1)).is_none() && back.find_tab(&Tab::EditorView(0, 1)).is_none());
         assert_eq!(docviews::central_leaves(&back), 1, "one central pane");
@@ -5388,7 +6320,7 @@ mod schem_tab_tests {
         let mut d = with_tabs(1);
         docviews::split(&mut d, Tab::Schematic, true, f32::NAN, None).expect("the schematic can be split off");
         assert_eq!(docviews::central_leaves(&d), 2);
-        let saved = json(&docks::Saved { dock: d, docks: docks::Docks::default(), project: "C:/work/p".into() });
+        let saved = json(&docks::Saved { dock: d, docks: docks::Docks::default(), project: "C:/work/p".into(), mode: Default::default() });
         let (back, _) = parse_layout(&saved, 1, "C:/work/p").expect("loads");
         assert_eq!(docviews::central_leaves(&back), 2);
         assert!(back.find_tab(&Tab::Schematic).is_some() && back.find_tab(&Tab::Editor(0)).is_some());
@@ -5397,7 +6329,7 @@ mod schem_tab_tests {
     #[test]
     fn the_schematic_tab_stays_when_a_layout_of_another_project_drops_its_editors() {
         let d = with_tabs(2);
-        let saved = json(&docks::Saved { dock: d, docks: docks::Docks::default(), project: "C:/work/other".into() });
+        let saved = json(&docks::Saved { dock: d, docks: docks::Docks::default(), project: "C:/work/other".into(), mode: Default::default() });
         let (back, _) = parse_layout(&saved, 2, "C:/work/this").expect("loads");
         assert!(back.find_tab(&Tab::Editor(0)).is_none(), "editors of the other project are dropped");
         assert!(back.find_tab(&Tab::Schematic).is_some(), "a tab that is not an editor stays");
@@ -5410,7 +6342,7 @@ mod schem_tab_tests {
         assert!(docviews::close_tab(&mut d, Tab::Schematic));
         assert!(d.find_tab(&Tab::Schematic).is_none());
         assert_eq!(docviews::central_leaves(&d), 1, "the emptied pane is gone");
-        let saved = json(&docks::Saved { dock: d, docks: docks::Docks::default(), project: "p".into() });
+        let saved = json(&docks::Saved { dock: d, docks: docks::Docks::default(), project: "p".into(), mode: Default::default() });
         assert!(parse_layout(&saved, 1, "p").is_some());
     }
 
@@ -5456,7 +6388,7 @@ mod netcmp_tab_tests {
         d.push_to_focused_leaf(Tab::NetCompare);
         docviews::split(&mut d, Tab::NetCompare, true, f32::NAN, None).expect("the compare tab can be split off");
         assert_eq!(docviews::central_leaves(&d), 2);
-        let saved = json(&docks::Saved { dock: d, docks: docks::Docks::default(), project: "C:/work/p".into() });
+        let saved = json(&docks::Saved { dock: d, docks: docks::Docks::default(), project: "C:/work/p".into(), mode: Default::default() });
         let (back, _) = parse_layout(&saved, 1, "C:/work/p").expect("loads");
         assert_eq!(docviews::central_leaves(&back), 2);
         assert!(back.find_tab(&Tab::NetCompare).is_some() && back.find_tab(&Tab::Editor(0)).is_some());
@@ -5480,7 +6412,7 @@ mod max_pane_tests {
         std::env::set_var("SIMILERA_CONFIG_DIR", root.join("cfg"));
         let mut cfg = config::Config::default(); cfg.last = proj.display().to_string();
         let s = Shell::new(cfg, theme::palette(false), String::new());
-        let mut app = App { pin_applied: None, hold_mods: None, raw_pending: vec![], was_max: false, timer: None, hwnd: 0, dock: DockState::new(vec![]), s, demo: String::new(), frames: 0, last_layout: String::new(), last_save: Instant::now(), last_state: String::new(), last_state_at: Instant::now(), state_file: None, inject: None, docks: docks::Docks::default(), overlay: None, dock_rect: Rect::ZERO, dock_dirty: 0, step_help_frame: 0, first_run_checked: false };
+        let mut app = App { pin_applied: None, hold_mods: None, raw_pending: vec![], was_max: false, timer: None, hwnd: 0, dock: DockState::new(vec![]), s, demo: String::new(), frames: 0, last_layout: String::new(), last_save: Instant::now(), last_state: String::new(), last_state_at: Instant::now(), state_file: None, inject: None, docks: docks::Docks::default(), phone_folded: vec![], overlay: None, dock_rect: Rect::ZERO, dock_dirty: 0, step_help_frame: 0, first_run_checked: false };
         let mut dock = layout(); let top = app.s.proj.top_doc().unwrap_or(0); if !app.s.proj.docs.is_empty() { app.s.open_doc(&mut dock, top); }
         app.dock = dock;
         (g, app, egui::Context::default(), root, w)
@@ -5539,6 +6471,92 @@ mod max_pane_tests {
         drop(app); let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Sources: a line with an error counts once, errors go before warnings, notes do not count.
+    #[test]
+    fn a_file_with_findings_is_marked() {
+        let (_g, mut app, _ctx, root, _w) = test_app("marks", W);
+        app.s.live.marks.clear();
+        app.s.markers = vec![("led4.v".into(), 9, Sev::Warning), ("led4.v".into(), 4, Sev::Error), ("led4.v".into(), 4, Sev::Error), ("led4.v".into(), 2, Sev::Info), ("tb.v".into(), 3, Sev::Warning)];
+        let (e, w, line, tip) = file_findings(&app.s, "led4.v").unwrap();
+        assert_eq!((e, w, line, tip.as_str()), (1, 1, 4, "line 4"));
+        assert_eq!(file_findings(&app.s, "tb.v").map(|x| (x.0, x.1, x.2)), Some((0, 1, 3)));
+        assert!(file_findings(&app.s, "other.v").is_none());
+        drop(app); let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Files dropped on the window are copied into the open project; without a project, or behind another window, nothing is copied.
+    #[test]
+    fn files_dropped_on_the_window_are_added() {
+        #[derive(Debug)] struct F(PathBuf);
+        impl egui::DroppedFile for F { fn path(&self) -> &Path { &self.0 } fn bytes(&self) -> Result<Vec<u8>, String> { std::fs::read(&self.0).map_err(|e| e.to_string()) } }
+        let (_g, mut app, ctx, root, _w) = test_app("drop", W);
+        let f = root.join("dropped_unit.v");
+        similera_core::fsx::write(&f, "module dropped_unit;\nendmodule\n").unwrap();
+        let give = |app: &mut App, files: Vec<PathBuf>| {
+            let ri = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(W, H))), dropped_files: files.into_iter().map(|p| std::sync::Arc::new(F(p)) as _).collect(), ..Default::default() };
+            let mut o = ctx.run_ui(ri, |ui| { let c = ui.ctx().clone(); app.file_drop(&c); });
+            o.textures_delta.clear();
+        };
+        app.s.wiz.open = true;
+        give(&mut app, vec![f.clone()]);
+        assert!(!app.s.proj.docs.iter().any(|d| d.name == "dropped_unit.v"));
+        app.s.wiz.open = false;
+        give(&mut app, vec![f.clone()]);
+        assert!(app.s.proj.docs.iter().any(|d| d.name == "dropped_unit.v") && app.s.proj.dir.join("dropped_unit.v").is_file() && f.is_file());
+        drop(app); let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A phone: one pane at a time. The bar opens a pane over the whole area, a chosen file closes it, and a wide page gets the panes back.
+    #[test]
+    fn a_phone_shows_one_pane_at_a_time() {
+        let (_g, mut app, ctx, root, _w) = test_app("phone", W);
+        frames(&ctx, &mut app, W, 0.0, 4);
+        let open: Vec<docks::Side> = docks::Side::ALL.into_iter().filter(|s| !app.docks.slot(*s).collapsed).collect();
+        assert!(!open.is_empty());
+        app.s.one_pane = true; app.phone_changed();
+        assert!(docks::Side::ALL.into_iter().all(|s| app.docks.slot(s).collapsed));
+        frames(&ctx, &mut app, 390.0, 1.0, 4);
+        let i = app.docks.tabs(docks::Side::Left).iter().position(|t| *t == Tab::Sources).unwrap();
+        let over = |app: &mut App, t: f64, strip: Vec<(docks::Side, docks::StripAct)>| {
+            let ri = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(390.0, H))), time: Some(t), ..Default::default() };
+            let mut o = ctx.run_ui(ri, |ui| { app.dock_ui(ui); let c = ui.ctx().clone(); app.dock_controls(&c, strip.clone()); });
+            o.textures_delta.clear();
+        };
+        over(&mut app, 2.0, vec![(docks::Side::Left, docks::StripAct::Overlay(i))]);
+        for k in 0..4 { over(&mut app, 2.1 + k as f64 * 0.1, vec![]); }
+        assert_eq!(app.overlay, Some((docks::Side::Left, i)));
+        let r = ctx.memory(|m| m.area_rect(egui::Id::new("dock_overlay"))).unwrap();
+        assert!(r.width() >= 385.0 && r.height() >= app.dock_rect.height() - 5.0, "{r:?}");
+        // another arrangement of the window stays folded
+        app.set_mode(&ctx, modes::Mode::Build);
+        assert!(docks::Side::ALL.into_iter().all(|s| app.docks.slot(s).collapsed || app.docks.tabs(s).is_empty()));
+        app.s.one_pane = false; app.phone_changed();
+        assert!(!app.docks.slot(docks::Side::Left).collapsed);
+        drop(app); let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Open Project: a project from a zip on the desktop, the recent list of Lab PC mode, and the reason of a failure in the window.
+    #[test]
+    fn open_project_from_a_zip_and_the_recent_list_of_a_shared_pc() {
+        let (_g, mut app, _ctx, root, _w) = test_app("openwin", W);
+        let first = app.s.proj.dir.clone();
+        let z = root.join("led4.zip");
+        similera_core::archive::write(&first, &z, similera_core::archive::Opts { with_runs: false }).unwrap();
+        app.s.cfg.np.location = root.join("new projects").display().to_string();
+        assert!(app.open_zip(&z, &app.s.new_location()));
+        assert!(app.s.proj.dir.starts_with(root.join("new projects")) && app.s.proj.dir.join("led4.v").is_file() && z.is_file(), "unpacked beside the student's other projects; the zip stays");
+        similera_core::fsx::write(root.join("bad.zip"), "no zip").unwrap();
+        app.s.op.open_dialog();
+        assert!(!app.open_zip(&root.join("bad.zip"), &app.s.new_location()) && app.s.op.open && app.s.op.err.is_some(), "the reason is shown in the window, which stays open");
+        // a shared PC: the project opened in this run is listed, the one another student left is not
+        let other = root.join("someone else").display().to_string();
+        app.s.cfg.recent.push(other.clone());
+        assert!(app.s.recents().contains(&other));
+        app.s.cfg.lab_pc_mode = true;
+        assert_eq!(app.s.recents(), vec![app.s.proj.dir.display().to_string()]);
+        drop(app); let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// Closing: with unsaved edits the window stays and asks; after Save, or after Don't save, it closes.
     #[test]
     fn closing_with_unsaved_edits_asks_first() {
@@ -5580,7 +6598,15 @@ mod max_pane_tests {
         let bare: Vec<String> = a11y::testing::unnamed_clickables(&out).into_iter().filter(|x| !x.starts_with("Label")).collect();
         assert!(bare.is_empty(), "{bare:?}");
         let names: Vec<String> = a11y::testing::clickables(&out).into_iter().map(|x| x.1).collect();
-        for n in ["Save and continue", "Don't save", "Cancel"] { assert!(names.iter().any(|x| x == n), "{n}: {names:?}"); }
+        for n in ["Save and close", "Don't save", "Cancel"] { assert!(names.iter().any(|x| x == n), "{n}: {names:?}"); }
+    }
+
+    /// Review F2: a name that does not fit in the Flow Navigator ends with an ellipsis and stays inside its width; a short one is unchanged.
+    #[test]
+    fn a_long_row_name_is_shortened_before_the_marks() {
+        let mut got = vec![];
+        a11y::testing::run_surface(vec2(300.0, 100.0), |ui| { got = [("Waveform Simulation", 60.0), ("Reports", 90.0)].into_iter().map(|(t, w)| { let (g, cut) = one_line(ui, t, 14.0, Color32::WHITE, w); (cut, g.size().x <= w + 0.5) }).collect(); });
+        assert_eq!(got, vec![(true, true), (false, true)]);
     }
 
     /// Run Simulation's mark: a check only for a passing testbench (1.0.2 also gave one to a failing testbench and to one without checks).
@@ -5597,6 +6623,195 @@ mod max_pane_tests {
             assert_eq!(app.s.state[0], want, "{key} {ok}");
         }
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Review R3: the result line above Messages names the outcome and offers the next step; a failure leads to its first place in a file;
+    /// a run the user stopped has no line.
+    #[test]
+    fn the_result_line_offers_the_next_step() {
+        let (_g, mut app, _ctx, root, _w) = test_app("result", W);
+        let run = |app: &mut App, step: Step, ok: bool, key: &str, at: Option<(String, usize)>, stop: bool| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let msg = |id: &str, key: &str, sev, loc| Event::Msg(Msg { id: id.into(), key: key.into(), sev, tool: "vvp".into(), text: "summary".into(), t: String::new(), loc, col: None, log_ref: None });
+            tx.send(Event::Started(step)).unwrap();
+            if at.is_some() { tx.send(msg("ICV-003", "check-failed", similera_core::messages::Sev::Error, at)).unwrap(); }
+            if !key.is_empty() { tx.send(msg("ICV-004", key, similera_core::messages::Sev::Info, None)).unwrap(); }
+            tx.send(Event::Finished { step, ok, secs: 0.1 }).unwrap();
+            tx.send(Event::Done { ok }).unwrap();
+            app.s.cancelled = stop;
+            app.s.job = Some(similera_core::flow::Job { rx, cancel: Default::default(), total: 1 });
+            app.s.poll();
+            app.s.cancelled = false;
+            app.s.result_line().map(|(g, _, n)| (g, n.map(|n| n.0)))
+        };
+        let at = Some(("tb.sv".to_string(), 7));
+        assert_eq!(run(&mut app, Step::Sim, true, "tb-summary-pass", None, false), Some((Some(true), Some("Next: Board Simulation"))));
+        assert_eq!(run(&mut app, Step::Sim, true, "tb-summary-fail", at.clone(), false), Some((Some(false), Some("Go to the first failed check"))));
+        assert_eq!(run(&mut app, Step::Sim, true, "tb-summary-none", None, false), Some((None, Some("Show the waveform"))));
+        assert_eq!(run(&mut app, Step::Synth, false, "", at, false), Some((Some(false), Some("Go to the first error"))));
+        assert_eq!(run(&mut app, Step::Synth, false, "", None, true), None, "stopped by the user");
+        let ok = |s| (s, true);
+        for ((s, _), n) in [(ok(Step::Synth), "Next: Run Implementation"), (ok(Step::Impl), "Next: Generate Bitstream")] { assert_eq!(run(&mut app, s, true, "", None, false), Some((Some(true), Some(n)))); }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A project with several files of each kind, open in the window (2.0.0 A2, the Sources menu).
+    fn src_app(tag: &str) -> (std::sync::MutexGuard<'static, ()>, App, egui::Context, PathBuf, f32) {
+        let (g, mut app, ctx, root, w) = test_app(tag, W);
+        let q = root.join("q"); similera_core::fsx::create_dir_all(&q).unwrap();
+        for (n, t) in [("alu.v", "module alu (input wire a, output wire y);\n  assign y = a;\nendmodule\n"), ("reg8.v", "module reg8 (input wire d, output wire q);\n  assign q = d;\nendmodule\n"), ("zz.v", "module zz;\nendmodule\n"),
+            ("pins.xdc", "# pins\n"), ("pins2.xdc", "# pins2\n"), ("tb_a.sv", "module tb_a;\nendmodule\n"), ("tb_b.sv", "module tb_b;\nendmodule\n"), ("similera.proj", "format=1\nname=q\ntop=alu\npart=xc7a100tcsg324-1\nsources=alu.v,reg8.v,zz.v\n")] {
+            similera_core::fsx::write(q.join(n), t).unwrap();
+        }
+        app.open_project(&q);
+        app.s.toasts.clear(); app.s.msgs.clear();
+        (g, app, ctx, root, w)
+    }
+    fn doc(app: &App, n: &str) -> usize { app.s.proj.docs.iter().position(|d| d.name == n).unwrap_or_else(|| panic!("{n} is not in the project")) }
+    fn tabs(app: &App) -> Vec<String> { let mut v: Vec<String> = app.dock.iter_all_tabs().filter_map(|(_, t)| docviews::doc_of(t)).map(|i| app.s.proj.docs[i].name.clone()).collect(); v.sort(); v }
+    fn open_file(app: &mut App, n: &str) { let i = doc(app, n); let (d, s) = (&mut app.dock, &mut app.s); s.open_doc(d, i); }
+
+    #[test]
+    fn the_sources_menu_removes_a_file_and_the_other_tabs_keep_their_files() {
+        use ui_srcmenu::Cmd as C;
+        let (_g, mut app, ctx, root, w) = src_app("srcrm");
+        for n in ["reg8.v", "zz.v", "tb_a.sv"] { open_file(&mut app, n); }
+        frames(&ctx, &mut app, w, 0.0, 4);
+        let zz = doc(&app, "zz.v");
+        app.s.proj.docs[zz].text.push_str("// not saved\n");
+        let before = std::fs::read_to_string(app.s.proj.dir.join("similera.proj")).unwrap();
+        let i = doc(&app, "reg8.v");
+        app.src_cmd(&ctx, C::Remove(i));
+        assert_eq!(tabs(&app), vec!["alu.v", "tb_a.sv", "zz.v"]);
+        assert_eq!((app.s.proj.docs[app.s.active_doc].name.as_str(), app.s.modified(doc(&app, "zz.v"))), ("tb_a.sv", true), "the file worked in stays the active one, unsaved text stays");
+        assert!(app.s.proj.dir.join("reg8.v").is_file());
+        frames(&ctx, &mut app, w, 1.0, 4);
+        app.src_cmd(&ctx, C::PutBack("reg8.v".into()));
+        assert_eq!(std::fs::read_to_string(app.s.proj.dir.join("similera.proj")).unwrap(), before);
+        // the active file leaves: another open one takes its place
+        open_file(&mut app, "tb_a.sv");
+        let i = doc(&app, "tb_a.sv");
+        app.src_cmd(&ctx, C::Remove(i));
+        assert_eq!((app.s.proj.docs[app.s.active_doc].name.as_str(), app.s.active_view.0), ("alu.v", app.s.active_doc));
+        assert!(docviews::validate(&app.dock, &app.docks, app.s.proj.docs.len()).is_ok());
+        frames(&ctx, &mut app, w, 2.0, 4);
+        done(&root);
+    }
+
+    #[test]
+    fn removing_the_top_file_asks_first() {
+        use ui_srcmenu::Cmd as C;
+        let (_g, mut app, ctx, root, _w) = src_app("srctop");
+        let i = doc(&app, "alu.v");
+        app.src_cmd(&ctx, C::Remove(i));
+        assert!(app.s.srcmenu.is_open() && app.s.proj.docs.iter().any(|d| d.name == "alu.v"), "nothing happens before the answer");
+        assert_eq!(app.s.srcmenu.top, "reg8");
+        app.s.srcmenu.close();
+        app.src_remove(&ctx, i, Some("zz"));
+        assert_eq!((app.s.proj.top.as_str(), app.s.proj.docs.iter().any(|d| d.name == "alu.v")), ("zz", false));
+        done(&root);
+    }
+
+    #[test]
+    fn undo_moves_with_the_files_behind_a_removed_one() {
+        let (_g, mut app, ctx, root, w) = src_app("srcundo");
+        open_file(&mut app, "zz.v");
+        let i = doc(&app, "zz.v");
+        frames(&ctx, &mut app, w, 0.0, 4);
+        ctx.memory_mut(|m| m.request_focus(ed_id(i, 0)));
+        frames(&ctx, &mut app, w, 1.0, 20);
+        let old = app.s.proj.docs[i].text.clone();
+        frame(&ctx, &mut app, w, 4.0, vec![egui::Event::Text("x".into())]);
+        frames(&ctx, &mut app, w, 4.1, 20);
+        assert_ne!(app.s.proj.docs[i].text, old, "the letter was typed");
+        let r = doc(&app, "reg8.v");
+        app.src_remove(&ctx, r, None);
+        let i = doc(&app, "zz.v");
+        frames(&ctx, &mut app, w, 7.0, 3);
+        ctx.memory_mut(|m| m.request_focus(ed_id(i, 0)));
+        frames(&ctx, &mut app, w, 8.0, 3);
+        frame(&ctx, &mut app, w, 9.0, vec![egui::Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
+        frames(&ctx, &mut app, w, 9.1, 3);
+        assert_eq!(app.s.proj.docs[i].text, old, "undo still works in the file that moved up the list");
+        done(&root);
+    }
+
+    #[test]
+    fn the_sources_menu_renames_copies_and_saves() {
+        use ui_srcmenu::Cmd as C;
+        let (_g, mut app, ctx, root, w) = src_app("srcren");
+        open_file(&mut app, "reg8.v");
+        let i = doc(&app, "reg8.v");
+        app.s.proj.docs[i].text.push_str("// not saved\n");
+        app.src_cmd(&ctx, C::Rename(i));
+        assert!(app.s.srcmenu.is_open() && app.s.srcmenu.name == "reg8.v");
+        app.s.srcmenu.close();
+        app.src_rename(i, "register8.v");
+        assert_eq!((tabs(&app), app.s.modified(i)), (vec!["alu.v".to_string(), "register8.v".into()], true));
+        app.src_cmd(&ctx, C::Save(i));
+        assert!(std::fs::read_to_string(app.s.proj.dir.join("register8.v")).unwrap().ends_with("// not saved\n") && !app.s.modified(i));
+        app.src_cmd(&ctx, C::Duplicate(i));
+        assert_eq!(app.s.srcmenu.name, "register8_copy.v");
+        app.s.srcmenu.close();
+        app.src_duplicate(i, "register8_copy.v");
+        assert_eq!(app.s.proj.docs[app.s.active_doc].name, "register8_copy.v", "the copy opens");
+        assert_eq!(app.s.count(Sev::Error), 0);
+        // a refused name leaves everything as it is and says why
+        app.src_rename(i, "alu.v");
+        assert_eq!((app.s.proj.docs[i].name.as_str(), app.s.count(Sev::Error)), ("register8.v", 1));
+        frames(&ctx, &mut app, w, 0.0, 4);
+        done(&root);
+    }
+
+    #[test]
+    fn the_sources_menu_chooses_the_testbench_and_the_constraints() {
+        use ui_srcmenu::Cmd as C;
+        let (_g, mut app, ctx, root, _w) = src_app("srcuse");
+        app.src_cmd(&ctx, C::SimTop("tb_b".into()));
+        let i = doc(&app, "pins2.xdc");
+        app.src_cmd(&ctx, C::UseXdc(i));
+        let q = Project::load(&app.s.proj.dir).unwrap();
+        assert_eq!((q.sim_top_used().as_deref(), q.xdc_used().as_deref()), (Some("tb_b"), Some("pins2.xdc")));
+        let from = root.join("extra.v");
+        std::fs::write(&from, "module extra;\nendmodule\n").unwrap();
+        app.src_add(&[from.clone(), from]);
+        assert_eq!((app.s.proj.get("sources"), app.s.count(Sev::Error)), (Some("alu.v,reg8.v,zz.v,extra.v"), 1), "the second time the file is there already");
+        done(&root);
+    }
+
+    /// The menus as a student opens them, with the right mouse button: on a file, on a group title and on the empty area.
+    #[test]
+    fn a_right_click_in_sources_shows_the_menus() {
+        let (_g, mut app, ctx, root, _w) = src_app("srcclick");
+        fn walk(s: &egui::Shape, v: &mut Vec<(String, egui::Pos2)>) { match s { egui::Shape::Text(t) => v.push((t.galley.text().to_string(), t.pos + t.galley.size() * 0.5)), egui::Shape::Vec(x) => for y in x { walk(y, v); }, _ => {} } }
+        let mut t = 0.0;
+        let mut step = |app: &mut App, ev: Vec<egui::Event>| {
+            t += 0.1;
+            let ri = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(420.0, 700.0))), time: Some(t), events: ev, focused: true, ..Default::default() };
+            let mut o = ctx.run_ui(ri, |ui| sources_panel(ui, &mut app.s)); o.textures_delta.clear();
+            let mut v = vec![]; for c in &o.shapes { walk(&c.shape, &mut v); } v
+        };
+        let btn = |p, b, d| egui::Event::PointerButton { pos: p, button: b, pressed: d, modifiers: egui::Modifiers::NONE };
+        step(&mut app, vec![]);
+        let first = step(&mut app, vec![]);
+        let at = |v: &[(String, egui::Pos2)], n: &str| v.iter().find(|x| x.0 == n).unwrap_or_else(|| panic!("{n} is not shown: {:?}", v.iter().map(|x| &x.0).collect::<Vec<_>>())).1;
+        let file: &[&str] = &["Open", "Save", "Rename...", "Duplicate...", "Remove from Project", "Copy Path", "Show in Folder"];
+        let group: &[&str] = &["Add Source...", "Add Existing Files...", "Put Back Left-out File"];
+        for (pos, want) in [(at(&first, "alu.v"), file), (at(&first, "DESIGN SOURCES  (3)"), group), (pos2(200.0, 600.0), group), (at(&first, "pins2.xdc"), &["Use as Constraints File", "Rename..."][..]), (at(&first, "tb_a.sv"), &["Set as Simulation Top", "Rename..."][..])] {
+            for e in [vec![egui::Event::PointerMoved(pos)], vec![btn(pos, egui::PointerButton::Secondary, true)], vec![btn(pos, egui::PointerButton::Secondary, false)], vec![], vec![]] { step(&mut app, e); }
+            let v = step(&mut app, vec![]);
+            for n in want { at(&v, n); }
+            let away = pos2(400.0, 690.0);
+            for e in [vec![egui::Event::PointerMoved(away)], vec![btn(away, egui::PointerButton::Primary, true)], vec![btn(away, egui::PointerButton::Primary, false)], vec![], vec![]] { step(&mut app, e); }
+        }
+        // a click on an item asks for the command
+        let pos = at(&first, "zz.v");
+        for e in [vec![egui::Event::PointerMoved(pos)], vec![btn(pos, egui::PointerButton::Secondary, true)], vec![btn(pos, egui::PointerButton::Secondary, false)], vec![], vec![]] { step(&mut app, e); }
+        let q = at(&step(&mut app, vec![]), "Remove from Project");
+        for e in [vec![egui::Event::PointerMoved(q)], vec![btn(q, egui::PointerButton::Primary, true)], vec![btn(q, egui::PointerButton::Primary, false)]] { step(&mut app, e); }
+        let i = doc(&app, "zz.v");
+        assert!(app.s.acts.iter().any(|a| matches!(a, Act::Src(ui_srcmenu::Cmd::Remove(j)) if *j == i)));
+        done(&root);
     }
 
     /// Ctrl+Z in a project opened after another one never brings back text of the other project (the editors are numbered, and the numbers start again).
@@ -5650,6 +6865,80 @@ mod max_pane_tests {
         std::env::remove_var("SIMILERA_CONFIG_DIR");
         let _ = std::fs::remove_dir_all(&root);
         drop(g);
+    }
+
+    /// W7: the command search finds a command by its name, runs the marked one with Enter, and leaves a command alone that is off.
+    #[test]
+    fn the_command_search_runs_what_is_marked() {
+        let (_g, mut app, ctx, root, w) = test_app("cmds", W);
+        let mut t = 0.0;
+        let mut step = |app: &mut App, ev: Vec<egui::Event>| {
+            t += 0.1;
+            let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(w, 700.0))), time: Some(t), events: ev, focused: true, ..Default::default() };
+            let _ = ctx.run_ui(raw, |ui| { let c = ui.ctx().clone(); app.command_search(&c); });
+        };
+        let key = |key| vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
+        let open = |app: &mut App| { app.s.cmds = cmdsearch::State { open: true, focus: true, ..Default::default() }; app.s.acts.clear(); };
+        open(&mut app); step(&mut app, vec![]); step(&mut app, vec![egui::Event::Text("go to line".into())]); step(&mut app, key(egui::Key::Enter));
+        assert!(!app.s.cmds.open && matches!(app.s.acts.as_slice(), [Act::GoTo]));
+        open(&mut app); step(&mut app, vec![]); step(&mut app, vec![egui::Event::Text("run sim".into())]); step(&mut app, key(egui::Key::Enter));
+        assert!(matches!(app.s.acts.as_slice(), [Act::Run(Step::Sim)]));
+        // Stop is off while nothing runs
+        open(&mut app); step(&mut app, vec![]); step(&mut app, vec![egui::Event::Text("stop".into())]); step(&mut app, key(egui::Key::Enter));
+        assert!(app.s.cmds.open && app.s.acts.is_empty());
+        step(&mut app, key(egui::Key::Escape)); assert!(!app.s.cmds.open);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// R2: Ctrl+/ comments and uncomments, Ctrl+Space completes (one name at once, several through a list), a jump goes to its column.
+    #[test]
+    fn the_editor_comments_completes_and_jumps() {
+        let (_g, mut app, ctx, root, w) = test_app("edtools", W);
+        let i = app.s.proj.top_doc().unwrap();
+        for (j, d) in app.s.proj.docs.iter_mut().enumerate() { d.text = if j == i { "wire count_en;\nwire counter;\nassign x = coun\n".into() } else { String::new() }; }
+        let id = ed_id(i, 0);
+        let mut t = 0.0;
+        let mut step = |app: &mut App, ev: Vec<egui::Event>| {
+            t += 0.1;
+            let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(w, 500.0))), time: Some(t), events: ev, ..Default::default() };
+            let _ = ctx.run_ui(raw, |ui| { let p = app.s.p; egui::CentralPanel::default().frame(egui::Frame::NONE.fill(p.panel)).show_inside(ui, |ui| editor_panel(ui, &mut app.s, i, 0)); });
+        };
+        let key = |key, modifiers| vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }];
+        let (cmd, none) = (egui::Modifiers::COMMAND, egui::Modifiers::NONE);
+        let caret = |n: usize| { let mut st = egui::TextEdit::load_state(&ctx, id).unwrap_or_default(); st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(n)))); st.store(&ctx, id); ctx.memory_mut(|m| m.request_focus(id)); };
+        step(&mut app, vec![]); caret(3); step(&mut app, vec![]);
+        step(&mut app, key(egui::Key::Slash, cmd));
+        assert!(app.s.proj.docs[i].text.starts_with("// wire count_en;"), "{}", app.s.proj.docs[i].text);
+        step(&mut app, key(egui::Key::Slash, cmd));
+        assert!(app.s.proj.docs[i].text.starts_with("wire count_en;"), "{}", app.s.proj.docs[i].text);
+        // two names fit: the list, the second one with Down and Enter
+        let end = app.s.proj.docs[i].text.chars().count() - 1;
+        caret(end); step(&mut app, key(egui::Key::Space, cmd));
+        assert_eq!(app.s.compl.as_ref().map(|c| c.items.clone()), Some(vec!["counter".to_string(), "count_en".to_string()]));
+        step(&mut app, key(egui::Key::ArrowDown, none)); step(&mut app, key(egui::Key::Enter, none));
+        assert!(app.s.compl.is_none() && app.s.proj.docs[i].text.ends_with("assign x = count_en\n"), "{}", app.s.proj.docs[i].text);
+        // typing narrows the list; one name left is taken with Tab
+        app.s.proj.docs[i].text = "wire count_en;\nwire counter;\nassign x = coun\n".into();
+        caret(end); step(&mut app, key(egui::Key::Space, cmd));
+        step(&mut app, vec![egui::Event::Text("t_".into())]);
+        assert_eq!(app.s.compl.as_ref().map(|c| c.items.len()), Some(1));
+        step(&mut app, key(egui::Key::Tab, none));
+        assert!(app.s.proj.docs[i].text.ends_with("assign x = count_en\n"), "{}", app.s.proj.docs[i].text);
+        // Esc closes the list and the text keeps the keyboard
+        caret(8); step(&mut app, key(egui::Key::Space, cmd)); assert!(app.s.compl.is_some());
+        step(&mut app, key(egui::Key::Escape, none)); assert!(app.s.compl.is_none());
+        step(&mut app, vec![]); assert!(ctx.memory(|m| m.has_focus(id)));
+        // a jump with a column
+        app.s.find.goto_col = Some(6); app.s.jump = Some((i, 2)); app.s.jump_view = Some((i, 0)); step(&mut app, vec![]); step(&mut app, vec![]);
+        assert_eq!(app.s.cur, (2, 6));
+        // Go to line: Enter moves the caret and adds nothing to the text
+        let text = app.s.proj.docs[i].text.clone();
+        app.s.find.goto = true; step(&mut app, vec![]); step(&mut app, vec![]);
+        step(&mut app, vec![egui::Event::Text("3".into())]);
+        step(&mut app, key(egui::Key::Enter, none)); step(&mut app, vec![]); step(&mut app, vec![]);
+        assert_eq!((app.s.cur.0, app.s.find.goto), (3, false));
+        assert_eq!(app.s.proj.docs[i].text, text);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The editor's right-click menu: the selection stays when it opens, and Copy and Paste work with it.
@@ -5778,7 +7067,7 @@ mod max_pane_tests {
         app.show_central_tab(Tab::Board);
         frames(&ctx, &mut app, w, 1.0, 3);
         app.toggle_max(Some(Tab::Board));
-        for (i, c) in [B::Verilator, B::Icarus, B::SimileraWeb, B::Icarus, B::RunSettings, B::Demo, B::Keyboard, B::ShowBoard, B::Live, B::Stop].into_iter().enumerate() {
+        for (i, c) in [B::Verilator, B::Icarus, B::Celox, B::Icarus, B::RunSettings, B::Demo, B::Keyboard, B::ShowBoard, B::Live, B::Stop].into_iter().enumerate() {
             run(&mut app, c, 2.0 + i as f64);
             assert_eq!(app.s.maxed, Some(Tab::Board), "after {c:?}");
         }
@@ -5789,6 +7078,139 @@ mod max_pane_tests {
         app.toggle_max(Some(Tab::Waveform));
         run(&mut app, B::Icarus, 30.0);
         assert!(app.s.maxed.is_none() && app.active_tabs().contains(&Tab::Board), "the board is shown");
+        // a breadboard without an FPGA board has no run of its own: the ribbon's commands show the board
+        app.show_central_tab(Tab::Bread);
+        frames(&ctx, &mut app, w, 40.0, 3);
+        app.s.bread.edit(similera_core::breadboard::Doc::new(""));
+        frames(&ctx, &mut app, w, 40.5, 3);
+        assert!(app.active_tabs().contains(&Tab::Bread) && !app.s.bread.with_fpga());
+        run(&mut app, B::Icarus, 41.0);
+        assert!(app.active_tabs().contains(&Tab::Board));
+        done(&root);
+    }
+
+    /// 9c: the switch arranges the window, keeps the tabs, and the layout comes back with its mode; the mark follows the lab's steps.
+    #[test]
+    fn the_layout_switch_and_the_mark_on_the_next_step() {
+        let (_g, mut app, ctx, root, w) = test_app("modes", W);
+        let mut s = similera_core::newproject::NewSpec::new(root.join("led4"), "led4");
+        s.starter = similera_core::newproject::Starter::Example("led4".into());
+        let dir = similera_core::newproject::create(&s).unwrap().project.dir;
+        assert!(app.open_project(&dir));
+        frames(&ctx, &mut app, w, 1.0, 3);
+        assert!(app.docks.right.collapsed && app.dock.find_tab(&Tab::Sources).is_some() && app.s.mode == modes::Mode::Write);
+        assert_eq!(app.s.next_step(), Some("Run Simulation"));
+        app.show_central_tab(Tab::Fsm);
+        for (i, m) in modes::Mode::ALL.into_iter().chain([modes::Mode::Write]).enumerate() {
+            app.s.acts.push(Act::Mode(m)); app.handle(&ctx);
+            frames(&ctx, &mut app, w, 2.0 + i as f64, 4);
+            assert_eq!(app.s.mode, m);
+            assert!(app.dock.find_tab(&Tab::Fsm).is_some(), "{m:?} keeps the open tabs");
+            let shown = match m { modes::Mode::Board => Tab::Board, modes::Mode::Simulate => Tab::SimView, modes::Mode::Build => Tab::Hardware, modes::Mode::Write => Tab::Flow };
+            assert!(app.active_tabs().contains(&shown), "{m:?} shows {shown:?}");
+        }
+        // the maximize button of each pane leaves room for the fold chevron, also in the left column
+        let folds = app.fold_leaves();
+        let flow = app.dock.iter_leaves().find(|(_, l)| l.tabs.contains(&Tab::Flow)).unwrap().1.rect;
+        assert!(folds.contains(&flow) && folds.len() == 2, "{folds:?}");
+        app.s.state[0] = Some(true);
+        assert_eq!(app.s.next_step(), Some("Run Synthesis"), "the board was opened");
+        app.s.state[1] = Some(true); assert_eq!(app.s.next_step(), Some("Run Implementation"));
+        app.s.state[2] = Some(true); assert_eq!(app.s.next_step(), Some("Generate Bitstream"));
+        app.s.state[3] = Some(true); assert_eq!(app.s.next_step(), Some("Program Device"));
+        app.s.state[2] = Some(false); app.s.state[3] = None; assert_eq!(app.s.next_step(), Some("Run Implementation"), "a failed step is the next one");
+        app.set_mode(&ctx, modes::Mode::Simulate);
+        frames(&ctx, &mut app, w, 20.0, 4);
+        app.save_layout();
+        assert_eq!(saved_mode(), modes::Mode::Simulate);
+        done(&root);
+    }
+
+    /// Author 2027-01-02: Board Simulation brings its ribbon tab, and beside a Tang Nano the breadboard is shown and hidden in the same pane; a
+    /// breadboard without an FPGA board keeps its own tab.
+    #[test]
+    fn the_breadboard_is_shown_in_board_simulation() {
+        use ui_board::BoardCmd as B;
+        let (_g, mut app, ctx, root, w) = test_app("breadin", W);
+        let mut t = 1.0;
+        let mut go = |app: &mut App, a: Act| { app.s.acts.push(a); app.handle(&ctx); app.handle(&ctx); t += 1.0; frames(&ctx, app, w, t, 3); };
+        let new = |id: &str, board: &str| {
+            let mut s = similera_core::newproject::NewSpec::new(root.join(id), id);
+            s.starter = similera_core::newproject::Starter::Example(id.into()); s.board = board.into();
+            similera_core::newproject::create(&s).unwrap().project.dir
+        };
+        // a Tang Nano project without a breadboard: the board alone, then an empty breadboard beside it, then the board alone
+        let d = new("led6", "tang_nano_9k");
+        assert!(app.open_project(&d));
+        app.s.ribbon_tab = 0;
+        go(&mut app, Act::Board);
+        assert!(app.s.ribbon_tab == RIBBON_BOARD && RIBBON_TABS[RIBBON_BOARD] == "Board Sim" && app.active_tabs().contains(&Tab::Board));
+        assert!(app.s.board.takes_bread() && !app.s.board.bread_shown());
+        go(&mut app, Act::BoardCmd(B::Breadboard));
+        assert!(app.s.board.bread_shown() && app.s.bread.with_fpga() && app.active_tabs().contains(&Tab::Board) && app.dock.find_tab(&Tab::Bread).is_none());
+        app.toggle_max(Some(Tab::Board));
+        go(&mut app, Act::BoardCmd(B::Breadboard));
+        assert!(!app.s.board.bread_shown() && app.s.maxed == Some(Tab::Board), "hidden again, and the pane stays maximized");
+        assert!(!d.join(similera_core::breadboard::FILE).is_file(), "looking at it writes nothing");
+        app.restore_panes();
+        // the Flow Navigator shows it there too; an open Breadboard tab goes, so that there is one drawing
+        app.show_central_tab(Tab::Bread);
+        app.s.ribbon_tab = 0;
+        go(&mut app, Act::Bread);
+        assert!(app.s.board.bread_shown() && app.s.ribbon_tab == RIBBON_BOARD && app.dock.find_tab(&Tab::Bread).is_none());
+        // a project that has one opens Board Simulation with it
+        let d = new("count3", "tang_nano_4k");
+        assert!(app.open_project(&d));
+        go(&mut app, Act::Board);
+        assert!(app.s.board.bread_shown() && app.s.bread.with_fpga());
+        // so does the project that is open when the program starts
+        app.s.board.bread = false; app.s.bread = Default::default();
+        app.bread_at_open();
+        assert!(app.s.board.bread_shown());
+        // without the FPGA board it goes to its own tab
+        let mut doc = app.s.bread.doc.clone(); doc.board = String::new(); app.s.bread.edit(doc);
+        frames(&ctx, &mut app, w, 50.0, 3);
+        app.handle(&ctx); frames(&ctx, &mut app, w, 51.0, 3);
+        assert!(!app.s.board.bread && app.active_tabs().contains(&Tab::Bread));
+        // 74-series chips in a Nexys project
+        let d = new("fulladder", "nexys_a7_100");
+        assert!(app.open_project(&d));
+        go(&mut app, Act::BoardCmd(B::Breadboard));
+        assert!(app.active_tabs().contains(&Tab::Bread) && !app.s.board.bread && !app.s.bread.with_fpga());
+        // the Nexys too: an empty breadboard at its Pmod connectors, in Board Simulation
+        let d = new("led4", "nexys_a7_100");
+        assert!(app.open_project(&d));
+        go(&mut app, Act::Board);
+        assert!(app.s.board.takes_bread() && !app.s.board.bread_shown(), "the board alone, as before");
+        go(&mut app, Act::BoardCmd(B::Breadboard));
+        assert!(app.s.board.bread_shown() && app.s.bread.with_fpga() && app.s.bread.doc.board == "nexys_a7_100" && app.active_tabs().contains(&Tab::Board));
+        go(&mut app, Act::BoardCmd(B::Breadboard));
+        assert!(!app.s.board.bread_shown() && !d.join(similera_core::breadboard::FILE).is_file());
+        done(&root);
+    }
+
+    /// Phase 9: beside a Tang Nano board the Breadboard shows the run, so the ribbon's run commands leave it in front, also maximized.
+    #[test]
+    fn the_breadboard_stays_in_front_for_the_ribbons_run_commands() {
+        use ui_board::BoardCmd as B;
+        let (_g, mut app, ctx, root, w) = test_app("breadmax", W);
+        let mut s = similera_core::newproject::NewSpec::new(root.join("c3"), "c3");
+        s.starter = similera_core::newproject::Starter::Example("count3".into());
+        let dir = similera_core::newproject::create(&s).unwrap().project.dir;
+        assert!(app.open_project(&dir));
+        app.show_central_tab(Tab::Bread);
+        frames(&ctx, &mut app, w, 1.0, 3);
+        assert!(app.s.bread.with_fpga());
+        app.toggle_max(Some(Tab::Bread));
+        for (i, c) in [B::Celox, B::Icarus, B::ClearInputs, B::Replay].into_iter().enumerate() {
+            app.s.acts.push(Act::BoardCmd(c));
+            app.handle(&ctx);
+            frames(&ctx, &mut app, w, 2.0 + i as f64, 3);
+            assert!(app.s.maxed == Some(Tab::Bread) && app.active_tabs().contains(&Tab::Bread), "after {c:?}");
+        }
+        app.s.acts.push(Act::BoardCmd(B::RunSettings));
+        app.handle(&ctx);
+        assert!(app.active_tabs().contains(&Tab::Board), "the settings are in the board's pane");
         done(&root);
     }
 
@@ -5797,8 +7219,8 @@ mod max_pane_tests {
         let (_g, mut app, ctx, root, w) = test_app("file", W);
         frames(&ctx, &mut app, w, 1.0, 3);
         app.save_layout();
-        let f = config::dir().join("layout2.json");
-        let f0 = similera_core::fsx::read_to_string(&f).expect("layout2.json written");
+        let f = config::dir().join("layout3.json");
+        let f0 = similera_core::fsx::read_to_string(&f).expect("layout3.json written");
         app.toggle_max(Some(Tab::Output));
         frames(&ctx, &mut app, w, 2.0, 3);
         app.last_layout.clear();

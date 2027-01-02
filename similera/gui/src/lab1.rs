@@ -444,6 +444,12 @@ fn student_row(ui: &mut Ui, p: &Palette, st: &mut State, project: bool) {
 /// Session key (TA) (author 2026-12-16, option 1): the TA types the session key once per PC per session into a masked field. It stays in
 /// memory until SIMILERA closes (or Clear key); the panel shows only that a key is set and its key id, never the key.
 fn key_row(ui: &mut Ui, p: &Palette, st: &mut State) {
+    // review: students do not need this field, so it opens with a click; the TA uses it on the student's screen at the demo
+    let id = egui::Id::new("lab_key_open");
+    if st.key.is_none() && st.key_err.is_empty() && !ui.data(|d| d.get_temp::<bool>(id).unwrap_or(false)) {
+        if ui.small_button("For the TA: session key...").on_hover_text("The TA of the lab types the session key here at the demo. Students do not need it.").clicked() { ui.data_mut(|d| d.insert_temp(id, true)); }
+        return;
+    }
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Session key (TA)").size(11.0).color(p.dim));
         if let Some(id) = st.key.as_ref().map(|k| k.id().to_string()) {
@@ -785,6 +791,34 @@ pub fn routes_of(s: &lab::Step) -> Vec<Vec<String>> {
     s.act.as_deref().and_then(Do::parse).map(|d| crate::guide::routes_for(&d)).unwrap_or_default()
 }
 
+/// Where a step's control is, in words, and its name: `Home tab`, `Flow Navigator`, `Sources`.
+fn control_of(route: &[String]) -> Option<(String, String)> {
+    let (kind, name) = route.last()?.split_once(':')?;
+    let tab = route.iter().find_map(|k| k.strip_prefix("ribtab:"));
+    let place = match kind { "nav" => "Flow Navigator".to_string(), "src" => "Sources".into(), "tab" => "Tab".into(), "tool" => "Toolbar".into(), "mode" => "Title bar".into(), "rib" | "ribfold" => tab.map_or("Ribbon".to_string(), |t| format!("{t} tab")), _ => return None };
+    Some((place, name.to_string()))
+}
+
+/// A picture of the button a step means, with the icon it has in the window, behind the place where it is. It is not a button itself.
+fn control_picture(ui: &mut Ui, p: &Palette, route: &[String]) {
+    let Some((place, name)) = control_of(route) else { return };
+    let ic = match place.as_str() { "Sources" => Some(Icon::Doc), "Tab" => Some(Icon::Wave), _ => crate::command_icon(&name) };
+    let (f, g) = (FontId::proportional(12.0), FontId::proportional(12.5));
+    let a = ui.painter().layout_no_wrap(place.clone(), f, p.dim);
+    let b = ui.painter().layout_no_wrap(name.clone(), g, p.text);
+    let chip = b.size().x + if ic.is_some() { 32.0 } else { 16.0 };
+    let (r, resp) = ui.allocate_exact_size(vec2(a.size().x + 16.0 + chip, 24.0), Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, format!("The button {name}, in: {place}")));
+    let pt = ui.painter();
+    let x = r.left() + a.size().x;
+    pt.galley(egui::pos2(r.left(), r.center().y - a.size().y * 0.5), a, p.dim);
+    icons::paint(pt, egui::pos2(x + 8.0, r.center().y), 3.5, Icon::ChevRight, p.dim);
+    let c = egui::Rect::from_min_size(egui::pos2(x + 16.0, r.top() + 1.0), vec2(chip, 22.0));
+    pt.rect(c, CornerRadius::same(5), p.raised, Stroke::new(1.0, p.border), egui::StrokeKind::Inside);
+    if let Some(ic) = ic { icons::paint(pt, egui::pos2(c.left() + 14.0, c.center().y), 6.0, ic, p.accent); }
+    pt.galley(egui::pos2(c.right() - 8.0 - b.size().x, c.center().y - b.size().y * 0.5), b, p.text);
+}
+
 /// One step: a row with its tick, label and title (a click opens or closes it); open (or the current step), its text, code, "Show me"
 /// (the real control pulses; the student clicks it: author 2026-12-13) and the tick.
 fn step_row(ui: &mut Ui, p: &Palette, st: &mut State, s: &lab::Step, current: bool) {
@@ -809,6 +843,7 @@ fn step_row(ui: &mut Ui, p: &Palette, st: &mut State, s: &lab::Step, current: bo
         }
         ui.horizontal_wrapped(|ui| {
             let routes = routes_of(s);
+            if let Some(r) = routes.first() { control_picture(ui, p, r); }
             if !routes.is_empty() {
                 let b = ui.button("Show me").on_hover_text("Shows where the control for this step is: it pulses for a few seconds; then click it yourself");
                 if b.clicked() { st.guide = Some(crate::guide::Guide::new(&s.id, routes, b.rect)); }
@@ -878,6 +913,7 @@ pub fn page(ui: &mut Ui, p: &Palette, l: &Lab) {
                         Cell::Step(s) => {
                             ui.label(RichText::new(format!("{}  {}", l.label(s), s.title)).size(13.5).strong().color(p.text));
                             plain(ui, &s.body);
+                            if let Some(r) = routes_of(s).first() { control_picture(ui, p, r); }
                             if !s.code.is_empty() { ui.add(egui::Label::new(RichText::new(&s.code).monospace().size(12.0).color(p.text)).selectable(true)); }
                         }
                         Cell::Text(t) => plain(ui, &t.body),
@@ -982,6 +1018,21 @@ mod tests {
         let l = st.lab.clone();
         let _ = ctx.run_ui(egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(900.0, 4000.0))), ..Default::default() }, |ui| page(ui, &p, &l));
         assert!(!out_page);
+    }
+
+    /// Every step of the built-in lab that names a control has a picture of it, with the icon the window uses.
+    #[test]
+    fn the_steps_show_the_button_they_mean() {
+        let l = builtin();
+        let mut n = 0;
+        for s in l.steps() {
+            let Some(r) = routes_of(s).first().cloned() else { continue };
+            let (place, name) = control_of(&r).unwrap_or_else(|| panic!("{}: {r:?}", s.id));
+            assert!(matches!(place.as_str(), "Sources" | "Tab") || crate::command_icon(&name).is_some(), "{}: no icon for {name} ({place})", s.id);
+            n += 1;
+        }
+        assert!(n >= 10, "{n}");
+        assert_eq!(control_of(&["ribtab:Home".into(), "rib:New".into()]), Some(("Home tab".into(), "New".into())));
     }
 
     /// TA session key (author 2026-12-16): a short key is refused; with a key the panel's code is the keyed one and the panel draws "set,

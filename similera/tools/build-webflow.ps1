@@ -6,7 +6,7 @@
 # (which empties the dist folder). Prints the sizes (raw, gzip, brotli).
 #   pwsh -File similera\tools\build-webflow.ps1 [-Dist <folder>] [-Profile release|web] [-IcarusFrom <dir>] [-CeloxFrom <folder>]
 # -CeloxFrom (trial, report 83): the folder made by gen-fast-licenses.mjs (celox.wasm, LICENSES.txt, SOURCE.txt, source\); it also puts the fast
-# live engine into flow\fast. Without it the choice SimileraWeb is greyed out and
+# live engine into flow\fast. Without it the choice Celox is greyed out and
 # every live run goes to Icarus. 
 param(
     [string]$Dist = "",
@@ -54,7 +54,7 @@ try {
         $n = ([regex]::Matches($s, [regex]::Escape($env:USERPROFILE))).Count + ([regex]::Matches($s, [regex]::Escape($repo))).Count
         if ($n) { throw "celox.wasm contains $n build-PC path(s): build it with --remap-path-prefix" }
     }
-    # what this build has: the page shows SimileraWeb's loading with this size (0: not in this build)
+    # what this build has: the page shows Celox's loading with this size (0: not in this build)
     $n = if ($CeloxFrom) { (Get-Item (Join-Path $fast "celox.wasm")).Length } else { 0 }
     [IO.File]::WriteAllText((Join-Path $out "parts.json"), "{`"fast`":$n}`n", (New-Object System.Text.UTF8Encoding($false)))
     & (Join-Path $PSScriptRoot "build-icarus-wasm.ps1") -From $IcarusFrom -Out (Join-Path $out "icarus")

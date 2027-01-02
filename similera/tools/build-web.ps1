@@ -59,6 +59,25 @@ try {
     [IO.File]::WriteAllText((Join-Path $Out "boot.js"), $sized, (New-Object System.Text.UTF8Encoding($false)))   # the page's start-up script (no inline script: CSP)
     # the Web edition's icon (same-origin files, img-src 'self'; made by assets/logo/tools/build_app_icons.py)
     foreach ($f in "favicon.svg", "favicon.ico", "apple-touch-icon.png") { Copy-Item (Join-Path $ws "web\$f") $Out }
+    # a pre-release (a version with "-") says so: name of the page, a line on the loading screen, icons with ALPHA or BETA, not for search engines.
+    # prepare-web.ps1 reads data-stage and refuses to put such a page at the address of the released one.
+    $ver = [regex]::Match((Get-Content (Join-Path $ws "web\Cargo.toml") -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
+    if ($ver -match '-') {
+        $stage = if ($ver -match '-alpha') { "Alpha" } else { "Beta" }; $lc = $stage.ToLower()
+        Copy-Item (Join-Path $ws "web\favicon-$lc.ico") (Join-Path $Out "favicon.ico") -Force
+        Copy-Item (Join-Path $ws "web\apple-touch-icon-$lc.png") (Join-Path $Out "apple-touch-icon.png") -Force
+        Remove-Item (Join-Path $Out "favicon.svg")
+        $page = [IO.File]::ReadAllText((Join-Path $Out "index.html"))
+        foreach ($r in @('<html lang="en">', "<html lang=`"en`" data-stage=`"$lc`">"),
+                       @('<title>SIMILERA Web</title>', "<title>SIMILERA Web $stage</title>`n<meta name=`"robots`" content=`"noindex`">"),
+                       @('<link rel="icon" type="image/svg+xml" href="favicon.svg">', ''),
+                       @('<div id="similera_bar"', "<p style=`"margin:0;color:#ffb27a;font:600 16px/1.5 system-ui,sans-serif;text-align:center`">$stage test version $ver. Its projects are kept apart from SIMILERA Web.</p><div id=`"similera_bar`"")) {
+            if (-not $page.Contains($r[0])) { throw "index.html: '$($r[0])' not found" }
+            $page = $page.Replace($r[0], $r[1])
+        }
+        [IO.File]::WriteAllText((Join-Path $Out "index.html"), $page, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host "pre-release page: SIMILERA Web $stage, $ver"
+    }
     # loading screen: the animated full logo (dark variant), without its script (CSP: no script in SVG; an <img> would not run it anyway),
     # looping (its last frame equals its first, assets/logo/README.md); its own prefers-reduced-motion rule gives the still logo
     $logo = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $ws) "assets\logo\similera-logo-animated-dark.svg"))

@@ -1,0 +1,6 @@
+format=1
+name=blink
+top=blink
+part=standin-9
+board=standin_board
+constraints=blink.pins

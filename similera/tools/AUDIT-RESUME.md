@@ -25,7 +25,7 @@ Status: **WIP**. Nothing here is a finished audit. All numbers below are from pa
 - Ribbon: 4 tabs (UI Automation names them by their tooltip "Double-click to collapse the ribbon"), buttons of each tab listed, double-click on a tab collapses
   the ribbon (121.7 -> 35.0 points) when tried alone.
 - Dialogs: **Esc did not close any of the five main-window dialogs** (before the `esc_top` fix); the close button closes them; a click outside leaves them open (normal).
-- Docks: tab clicks and tab close buttons worked in one run; the chevron fold of the left pane worked (layout2.json collapsed 0 -> 1).
+- Docks: tab clicks and tab close buttons worked in one run; the chevron fold of the left pane worked (layout3.json collapsed 0 -> 1).
 - Harness lessons: native file dialogs opened by "Open VCD"/"Save VCD" block the whole GUI until closed (the harness now closes them after each step: `Close-Extra`);
   a second `Get-Els` call returns a fresh tree, PowerShell variables are case-insensitive (a parameter `$Item` shadowed a loop variable); PowerShell state does not survive between tool calls.
 

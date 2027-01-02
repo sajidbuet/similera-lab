@@ -18,9 +18,12 @@ pub mod backend;
 pub mod board;
 pub mod boardlayout;
 pub mod boardsim;
+pub mod breadboard;
 pub mod boardwiz;
 pub mod bundle;
+pub mod celox;     // the desktop's program for live board runs with Celox
 pub mod clockcfg;
+pub mod cst;       // the pin file of the Gowin boards
 pub mod cli;
 pub mod cmdlog;
 pub mod datapack;
@@ -47,6 +50,7 @@ pub mod pack;
 pub mod packcheck;
 pub mod packcli;
 pub mod project;
+pub mod srcops;    // 2.0.0 A2: rename, duplicate, remove, put back (Sources menu)
 pub mod projzip;   // SIMILERA Web: open a project from a zip
 pub mod report;
 pub mod rundiff;
@@ -61,6 +65,7 @@ pub mod tbgen;
 pub mod vexport;
 pub mod lintclk;
 pub mod floorplan;
+pub mod gowinclk;  // the clocks a Gowin PLL makes, for the place and route
 pub mod fsmview;
 pub mod memview;
 pub mod timingcons;
@@ -74,6 +79,7 @@ pub mod timeutil;
 pub mod vcd;
 pub mod templates;
 pub mod value4;
+pub mod truth;
 pub mod verbosity;
 pub mod vlt;
 pub mod wavefig;

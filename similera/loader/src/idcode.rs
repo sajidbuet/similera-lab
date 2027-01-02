@@ -5,8 +5,9 @@
 //! is documented in UG470 (`X362C093`) but no 50T board has been read here, so it is not listed.
 
 pub const XILINX_MANUFACTURER: u32 = 0x049;
-/// `(IDCODE with the revision nibble cleared, part)`; the xc7a100t value was printed by openFPGALoader 1.1.1 on the Nexys A7 (k1/detect-after.txt).
-pub const PARTS: &[(u32, &str)] = &[(0x0363_1093, "xc7a100t")];
+/// `(IDCODE with the revision nibble cleared, part)`; the xc7a100t value was printed by openFPGALoader 1.1.1 on the Nexys A7 (k1/detect-after.txt);
+/// the GW1N-9C value was read from the author's Tang Nano 9K on 2027-01-02 (raw 0x1100481b).
+pub const PARTS: &[(u32, &str)] = &[(0x0363_1093, "xc7a100t"), (0x0100_481B, "GW1N-9C")];
 
 pub fn revision(raw: u32) -> u32 { raw >> 28 }
 pub fn manufacturer(raw: u32) -> u32 { (raw >> 1) & 0x7FF }

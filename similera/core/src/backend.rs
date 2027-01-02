@@ -29,8 +29,8 @@ impl Choice {
     pub fn blurb(self) -> &'static str {
         match self {
             Choice::Auto => "Picks per board: the FTDI driver loader when the board's JTAG interface is on FTDI's driver, openFPGALoader when it is on a libusb/WinUSB-type driver. Recommended.",
-            Choice::Ftdi => "Always uses FTDI's driver library (ftd2xx.dll). No driver change is needed. Checked on a Nexys A7-100T (detect and SRAM load).",
-            Choice::Ofl => "Always uses the openFPGALoader tool of the bundle. It needs the board's JTAG interface on a libusb/WinUSB-type driver (see Help > USB driver for the board).",
+            Choice::Ftdi => "Always uses FTDI's driver library (ftd2xx.dll). No driver change is needed. Checked on a Nexys A7-100T and a Tang Nano 9K (detect and SRAM load).",
+            Choice::Ofl => "Always uses the openFPGALoader tool of the bundle. It needs the board's JTAG interface on a libusb/WinUSB-type driver (see Help > Help Topics > USB driver for the board).",
         }
     }
 }
@@ -129,6 +129,7 @@ impl BackendLoader {
 }
 
 impl Loader for BackendLoader {
+    fn for_part(&mut self, part: &str) { self.d2xx.for_part(part); if let Some(o) = self.ofl.as_mut() { o.for_part(part); } }
     /// The loader that ran (after the first call has decided); before that, the openFPGALoader name as the other loaders.
     fn exe_label(&self) -> &'static str {
         match self.chosen.as_ref().map(|s| s.backend) {

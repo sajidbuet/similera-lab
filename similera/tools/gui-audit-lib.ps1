@@ -291,3 +291,20 @@ function Diff-Names($before, $after) {
   $gone = @($b.Keys | Where-Object { -not $a.ContainsKey($_) } | ForEach-Object { $_.Split('|', 2)[1] } | Select-Object -First 8)
   [pscustomobject]@{ New = $new; Gone = $gone }
 }
+
+# DEC-135: the controls of a waveform pane are behind its "..." button (Waveform controls). Opens the panel when it is closed; nothing to do in a
+# maximized pane, where the controls are always shown.
+function Open-WaveControls {
+    if (Find-El '^Zoom in$') { return }
+    $b = Find-El '^(Waveform controls|More waveform controls)$'
+    if ($b) { [void](Click $b); Start-Sleep -Milliseconds 600 }
+}
+# A control of the panel, for example Wave-Control '^Export image'
+function Wave-Control([string]$Pattern) { Open-WaveControls; Find-El $Pattern }
+# Opens one of its menus (Display, Markers, Find, Add signals, Radix) and returns the item, for example Wave-MenuItem '^Display$' '^Style\.\.\.$'
+function Wave-MenuItem([string]$Menu, [string]$Item) {
+    Open-WaveControls
+    $i = Find-El $Item; if ($i) { return $i }
+    $m = Find-El $Menu; if ($m) { [void](Click $m); Start-Sleep -Milliseconds 500 }
+    Find-El $Item
+}

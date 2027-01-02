@@ -127,7 +127,7 @@ fn write_board(dir: &Path, v: &Value, svg: &str, xdc_override: Option<&str>) {
 /// (folder name, device pack mutation) for the nine broken device packs; the folder name starts with the expected id.
 fn broken_device_cases() -> Vec<(&'static str, Box<dyn Fn(&mut Value)>, bool, bool, Option<&'static str>)> {
     vec![
-        ("pck-001-format-2", Box::new(|v: &mut Value| { v["pack_format"] = json!(2); }), true, true, None),
+        ("pck-001-format-3", Box::new(|v: &mut Value| { v["pack_format"] = json!(3); }), true, true, None),
         ("pck-002-wrong-sha256", Box::new(|v: &mut Value| { v["chipdbs"][0]["sha256"] = json!("00".repeat(32)); }), true, true, None),
         ("pck-005-chipdb-missing", Box::new(|_v: &mut Value| {}), true, false, None),
         ("pck-005-path-traversal", Box::new(|v: &mut Value| { v["chipdbs"][1]["file"] = json!("../chipdb-mini-b.bin"); }), true, true, None),

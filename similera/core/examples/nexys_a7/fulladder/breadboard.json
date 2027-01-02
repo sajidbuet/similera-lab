@@ -1,0 +1,242 @@
+{
+ "format": 1,
+ "board": "",
+ "columns": 63,
+ "parts": [
+  {
+   "id": "U1",
+   "kind": "7486",
+   "pins": [
+    "e20"
+   ]
+  },
+  {
+   "id": "U2",
+   "kind": "7408",
+   "pins": [
+    "e30"
+   ]
+  },
+  {
+   "id": "U3",
+   "kind": "7432",
+   "pins": [
+    "e40"
+   ]
+  },
+  {
+   "id": "SW1",
+   "kind": "slide",
+   "pins": [
+    "c2"
+   ],
+   "label": "A"
+  },
+  {
+   "id": "SW2",
+   "kind": "slide",
+   "pins": [
+    "c7"
+   ],
+   "label": "B"
+  },
+  {
+   "id": "SW3",
+   "kind": "slide",
+   "pins": [
+    "c12"
+   ],
+   "label": "Cin"
+  },
+  {
+   "id": "R1",
+   "kind": "resistor",
+   "pins": [
+    "c50",
+    "c54"
+   ],
+   "ohm": 330
+  },
+  {
+   "id": "LED1",
+   "kind": "led",
+   "pins": [
+    "d54",
+    "d55"
+   ],
+   "color": "green",
+   "label": "S"
+  },
+  {
+   "id": "R2",
+   "kind": "resistor",
+   "pins": [
+    "c57",
+    "c61"
+   ],
+   "ohm": 330
+  },
+  {
+   "id": "LED2",
+   "kind": "led",
+   "pins": [
+    "d61",
+    "d62"
+   ],
+   "color": "red",
+   "label": "Cout"
+  }
+ ],
+ "wires": [
+  {
+   "from": "supply.5V",
+   "to": "T+1",
+   "color": "red"
+  },
+  {
+   "from": "supply.GND",
+   "to": "T-1",
+   "color": "black"
+  },
+  {
+   "from": "T+63",
+   "to": "B+63",
+   "color": "red"
+  },
+  {
+   "from": "T-63",
+   "to": "B-63",
+   "color": "black"
+  },
+  {
+   "from": "T+20",
+   "to": "j20",
+   "color": "red"
+  },
+  {
+   "from": "a26",
+   "to": "B-26",
+   "color": "black"
+  },
+  {
+   "from": "T+31",
+   "to": "j30",
+   "color": "red"
+  },
+  {
+   "from": "a36",
+   "to": "B-37",
+   "color": "black"
+  },
+  {
+   "from": "T+40",
+   "to": "j40",
+   "color": "red"
+  },
+  {
+   "from": "a46",
+   "to": "B-46",
+   "color": "black"
+  },
+  {
+   "from": "a2",
+   "to": "B-2",
+   "color": "black"
+  },
+  {
+   "from": "a4",
+   "to": "B+4",
+   "color": "red"
+  },
+  {
+   "from": "a7",
+   "to": "B-7",
+   "color": "black"
+  },
+  {
+   "from": "a9",
+   "to": "B+9",
+   "color": "red"
+  },
+  {
+   "from": "a12",
+   "to": "B-13",
+   "color": "black"
+  },
+  {
+   "from": "a14",
+   "to": "B+14",
+   "color": "red"
+  },
+  {
+   "from": "b3",
+   "to": "b20",
+   "color": "blue"
+  },
+  {
+   "from": "b8",
+   "to": "b21",
+   "color": "green"
+  },
+  {
+   "from": "a22",
+   "to": "a23",
+   "color": "orange"
+  },
+  {
+   "from": "b13",
+   "to": "a24",
+   "color": "yellow"
+  },
+  {
+   "from": "d20",
+   "to": "c30",
+   "color": "blue"
+  },
+  {
+   "from": "d21",
+   "to": "c31",
+   "color": "green"
+  },
+  {
+   "from": "b22",
+   "to": "b33",
+   "color": "orange"
+  },
+  {
+   "from": "b24",
+   "to": "b34",
+   "color": "yellow"
+  },
+  {
+   "from": "b32",
+   "to": "b40",
+   "color": "purple"
+  },
+  {
+   "from": "b35",
+   "to": "b41",
+   "color": "purple"
+  },
+  {
+   "from": "a25",
+   "to": "a50",
+   "color": "white"
+  },
+  {
+   "from": "a42",
+   "to": "a57",
+   "color": "brown"
+  },
+  {
+   "from": "a55",
+   "to": "B-55",
+   "color": "black"
+  },
+  {
+   "from": "a62",
+   "to": "B-62",
+   "color": "black"
+  }
+ ]
+}

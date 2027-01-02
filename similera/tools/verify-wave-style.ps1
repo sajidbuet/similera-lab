@@ -27,7 +27,7 @@ function Measure-Png($Png) {
   [pscustomobject]@{ Level = (Mode $v); Edge = (Mode $h) }
 }
 function Export-Png([string]$Tag) {
-  $cam = Find-ElC '^Export image' 'Button'; if ($cam) { [void](Click $cam); Start-Sleep -Milliseconds 700 }
+  Open-WaveControls; $cam = Find-ElC '^Export image' 'Button'; if ($cam) { [void](Click $cam); Start-Sleep -Milliseconds 700 }
   [void](Click-Name '^2x$');
   Get-ChildItem -LiteralPath "$Work\export" -Filter *.png -ErrorAction SilentlyContinue | Remove-Item -Force
   [void](Click-Name '^Save as PNG'); Start-Sleep -Milliseconds 1500
@@ -45,7 +45,7 @@ Bring-Front
 $null = for ($k = 0; $k -lt 120 -and (WF 'cursors') -eq $null; $k++) { Start-Sleep -Milliseconds 500 }
 $null = for ($k = 0; $k -lt 60 -and -not ((WS) -match 'rows=17'); $k++) { Start-Sleep -Milliseconds 500 }
 
-$ok = Click-Name '^Style\.\.\.$'
+$null = Wave-MenuItem '^Display$' '^Style\.\.\.$'; $ok = Click-Name '^Style\.\.\.$'
 Row 'the Style... button opens the popover' 'a "Quartus-like" preset is on screen' ("opened=$ok found=" + [bool](Find-ElC 'Quartus-like')) ([bool](Find-ElC 'Quartus-like'))
 $ok = Click-Name '^Quartus-like'
 Row 'the Quartus-like preset sets thin edges, level 2, edge 1' 'style thin=True level=2 edge=1' (WF 'style') ((WF 'style') -match 'thin=True level=2 edge=1 ')
@@ -55,7 +55,7 @@ $q = Export-Png 'quartus'
 $mq = if ($q) { Measure-Png $q } else { [pscustomobject]@{ Level = -1; Edge = -1 } }
 Row 'Quartus-like export at 2x: level about 4 px, edge about 2 px' 'level 4 (3..5) and edge 2 (1..3)' ("png=$q level=$($mq.Level) edge=$($mq.Edge)") ($mq.Level -ge 3 -and $mq.Level -le 5 -and $mq.Edge -ge 1 -and $mq.Edge -le 3)
 
-$null = Click-Name '^Style\.\.\.$'; $null = Click-Name '^Uniform'
+$null = Wave-MenuItem '^Display$' '^Style\.\.\.$'; $null = Click-Name '^Style\.\.\.$'; $null = Click-Name '^Uniform'
 Row 'the Uniform preset sets equal widths' 'style thin=False level=2' (WF 'style') ((WF 'style') -match 'thin=False level=2 ')
 Send-Key 'esc'; Start-Sleep -Milliseconds 600
 $u = Export-Png 'uniform'
@@ -63,7 +63,7 @@ $mu = if ($u) { Measure-Png $u } else { [pscustomobject]@{ Level = -1; Edge = -1
 Row 'Uniform export at 2x: level about 4 px, edge about 4 px' 'level 4 (3..5) and edge 4 (3..5)' ("png=$u level=$($mu.Level) edge=$($mu.Edge)") ($mu.Level -ge 3 -and $mu.Level -le 5 -and $mu.Edge -ge 3 -and $mu.Edge -le 5)
 
 # edit one width: back to Quartus-like, then the edge slider one notch up with the keyboard (focus by a click on the slider handle, then Right twice = +0.5 pt)
-$null = Click-Name '^Style\.\.\.$'; $null = Click-Name '^Quartus-like'
+$null = Wave-MenuItem '^Display$' '^Style\.\.\.$'; $null = Click-Name '^Style\.\.\.$'; $null = Click-Name '^Quartus-like'
 Start-Sleep -Milliseconds 500
 # round 3 (2026-12-05): the popover has TWO sliders, 'Level width' then 'Edge width', both 0.5..6 pt (wave_style.rs MIN_W/MAX_W; wave.rs lines ~1658-1660: egui::Slider, step 0.25). Round 2 took the LAST Slider-like element of the whole tree (it can be another slider, e.g. the zoom slider of the toolbar) and a mouse click did not change the value. Now: the sliders are recognised by their UIA RangeValue range (min 0.5, max 6), the EDGE slider is the second one (tree order = layout order), and the value is set through the RangeValue pattern (AccessKit maps SetValue to the egui slider); the mouse click at 60 % of the track and the arrow keys stay as fallbacks. The row asserts the saved style (edge=1.5), not only 'differs'.
 $cand = @()
@@ -91,7 +91,7 @@ $edgeW = if ($after -match 'edge=([0-9.]+)') { [double]$Matches[1] } else { 0 }
 Row 'the export follows the edited width (2 px per point)' ("edge about " + (2 * $edgeW) + " px") ("png=$e level=$($me.Level) edge=$($me.Edge) edge_w=$edgeW") ($me.Edge -ge [Math]::Floor(2 * $edgeW) - 1 -and $me.Edge -le [Math]::Ceiling(2 * $edgeW) + 1)
 
 # click outside
-$null = Click-Name '^Style\.\.\.$'
+$null = Wave-MenuItem '^Display$' '^Style\.\.\.$'; $null = Click-Name '^Style\.\.\.$'
 $was = [bool](Find-ElC 'Quartus-like')
 Click-At ((Win-Rect).L + 300) ((Win-Rect).T + 1200)
 Start-Sleep -Milliseconds 700

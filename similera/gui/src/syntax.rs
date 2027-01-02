@@ -21,6 +21,7 @@ const TY: &[&str] = &[
     "tri1", "triand", "trior", "trireg", "wand", "wor", "uwire", "supply0", "supply1",
 ];
 const XDC_KW: &[&str] = &[
+    "IO_LOC", "IO_PORT",
     "set_property", "create_clock", "create_generated_clock", "get_ports", "get_pins", "get_nets", "get_cells", "get_clocks",
     "set_false_path", "set_input_delay", "set_output_delay", "set_clock_groups", "set_multicycle_path", "set_max_delay", "set_min_delay",
 ];
@@ -34,7 +35,7 @@ pub fn spans(text: &str, lang: Lang, p: &Palette) -> Vec<(usize, usize, Color32)
     while i < n {
         let c = b[i];
         let start = i;
-        if c == b'/' && lang == Lang::Verilog && i + 1 < n && b[i + 1] == b'/' || c == b'#' && lang == Lang::Xdc {
+        if c == b'/' && i + 1 < n && b[i + 1] == b'/' || c == b'#' && lang == Lang::Xdc {
             while i < n && b[i] != b'\n' { i += 1; }
             push(&mut out, start, i, p.comment);
         } else if c == b'/' && lang == Lang::Verilog && i + 1 < n && b[i + 1] == b'*' {

@@ -258,6 +258,8 @@ const PATS: &[Pat] = &[
     Pat { tool: &["nextpnr"], id: "NPR-010", key: "latch-not-possible", sev: Sev::Error, m: |l| l.contains("Unable to place cell") && (l.contains("'LDCE'") || l.contains("'LDPE'") || l.contains("'LDCPE'")) },
     Pat { tool: &["nextpnr"], id: "NPR-011", key: "logic-loop", sev: Sev::Error, m: |l| l.contains("failed due to combinational loops") },
     Pat { tool: &["nextpnr"], id: "NPR-002", key: "clock-conflict", sev: Sev::Error, m: |l| l.contains("found multiple clock constraints on net") },
+    // the design does not fit: the placer names the first cell it has no place for, or gives up on the carry chains (measured on the GW1NR-9)
+    Pat { tool: &["nextpnr"], id: "NPR-003", key: "device-full", sev: Sev::Error, m: |l| (l.contains("Unable to place cell") && l.contains("no BELs remaining")) || l.contains("Failed to expand region") },
     Pat { tool: &["ofl"], id: "OFL-001", key: "no-board", sev: Sev::Error, m: |l| l.contains("unable to open ftdi device: -3") },
     Pat { tool: &["ofl"], id: "OFL-002", key: "wrong-driver", sev: Sev::Error, m: |l| l.contains("Entity not found") || l.contains("usb_open() failed -4") || l.contains("unable to open ftdi device: -4") },
     // B2-09: a tool that Windows could not start or ended (winerr::exit_text: "... (Windows code 0xC0000135); ...")
@@ -266,6 +268,9 @@ const PATS: &[Pat] = &[
     // SIMILERA Web (report 78): a tool the browser build does not have (webhost.rs; only Icarus Verilog runs in the browser)
     Pat { tool: &["flow", "yosys", "iverilog", "vvp", "nextpnr", "fpga-as", "ofl", "verilator", "g++", "yosys-abc", "openfpgaloader"], id: "FLW-004", key: "tool-not-in-browser", sev: Sev::Error, m: |l| l.contains(crate::webproto::NOT_IN_BROWSER) },
 ];
+
+/// Does the message table have rules for this tool?
+pub fn knows_tool(tool: &str) -> bool { PATS.iter().any(|p| p.tool.contains(&tool)) }
 
 /// Stateful parser for one stream of one tool (state: clocks already reported once, spec 4.2).
 pub struct Parser { tool: String, seen: HashSet<String>, routed: bool }
@@ -329,15 +334,16 @@ pub const CODE_ROWS: &[(&str, &str, Sev, &str)] = &[
     ("HW-004", "load-failed", Sev::Error, "the loader reported a failure"),
     ("HW-005", "flash-refused", Sev::Error, "a flash option was refused: flash programming is version 2"),
     ("HW-006", "no-fpga-on-chain", Sev::Important, "the board's USB chip answers, but no FPGA answers on the JTAG chain: check the board's power (switch, power light, power-source jumper)"),
+    ("HW-007", "loading-not-available", Sev::Important, "this version builds the bitstream for the board but cannot load it yet"),
     // LDR-002..LDR-010: the D2XX loader (docs/research/54-d2xx-loader.md, DEC-103). No row asks for a driver change. LDR-001 (library missing) was
     // replaced by LDR-010 on 2026-12-06 (DEC-105: three steps and the help topic); the id LDR-001 is not reused.
     ("LDR-010", "ftd2xx-missing", Sev::Error, "FTDI's driver library (ftd2xx.dll) was not found"),
-    ("LDR-002", "no-ftdi-channel", Sev::Error, "the FTDI driver lists no Digilent programming channel: check cable, power and port"),
+    ("LDR-002", "no-ftdi-channel", Sev::Error, "the FTDI driver lists no board with a programming channel: check cable, power and port"),
     ("LDR-003", "ftdi-open-failed", Sev::Error, "the board's programming channel could not be opened: another program may hold it"),
     ("LDR-004", "mpsse-sync", Sev::Error, "the board's USB chip did not answer the programmer's self-test"),
     ("LDR-005", "no-fpga-on-chain", Sev::Important, "the USB chip answers, but no FPGA answers on the JTAG chain: check the board's power (switch, power light, power-source jumper)"),
     ("LDR-006", "config-not-done", Sev::Error, "the bitstream was sent but the FPGA did not report DONE"),
-    ("LDR-007", "bitfile-invalid", Sev::Error, "the bitstream file is not a usable .bit file"),
+    ("LDR-007", "bitfile-invalid", Sev::Error, "the bitstream file cannot be used (Nexys A7: a .bit file, Tang Nano: a .fs file)"),
     ("LDR-008", "load-cancelled", Sev::Important, "the load was stopped before it finished"),
     ("LDR-009", "ftdi-io", Sev::Error, "the USB connection to the board failed during the transfer"),
     // New project wizard and `similera-cli new` (GB-W1) and templates (GB-T1): spec 9.4 needs the same rows
@@ -555,7 +561,7 @@ mod tests {
     }
     #[test]
     fn hw_code_rows_make_messages() {
-        for id in ["HW-001", "HW-002", "HW-003", "HW-004", "HW-005", "HW-006"] { let m = from_code(id, "ofl", "x".into(), "t"); assert_eq!(m.id, id); assert_ne!(m.key, "tool-line"); }
+        for id in ["HW-001", "HW-002", "HW-003", "HW-004", "HW-005", "HW-006", "HW-007"] { let m = from_code(id, "ofl", "x".into(), "t"); assert_eq!(m.id, id); assert_ne!(m.key, "tool-line"); }
         assert_eq!(from_code("HW-099", "ofl", "x".into(), "t").id, "GEN-001");
         assert_eq!(CODE_ROWS.iter().find(|r| r.0 == "HW-002").unwrap().2, Sev::Important);
     }}

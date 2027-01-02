@@ -18,7 +18,7 @@ function fastRun(fs, req, live, made) {
     const read = (g) => text([g, `${dir}/${g}`, ...src.map((s) => `${s.slice(0, s.lastIndexOf('/'))}/${g}`)].find((x) => x.startsWith('/') && fs.has(x)) || g);
     const c = f.compile(f.celox, { tb: text(tb), vvp: text(req.args[0]), files: src.map((s) => [s, text(s)]), log: made.log, defines: made.defines, read });
     f.info(`on|${Math.round(performance.now() - t0)}`);
-    r = f.run(c, live, { speed: f.speed || 1, cap: req.watch ? req.watch[1] : undefined, deadline: req.timeout_ms != null ? t0 + req.timeout_ms : undefined });
+    r = f.run(c, live, { speed: f.speed || 1, allFrames: f.allFrames, cap: req.watch ? req.watch[1] : undefined, deadline: req.timeout_ms != null ? t0 + req.timeout_ms : undefined, file: (name, bytes) => fs.set(`${c.p.mon.dir}/${name}`, bytes) });
   } catch (e) {
     const why = e instanceof f.Refused ? e.message : `internal error: ${e && (globalThis.SIMILERA_DEBUG ? e.stack : e.message) || e}`;
     f.info(`off|${why}`);
@@ -40,6 +40,9 @@ export class VfsFs {
   size(p) { const d = this.get(p); return d ? d.length : 0; }
   set(p, d) {
     if (this.mine(p)) { this.ov.set(p, d); return; }
+    // a live run's VGA pictures go to the page at once and are not kept here (a run without an end would fill the memory); their index is
+    const live = globalThis.simileraHost?.live;
+    if (live && live.frames && p.startsWith(live.frames + '/')) { if (d.length) live.onFile(p, Uint8Array.from(d)); if (!p.endsWith('/index.txt')) return; }
     if (!this.flow.vfs_write(p, d)) throw new Error(`cannot write ${p}`);
   }
   isDir(p) {

@@ -505,6 +505,11 @@ pub fn run(dir: &Path, tools: &Tools, o: &Opts, cancel: Option<&AtomicBool>, log
     let tb_name = tb_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     log(&format!("testbench: {tb_name} (module {tb_mod}); design under test: {dut}"));
 
+    // the cell library has the chip's PLL and MMCM as empty boxes: their clocks would never run in the netlist
+    let designs: Vec<&str> = proj.docs.iter().filter(|d| d.kind == Kind::Design).map(|d| d.text.as_str()).collect();
+    let pll: Vec<&str> = crate::xprims::needed(&designs).into_iter().filter(|p| crate::xprims::has_clock_core(&[*p])).collect();
+    if !pll.is_empty() { return Err(format!("the design uses {}, which has no model at the level of the mapped netlist, so its clock would stand still: the netlist simulation is not offered. Run Simulation runs the design with SIMILERA's model of it.", pll.join(", "))); }
+
     // before the run: hierarchical references into the DUT cannot elaborate on the flattened netlist
     if o.prescan {
         if let Some(i) = &inst {
@@ -721,8 +726,10 @@ pub fn run(dir: &Path, tools: &Tools, o: &Opts, cancel: Option<&AtomicBool>, log
 /// the top's parameters that replace the ones of the source.
 pub fn netlist_script(proj: &Project, tools: &Tools, cfg: &Cfg, top: &str, params: &[(String, String)], run_dir: Option<&Path>) -> Result<(PathBuf, Vec<String>), String> {
     let resolved = pack::default_registry(tools).resolve(proj).map_err(|e| e.to_string())?;
-    let tpl = resolved.netlist_template.as_ref().filter(|p| p.fs_is_file()).and_then(|p| crate::fsx::read_to_string(p).ok()).unwrap_or_else(|| ARTIX7_NETLIST_TPL.to_string());
+    let tpl = resolved.netlist_template.as_ref().filter(|p| p.fs_is_file()).and_then(|p| crate::fsx::read_to_string(p).ok());
+    let tpl = match tpl { Some(t) => t, None if resolved.needs_xray => ARTIX7_NETLIST_TPL.to_string(), None => return Err(format!("the pack `{}` has no netlist step (PCK-010)", resolved.pack.id)) };
     let mut ctx = Ctx::new(proj, tools, None, run_dir);
+    (ctx.files, ctx.settings) = (resolved.files.clone(), resolved.settings.clone());
     ctx.top = top.to_string();
     ctx.read_sources = pack::read_sources(&cfg.dir, &cfg.designs, top);
     if !params.is_empty() {

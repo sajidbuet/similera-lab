@@ -342,7 +342,8 @@ pub fn run(dir: &Path, tools: &Tools, o: &LintOpts, cancel: Option<&AtomicBool>,
     if r.info.ok {
         if let Ok(j) = crate::fsx::read_to_string(&nl) {
             let xdc = proj.get("constraints").and_then(|c| proj.docs.iter().find(|d| d.name == c)).or_else(|| proj.docs.iter().find(|d| d.kind == Kind::Constraint));
-            msgs.extend(crate::lintclk::analyse(&j, &cfg.top, xdc.map(|d| (d.name.as_str(), d.text.as_str()))));
+            // a .cst names no clocks: the board's clock is the target, so a missing create_clock is not a finding there
+            msgs.extend(crate::lintclk::analyse(&j, &cfg.top, xdc.filter(|d| !crate::board::is_cst(&d.name)).map(|d| (d.name.as_str(), d.text.as_str()))));
         }
     }
     // a tool failure without a message of its own is still an Error
@@ -572,7 +573,7 @@ mod tests {
 
     fn cfg_stub() -> Cfg {
         let p = PathBuf::new();
-        Cfg { dir: p.clone(), build: p.clone(), top: String::new(), part: String::new(), designs: vec![], sims: vec![], sim_top: None, xdc: None, yosys: p.clone(), iverilog: p.clone(), vvp: p.clone(), nextpnr: p.clone(), fpga_as: p.clone(), chipdb: p.clone(), prjxray: p, freq: 100.0, vwf_tb: None, record: false, keep_runs: 20, verbosity: crate::verbosity::Level::Normal, pack: None, pack_err: None, sim_limits: Default::default(), timing_allow_fail: false , sim_wall: false}
+        Cfg { dir: p.clone(), build: p.clone(), top: String::new(), part: String::new(), designs: vec![], sims: vec![], sim_top: None, xdc: None, yosys: p.clone(), iverilog: p.clone(), vvp: p.clone(), nextpnr: p.clone(), fpga_as: p.clone(), chipdb: p.clone(), prjxray: p, freq: 100.0, vwf_tb: None, record: false, keep_runs: 20, verbosity: crate::verbosity::Level::Normal, pack: None, pack_err: None, sim_limits: Default::default(), timing_allow_fail: false, pnr_fast: false, sim_wall: false}
     }
 
     #[test]

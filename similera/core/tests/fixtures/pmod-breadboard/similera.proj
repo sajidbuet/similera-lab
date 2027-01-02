@@ -1,0 +1,6 @@
+format=1
+name=pmod_led
+top=pmod_led
+part=xc7a100tcsg324-1
+board=nexys_a7_100
+constraints=pmod_led.xdc

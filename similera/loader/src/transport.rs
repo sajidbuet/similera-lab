@@ -18,6 +18,8 @@ pub enum LdrError {
     NoFpgaOnChain { raw_idcode: u32 },
     /// LDR-006: the whole bitstream was sent but the DONE bit stayed low (or INIT never rose)
     ConfigNotDone { stage: String, ir_capture: u8 },
+    /// LDR-006 for a Gowin chip: a step of the load did not end (the chip's status register)
+    GowinNotDone { stage: String, status: u32 },
     /// LDR-007: the bitstream file is not a usable `.bit`
     BitfileInvalid(String),
     /// LDR-008: stopped by the user
@@ -30,14 +32,14 @@ impl LdrError {
     pub fn id(&self) -> &'static str {
         match self {
             LdrError::DllMissing { .. } => "LDR-010", LdrError::NoDevice { .. } => "LDR-002", LdrError::OpenFailed { .. } => "LDR-003",
-            LdrError::MpsseSync { .. } => "LDR-004", LdrError::NoFpgaOnChain { .. } => "LDR-005", LdrError::ConfigNotDone { .. } => "LDR-006",
+            LdrError::MpsseSync { .. } => "LDR-004", LdrError::NoFpgaOnChain { .. } => "LDR-005", LdrError::ConfigNotDone { .. } | LdrError::GowinNotDone { .. } => "LDR-006",
             LdrError::BitfileInvalid(_) => "LDR-007", LdrError::Cancelled => "LDR-008", LdrError::Io { .. } => "LDR-009",
         }
     }
     pub fn key(&self) -> &'static str {
         match self {
             LdrError::DllMissing { .. } => "ftd2xx-missing", LdrError::NoDevice { .. } => "no-ftdi-channel", LdrError::OpenFailed { .. } => "ftdi-open-failed",
-            LdrError::MpsseSync { .. } => "mpsse-sync", LdrError::NoFpgaOnChain { .. } => "no-fpga-on-chain", LdrError::ConfigNotDone { .. } => "config-not-done",
+            LdrError::MpsseSync { .. } => "mpsse-sync", LdrError::NoFpgaOnChain { .. } => "no-fpga-on-chain", LdrError::ConfigNotDone { .. } | LdrError::GowinNotDone { .. } => "config-not-done",
             LdrError::BitfileInvalid(_) => "bitfile-invalid", LdrError::Cancelled => "load-cancelled", LdrError::Io { .. } => "ftdi-io",
         }
     }
@@ -47,10 +49,11 @@ impl LdrError {
             // the link is similera_core::drivers::FTDI_DRIVER_URL (the loader crate cannot use core); keep the two the same
             LdrError::DllMissing { .. } => "FTDI's driver library (ftd2xx.dll) was not found: plug the board in, switch it on and wait for Windows Update, or install FTDI's driver (the D2XX/CDM package, which includes ftd2xx.dll) from FTDI's download page https://ftdichip.com/drivers/d2xx-drivers/ (see Help > USB driver for the board).".into(),
             LdrError::NoDevice { other_driver: true, .. } => "The board is plugged in, but its JTAG interface is on another USB driver (for example WinUSB, set up with Zadig), so the FTDI driver loader cannot reach it. Choose Loader backend: Auto in Settings > Tools and paths (it then uses openFPGALoader), or see Help > USB driver for the board.".into(),
-            LdrError::NoDevice { .. } => "No board was found by the FTDI driver. Check the USB cable (a data cable in the PROG port), the power switch and the port, then try again.".into(),
-            LdrError::OpenFailed { .. } => "The board's USB chip is there but could not be opened. Close any other program that uses the board (another programmer, a terminal on its JTAG channel) and try again.".into(),
+            LdrError::NoDevice { .. } => "No board was found by the FTDI driver. Check the USB cable (a data cable; on the Nexys A7 in the PROG port), the board's power switch if it has one, and the port, then try again.".into(),
+            LdrError::OpenFailed { .. } => "The board's USB chip is there but could not be opened. Close any other program that uses the board (another programmer, a terminal on its JTAG channel) and try again. If a load was just ended by force, wait ten seconds first.".into(),
             LdrError::MpsseSync { .. } => "The board's USB chip did not answer the programmer's self-test. Unplug and plug the USB cable and try again.".into(),
             LdrError::NoFpgaOnChain { .. } => "The board's USB chip answers, but no FPGA answers on the JTAG chain. Check that the board's power switch is on and its power light is lit, and that its power-source jumper, if it has one, fits the way it is powered (USB). Check the USB cable, then try again. (On the Nexys A7 the programming-mode jumper does not matter for this.)".into(),
+            LdrError::GowinNotDone { .. } => "The chip did not take the design. Unplug the USB cable, plug it in again and load once more; if it repeats, copy the log into a bug report.".into(),
             LdrError::ConfigNotDone { .. } => "The bitstream was sent but the FPGA did not report DONE. Build the design again and load it again; if it repeats, copy the log into a bug report.".into(),
             LdrError::BitfileInvalid(w) => format!("The bitstream file cannot be used: {w}"),
             LdrError::Cancelled => "The load was stopped. The FPGA may hold a partly loaded design until it is loaded again or powered off.".into(),
@@ -69,6 +72,7 @@ impl fmt::Display for LdrError {
             LdrError::MpsseSync { got } => write!(f, "MPSSE sync check failed (expected FA AB, got {})", hex(got)),
             LdrError::NoFpgaOnChain { raw_idcode } => write!(f, "no device on the JTAG chain (IDCODE read 0x{raw_idcode:08x})"),
             LdrError::ConfigNotDone { stage, ir_capture } => write!(f, "configuration not done at {stage} (IR capture 0x{ir_capture:02x})"),
+            LdrError::GowinNotDone { stage, status } => write!(f, "configuration not done at {stage} (status 0x{status:08x})"),
             LdrError::BitfileInvalid(w) => write!(f, "{w}"),
             LdrError::Cancelled => write!(f, "cancelled"),
             LdrError::Io { what, code } => write!(f, "{what} failed (code {code})"),

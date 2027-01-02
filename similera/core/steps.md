@@ -43,25 +43,25 @@ tip: The Reports tab shows how many LUTs and flip-flops were used. The Build Log
 title: Run Implementation
 what: nextpnr places each LUT and flip-flop on the chip and routes the wires between them, using the chip database of your part and the pin assignments of your constraints file. It then reports the highest clock frequency (Fmax) the placed design can reach and compares it with the frequency you asked for.
 tools: nextpnr-himbaechel
-reads: build/<top>.json, your constraints file (.xdc), the chip database of the part
+reads: build/<top>.json, your constraints file, the chip database of the part
 writes: build/<top>.fasm (the bit-level result), build/<top>_report.json (timing paths), build/pnr.log
 time: About 10 seconds for MINI-CPU (9.6 to 12.6 s in four runs).
 tip: nextpnr's timing is its own estimate, not the vendor's. Use it to compare designs and to find slow paths, not as a sign-off number.
 
 ## bitstream
 title: Generate Bitstream
-what: fpga-as converts the bit-level result of implementation into the bitstream file that the chip loads, using the Project X-Ray database for the part.
-tools: fpga-as
-reads: build/<top>.fasm and the X-Ray data folder of the part
-writes: build/<top>.bit
+what: fpga-as converts the bit-level result of implementation into the bitstream file that the chip loads, using the Project X-Ray database for the part. For the Tang Nano boards, gowin_pack does this with the chip data of Project Apicula, and the file ends in .fs.
+tools: fpga-as (Tang Nano: gowin_pack)
+reads: build/<top>.fasm and the X-Ray data folder of the part (Tang Nano: build/<top>_routed.json and Apicula's chip data)
+writes: build/<top>.bit (Tang Nano: build/<top>.fs)
 time: About one second (0.8 to 1.3 s for MINI-CPU).
-tip: The file size is fixed for a part (3,825,892 bytes for the Nexys A7-100T), so it is not a sign that the design is right.
+tip: The file size says nothing about the design: it is fixed for the Nexys A7-100T (3,825,892 bytes) and about 2 MB for the Tang Nano 9K.
 
 ## program
 title: Program Device
 what: openFPGALoader first asks the board which chip it is (a read-only question) and checks it against your project's part. Only then does it load the bitstream into the chip's SRAM. SRAM is volatile: the design is gone when the board loses power. Writing the board's flash memory is not part of this version.
 tools: openFPGALoader
-reads: build/<top>.bit
+reads: build/<top>.bit (Tang Nano: build/<top>.fs)
 writes: nothing on your computer; the loaded design runs in the chip until power-off
 time: About 5 to 8 seconds (5.4 s and 7.8 s in two loads of MINI-CPU).
 tip: If the board is not found or cannot be opened, Check Environment (Tools menu) says which of cable, power or USB driver is the cause.

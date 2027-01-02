@@ -1,0 +1,164 @@
+{
+ "name": "sources: the right-click menu of the Sources panel (2.0.0 A2): rename, remove, put back; similera.proj and the files in the browser's storage; the question for another top module",
+ "comment": "Copyright (c) 2026 Sajid Muhaimin Choudhury. Licensed under the Apache License, Version 2.0. Coordinates: CSS px at 1440x900 with the project web-sources.",
+ "allow": [],
+ "viewports": [
+  {
+   "name": "sources-1440x900",
+   "width": 1440,
+   "height": 900,
+   "steps": [
+    {
+     "wait": 3000,
+     "note": "let the first start store its files and settings first"
+    },
+    {
+     "seedFiles": "core/tests/fixtures/web-sources",
+     "to": "/home/similera/projects/sources"
+    },
+    {
+     "reload": true
+    },
+    {
+     "wait": 1000
+    },
+    {
+     "screenshot": "start"
+    },
+    {
+     "click": [70, 619],
+     "button": "right"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "screenshot": "menu-file",
+     "expectChange": true,
+     "minChange": 0.2,
+     "note": "right-click on reg8.v"
+    },
+    {
+     "click": [109, 764],
+     "note": "Rename..."
+    },
+    {
+     "wait": 400
+    },
+    {
+     "screenshot": "rename",
+     "expectChange": true,
+     "minChange": 0.5
+    },
+    {
+     "type": "register8",
+     "note": "the name without its ending is selected"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "wait": 700
+    },
+    {
+     "expectStore": "/home/similera/projects/sources/similera\\.proj$",
+     "contains": "sources=alu\\.v,register8\\.v"
+    },
+    {
+     "expectStore": "/sources/register8\\.v$",
+     "contains": "module reg8"
+    },
+    {
+     "click": [70, 619],
+     "button": "right"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "click": [109, 822],
+     "note": "Remove from Project"
+    },
+    {
+     "wait": 700
+    },
+    {
+     "expectStore": "/home/similera/projects/sources/similera\\.proj$",
+     "contains": "exclude=register8\\.v"
+    },
+    {
+     "expectStore": "/sources/register8\\.v$",
+     "contains": "module reg8",
+     "note": "the file stays"
+    },
+    {
+     "click": [60, 835],
+     "button": "right"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "click": [135, 817],
+     "note": "empty area > Put Back Left-out File"
+    },
+    {
+     "wait": 500
+    },
+    {
+     "click": [290, 817],
+     "note": "register8.v"
+    },
+    {
+     "wait": 700
+    },
+    {
+     "expectStore": "/home/similera/projects/sources/similera\\.proj$",
+     "contains": "sources=alu\\.v,register8\\.v\\n$"
+    },
+    {
+     "click": [70, 594],
+     "button": "right"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "click": [130, 797],
+     "note": "alu.v holds the top module > Remove from Project: asks for another top"
+    },
+    {
+     "wait": 400
+    },
+    {
+     "screenshot": "new-top",
+     "expectChange": true,
+     "minChange": 1
+    },
+    {
+     "expectStore": "/home/similera/projects/sources/similera\\.proj$",
+     "contains": "top=alu\\n",
+     "note": "nothing is written before the answer"
+    },
+    {
+     "key": "Escape"
+    },
+    {
+     "reload": true
+    },
+    {
+     "wait": 1000
+    },
+    {
+     "screenshot": "after-reload"
+    },
+    {
+     "expectNoError": true
+    },
+    {
+     "alive": 3000
+    }
+   ]
+  }
+ ]
+}

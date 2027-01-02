@@ -155,6 +155,19 @@ impl FileDialog {
     }
 }
 
+/// Files dropped on the page: read in the background, then handed out by `take_picked` under `title`.
+#[cfg(target_arch = "wasm32")]
+pub fn read_dropped(title: &'static str, files: Vec<egui::DroppedFileHandle>) {
+    wasm_bindgen_futures::spawn_local(async move {
+        let mut out = vec![];
+        for f in &files {
+            let name = f.path().to_string_lossy().to_string();
+            match f.bytes_async().await { Ok(b) => out.push((name, b)), Err(e) => notice(format!("Cannot read {name}: {e}")) }
+        }
+        if !out.is_empty() { if let Ok(mut v) = PICKED.lock() { v.push(Picked { title: title.into(), files: out }); } repaint(); }
+    });
+}
+
 /// A browser download of `bytes` as the file `name` (an object URL clicked through a hidden link).
 #[cfg(target_arch = "wasm32")]
 pub fn download(name: &str, bytes: &[u8]) -> Result<String, String> {
@@ -172,6 +185,26 @@ pub fn download(name: &str, bytes: &[u8]) -> Result<String, String> {
     Ok(name.to_string())
 }
 
+/// A short sentence with a small "?" behind it; `more` is the rest of the explanation, shown on hover and, after a click, in a box that stays.
+pub fn brief(ui: &mut egui::Ui, p: &crate::theme::Palette, short: &str, more: &str) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.label(egui::RichText::new(short).color(p.dim));
+        let (r, resp) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::click());
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Explain: {short}")));   // not a11y::name: schem_view uses this file too
+        let hot = resp.hovered() || resp.has_focus();
+        ui.painter().circle_stroke(r.center(), 7.5, egui::Stroke::new(1.0, if hot { p.accent } else { p.dim }));
+        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(11.5), if hot { p.accent } else { p.dim });
+        let text = |ui: &mut egui::Ui| { ui.set_max_width(340.0); ui.add(egui::Label::new(more).wrap()); };
+        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+        let open = egui::Popup::from_toggle_button_response(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(text).is_some();
+        if !open { resp.on_hover_ui(text); }
+    });
+}
+
+/// The less used part of a dialog, folded under `label`; `open`: unfolded from the start, because something in it is set.
+pub fn more(ui: &mut egui::Ui, label: &str, open: bool, add: impl FnOnce(&mut egui::Ui)) { egui::CollapsingHeader::new(label).id_salt(("dlg_more", label)).default_open(open).show(ui, add); }
+
 /// A path typed by the user: surrounding spaces and quotes removed, and on Windows `/` turned into `\` (the native dialog refuses `F:/x.v`).
 pub fn typed_path(s: &str) -> PathBuf {
     let t = s.trim();
@@ -186,6 +219,13 @@ const WORK_ID: &str = "similera_work_area";
 pub fn update_work_area(ctx: &egui::Context, hwnd: isize) {
     let r = work_area_points(hwnd, ctx.pixels_per_point());
     ctx.data_mut(|d| { match r { Some(r) => { d.insert_temp(egui::Id::new(WORK_ID), r); } None => { d.remove::<Rect>(egui::Id::new(WORK_ID)); } } });
+}
+
+/// A dialog's contents at their own height, with a scroll bar only when the program's window is too low for them. (`Window::vscroll` keeps the
+/// height a dialog once had, so a shortened one ends in empty space.)
+pub fn fit<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let h = (ui.ctx().content_rect().height() - 90.0).max(90.0);
+    egui::ScrollArea::vertical().max_height(h).show(ui, add).inner
 }
 
 /// Where a dialog may be: the window's content area without the part under the taskbar, less a small margin.

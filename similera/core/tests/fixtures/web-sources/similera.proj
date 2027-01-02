@@ -1,0 +1,5 @@
+format=1
+name=sources
+top=alu
+part=xc7a100tcsg324-1
+sources=alu.v,reg8.v

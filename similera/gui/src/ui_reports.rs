@@ -153,8 +153,35 @@ pub fn show(ui: &mut Ui, p: &Palette, st: &mut State, dir: &Path, nextpnr: &Path
     out
 }
 
+/// The result in sentences (review 2026-12-31): does it fit, is it fast enough, is the bitstream there. True: good; None: not known yet.
+fn verdict(r: &RunReport) -> Vec<(Option<bool>, String)> {
+    let mut v = vec![];
+    match r.util.iter().filter(|u| u.available > 0).max_by(|a, b| a.pct().total_cmp(&b.pct())) {
+        Some(u) if u.pct() > 100.0 => v.push((Some(false), format!("Does not fit the chip: {} {} needed, {} there", u.used, u.kind, u.available))),
+        Some(u) => v.push((Some(true), format!("Fits the chip: the fullest part is {}, {:.1} % used", u.kind, u.pct()))),
+        None => v.push((None, if r.synth.is_some() { "Fit not known yet: run Implementation" } else { "Nothing built yet: run Synthesis" }.to_string())),
+    }
+    if let Some(c) = r.clocks.iter().min_by(|a, b| (a.achieved_mhz / a.target_mhz).total_cmp(&(b.achieved_mhz / b.target_mhz))) {
+        let t = format!("{:.1} MHz reached, {:.1} MHz wanted (estimate)", c.achieved_mhz, c.target_mhz);
+        v.push(if r.clocks.iter().all(|c| c.pass) { (Some(true), format!("Fast enough: {t}")) } else { (Some(false), format!("Too slow: {t}")) });
+    } else if !r.util.is_empty() { v.push((None, "No clock in this design, so no speed to check".into())); }
+    if !r.util.is_empty() { v.push(match r.bit_bytes { Some(_) => (Some(true), "Bitstream written: ready for Program Device".into()), None => (None, "No bitstream yet: run Generate Bitstream".into()) }); }
+    v
+}
+
 fn summary(ui: &mut Ui, p: &Palette, r: &RunReport) {
-    ui.horizontal_top(|ui| {
+    for (good, text) in verdict(r) {
+        ui.horizontal(|ui| {
+            let (q, _) = ui.allocate_exact_size(vec2(16.0, 22.0), Sense::hover());
+            let (ic, c) = match good { Some(true) => (crate::icons::Icon::Check, p.ok), Some(false) => (crate::icons::Icon::Close, p.err), None => (crate::icons::Icon::Info, p.dim) };
+            crate::icons::paint(ui.painter(), q.center(), 5.5, ic, c);
+            ui.label(RichText::new(text).size(15.0).color(p.text));
+        });
+    }
+    ui.add_space(12.0);
+    // two columns, one under the other in a narrow pane
+    let layout = if ui.available_width() < 840.0 { egui::Layout::top_down(egui::Align::Min) } else { egui::Layout::left_to_right(egui::Align::Min) };
+    ui.with_layout(layout, |ui| {
         ui.vertical(|ui| {
             ui.set_width(360.0);
             heading(ui, p, "SYNTHESIS");
@@ -173,7 +200,7 @@ fn summary(ui: &mut Ui, p: &Palette, r: &RunReport) {
         ui.vertical(|ui| {
             ui.set_width(460.0);
             heading(ui, p, "IMPLEMENTATION  (key resources)");
-            for u in r.util.iter().filter(|u| matches!(u.kind.as_str(), "SLICE_LUTX" | "SLICE_FFX" | "CARRY4" | "RAMB36E1" | "RAMB18E1" | "DSP48E1")) {
+            for u in r.util.iter().filter(|u| similera_core::report::is_key_resource(&u.kind)) {
                 bar_row(ui, p, &u.kind, u.pct() / 100.0, &format!("{} / {}   {:.2} %", u.used, u.available, u.pct()), pct_color(p, u.pct()), 120.0);
             }
             ui.add_space(14.0);
@@ -203,7 +230,7 @@ fn synthesis(ui: &mut Ui, p: &Palette, r: &RunReport) {
     cells.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     let max = cells.first().map_or(1, |c| c.1).max(1) as f64;
     for (name, n) in &cells {
-        let latch = name.starts_with("LD") && name != "LDCE_" || name.contains("DLATCH");
+        let latch = similera_core::report::is_latch(name);
         bar_row(ui, p, name, *n as f64 / max, &n.to_string(), if latch { p.warn } else { p.kw }, 110.0);
     }
     ui.add_space(6.0);
@@ -214,7 +241,7 @@ fn synthesis(ui: &mut Ui, p: &Palette, r: &RunReport) {
 fn implementation(ui: &mut Ui, p: &Palette, r: &RunReport) {
     if r.util.is_empty() { ui.label(RichText::new("Run Implementation first.").color(p.dim)); return; }
     heading(ui, p, "UTILIZATION  (place and route estimate)");
-    for u in r.util.iter().filter(|u| !u.kind.starts_with("PSEUDO")) {
+    for u in r.util.iter().filter(|u| similera_core::report::is_resource(u)) {
         bar_row(ui, p, &u.kind, u.pct() / 100.0, &format!("{} / {}   {:.2} %", u.used, u.available, u.pct()), pct_color(p, u.pct()), 150.0);
     }
     io_banks(ui, p, r);
@@ -225,10 +252,10 @@ fn implementation(ui: &mut Ui, p: &Palette, r: &RunReport) {
 /// made, the reason is the note of the report (no constraints file, no X-Ray package file), shown under the heading.
 fn io_banks(ui: &mut Ui, p: &Palette, r: &RunReport) {
     ui.add_space(16.0);
-    heading(ui, p, "I/O BANKS  (constraints file and the X-Ray package file of the part)");
+    heading(ui, p, &format!("I/O BANKS  (constraints file and the {} of the part)", r.io.as_ref().map_or("package file", |io| io.source)));
     let Some(io) = &r.io else {
         let notes: Vec<&String> = r.notes.iter().filter(|n| n.starts_with("I/O banks:")).collect();
-        ui.label(RichText::new(if notes.is_empty() { "No bank table: the constraints file or the X-Ray package file of the part was not found." } else { "No bank table:" }).small().color(p.dim));
+        ui.label(RichText::new(if notes.is_empty() { "No bank table: the constraints file or the package file of the part was not found." } else { "No bank table:" }).small().color(p.dim));
         for n in notes { ui.label(RichText::new(n.as_str()).small().color(p.dim)); }
         return;
     };
@@ -270,7 +297,7 @@ fn timing(ui: &mut Ui, p: &Palette, r: &RunReport, out: &mut Out) {
     }
     // N-07: what the timing rests on: derived clocks, paths between clocks, clocks at the default, constraints not applied, and the limits
     if let Some(t) = &r.timing {
-        if !t.derived.is_empty() { ui.label(RichText::new(format!("Derived by an MMCM/PLL: {}", t.derived.iter().map(|d| format!("{} ({:.2} MHz)", d.0, d.1)).collect::<Vec<_>>().join(", "))).color(p.text)); }
+        if !t.derived.is_empty() { ui.label(RichText::new(format!("Derived by an {}: {}", r.pll_name(), t.derived.iter().map(|d| format!("{} ({:.2} MHz)", d.0, d.1)).collect::<Vec<_>>().join(", "))).color(p.text)); }
         if !t.default_clocks.is_empty() { ui.label(RichText::new(format!("No create_clock, timed at the default 100 MHz: {} (TIM-007)", t.default_clocks.join(", "))).color(p.warn)); }
         if !t.crossings.is_empty() {
             ui.label(RichText::new("Paths between clocks (worst per pair; between unrelated clocks a synchroniser is needed, see LNT-011):").color(p.dim));
@@ -365,6 +392,20 @@ mod tests {
             for cs in &o.shapes { collect(&cs.shape, &mut all); }
         }
         all
+    }
+
+    #[test]
+    fn the_summary_says_it_in_sentences() {
+        let good = |r: &RunReport| verdict(r).iter().map(|x| x.0).collect::<Vec<_>>();
+        assert_eq!(good(&RunReport::default()), vec![None]);
+        let mut r = mini();
+        assert_eq!(good(&r), vec![Some(true); 3], "{:?}", verdict(&r));
+        let t = frame(Some(r.clone()), Section::Summary);
+        assert!(t.contains("Fits the chip") && t.contains("Fast enough") && t.contains("ready for Program Device") && t.contains(STAMP), "{t}");
+        r.clocks[0].achieved_mhz = 80.0; r.clocks[0].target_mhz = 100.0; r.clocks[0].pass = false; r.bit_bytes = None;
+        assert_eq!(good(&r), vec![Some(true), Some(false), None]);
+        r.clocks.clear();
+        assert!(verdict(&r)[1].1.contains("No clock"));
     }
 
     /// 1.0.2 said "Run Implementation first." after the implementation of a gate, which has no clock.

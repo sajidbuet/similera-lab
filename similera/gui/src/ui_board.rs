@@ -59,6 +59,13 @@ const CAP_C: C = rgb(196, 172, 128);
 const RES_C: C = rgb(24, 24, 26);
 const END_C: C = rgb(200, 200, 196);
 const LED_GREEN: C = rgb(80, 255, 120);
+const LED_ORANGE: C = rgb(255, 150, 40);
+/// A black board (Tang Nano): the board, its edge and its copper lines; chips on it have a lighter edge.
+const BPCB: C = rgb(27, 29, 36);
+const BPCB_EDGE: C = rgb(62, 66, 78);
+const BTRACE: C = rgb(40, 43, 53);
+const CHIP_EDGE: C = rgb(74, 75, 82);
+const PLASTIC_W: C = rgb(232, 231, 224);
 const SEG_ON: C = rgb(255, 60, 44);
 const SEG_OFF: C = rgb(104, 104, 101);
 const SEG_FACE: C = rgb(48, 48, 50);
@@ -162,11 +169,16 @@ pub fn touch_key(s: &LShape) -> Option<String> {
     }
 }
 
+/// The box of a shape that is placed by its centre and has a size of its own (the LEDs and buttons of a small board).
+fn centred(s: &LShape) -> (f32, f32, f32, f32) { (s.x - s.w / 2.0, s.y - s.h / 2.0, s.w, s.h) }
+/// The colour of a lit LED (`"color"` of the shape; green when it is not given).
+fn led_col(s: &LShape) -> C { if st(s, "color") == "orange" { LED_ORANGE } else { LED_GREEN } }
+
 /// Where a part a click can move is, in board units (x, y, w, h).
 pub fn touch_box(s: &LShape) -> Option<(f32, f32, f32, f32)> {
     touch_key(s)?;
     let r = s.r.unwrap_or(0.0);
-    Some(if s.kind == "button" { (s.x - r, s.y - r, 2.0 * r, 2.0 * r) } else { (s.x, s.y, s.w, s.h) })
+    Some(if s.kind == "button" && s.w > 0.0 { centred(s) } else if s.kind == "button" { (s.x - r, s.y - r, 2.0 * r, 2.0 * r) } else { (s.x, s.y, s.w, s.h) })
 }
 
 impl Touch {
@@ -243,7 +255,7 @@ impl Probe {
 }
 
 /// The map of the project on the board, rebuilt when the project's sources, constraints, top or part change.
-fn map_key(proj: &Project) -> u64 {
+pub fn map_key(proj: &Project) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     (&proj.dir, &proj.top, &proj.part).hash(&mut h);
@@ -364,6 +376,14 @@ pub fn fmt_ns_fixed(t: u64) -> String {
     format!("{v:.3} {u}")
 }
 
+/// The status text of a live run: what can be changed on this board (a Tang Nano 9K has buttons only).
+fn live_hint(b: &BoardPack) -> String {
+    let (part, group) = (|m: &str| (!crate::web::WEB || boardsim::BASIC_PART_MODELS.contains(&m)) && b.parts.iter().any(|d| d.model == m), |g: &str| b.resources.iter().any(|r| r.group == g));
+    let all: Vec<&str> = [("the temperature", part("adt7420")), ("the tilt", part("adxl362")), ("the switches", group("switches")), ("the buttons", group("buttons"))].into_iter().filter(|x| x.1).map(|x| x.0).collect();
+    let list = match all.split_last() { None => "the inputs".to_string(), Some((l, [])) => l.to_string(), Some((l, rest)) => format!("{} or {l}", rest.join(", ")) };
+    format!("Live: the simulation runs until Stop. Change {list} (Set inputs is on): the board follows.")
+}
+
 /// The measured speed of a live run (`rate`: simulated ns per second), e.g. "simulated 1.2 ms per second" (two significant digits).
 pub fn live_speed_text(rate: f64) -> String {
     let (v, u) = if rate >= 1e9 { (rate / 1e9, "s") } else if rate >= 1e6 { (rate / 1e6, "ms") } else if rate >= 1e3 { (rate / 1e3, "us") } else { (rate, "ns") };
@@ -402,7 +422,7 @@ impl VltState {
 /// The VCD is read in pieces: `off` bytes read so far, `buf` the part after the last whole time step, `rd` the reader's state (`None` until the
 /// first piece, the header, has made the live replay).
 struct LiveJob { ctl: std::path::PathBuf, vcd: std::path::PathBuf, map: BoardMap, fields: Vec<boardsim::LiveField>, seq: u64, sent: String, read_at: Option<Instant>, /** the clock generators when the run started (report 63: a change applies from the next run) */ gens: Vec<boardsim::Gen>,
-                 off: u64, buf: Vec<u8>, rd: Option<similera_core::vcd::Reader>,
+                 off: u64, buf: Vec<u8>, rd: Option<similera_core::vcd::Reader>, /** the first bytes of the VCD: others mean that Celox started the file again at its size limit */ head: Vec<u8>,
                  /// G-12: the forced signals of this run (fixed when it starts), their control file, its sequence number and the last line sent
                  force_paths: Vec<String>, force_file: std::path::PathBuf, force_seq: u64, force_sent: String,
                  /// the speed shown while it runs: the first reading of the VCD (wall time, simulated time) and simulated ns per wall second since
@@ -430,6 +450,8 @@ pub struct Sim {
     /// the top's parameters with the typed override ("" = the source's default); for the top named in `params_for`
     pub params: Vec<(String, String, String)>,
     params_for: String,
+    /// A6: the values "Speed up" writes into `params` (empty: the top has no slow counter with a parameter, and no button is shown)
+    pub short: Vec<(String, String)>,
     /// clicks on switches and buttons record stimulus (else they cross-probe, GS-20b)
     pub set_inputs: bool,
     pub cursor_ns: u64,
@@ -477,8 +499,12 @@ pub struct Sim {
     pub live_low_prio: bool,
     /// report 74: Verilator's fast path records the outputs every 4 clocks (RunOpts::coarse_wave); the design is still simulated exactly
     pub wave_coarse: bool,
-    /// SIMILERA Web: live runs use the fast engine when the design is in its checked set (saved in the settings; off by default)
+    /// Celox is chosen: live runs use it when the design is in its checked set (saved in the settings; off by default); with the engine Icarus,
+    /// which does every other run (`celox`)
     pub fast: bool,
+    /// the desktop's Celox program is installed (looked at once every two seconds while the pane is shown)
+    pub celox_here: bool,
+    pub celox_checked: Option<Instant>,
     /// report 74: the project asks for a profile-guided Verilator build (project key board_pgo, shown here; `pgo_changed`: the user changed it)
     pub pgo: bool,
     pub pgo_changed: bool,
@@ -519,6 +545,8 @@ pub struct Sim {
     /// (with the netlist file's time, so a new Check Design is seen)
     pub forces: Vec<ForceRow>,
     pub show_force: bool,
+    /// A narrow pane: the controls behind "..." are shown.
+    pub more: bool,
     pub force_new: String,
     force_cands: Option<(Option<std::time::SystemTime>, Vec<(String, u32)>)>,
     /// Verilator: the build state, when it was last checked, and Build pressed (the shell then calls `start_run`, which builds)
@@ -606,8 +634,8 @@ pub const LIVE_AUTO_SHARE: f32 = 0.15;
 
 impl Default for Sim {
     fn default() -> Self {
-        Sim { timeline: Timeline::default(), run_txt: "10ms".into(), press_txt: "1ms".into(), params: vec![], params_for: String::new(), set_inputs: false, cursor_ns: 0, playing: false, speed: 3,
-              job: None, netlist_cmp: false, forces: vec![], show_force: false, force_new: String::new(), force_cands: None, replay: None, changes: vec![], ran_with: None, ran_src: None, flash: None, blocked: false, sends: vec![], baud_txt: boardsim::DEFAULT_BAUD.to_string(), send_txt: String::new(), serial: None, log: vec![], status: String::new(), last: None, window_ns: boardsim::PERSIST_WINDOW_NS, threshold: boardsim::PERSIST_THRESHOLD, eol: 1, serial_all: false, cursor_to_end: false, runs: 0, want_live: false, follow: true, shown_live: false, live_read_us: 0, live_refresh: 0, live_low_prio: true, wave_coarse: false, fast: false, pgo: false, pgo_changed: false, live_cfg_changed: false, frame_cpu_ms: 0.0, show_settings: crate::web::WEB, all_parts: false, strip: true, keys: false, arrows_ps2: false, ps2_held: vec![], ps2_shift: false, ps2_type_txt: String::new(), ps2_log: None, mouse_bound: false, mouse_grabbed: false, mouse_pad: None, mouse_frac: (0.0, 0.0, 0.0), mouse_btn: 0, mouse_move_txt: "10,0".into(), keys_down: 0, engine: boardsim::Engine::Icarus, vlt: VltState::Unknown, vlt_checked: None, want_build: false, want_wave: false,
+        Sim { timeline: Timeline::default(), run_txt: "10ms".into(), press_txt: "1ms".into(), params: vec![], params_for: String::new(), short: vec![], set_inputs: false, cursor_ns: 0, playing: false, speed: 3,
+              job: None, netlist_cmp: false, forces: vec![], show_force: false, more: false, force_new: String::new(), force_cands: None, replay: None, changes: vec![], ran_with: None, ran_src: None, flash: None, blocked: false, sends: vec![], baud_txt: boardsim::DEFAULT_BAUD.to_string(), send_txt: String::new(), serial: None, log: vec![], status: String::new(), last: None, window_ns: boardsim::PERSIST_WINDOW_NS, threshold: boardsim::PERSIST_THRESHOLD, eol: 1, serial_all: false, cursor_to_end: false, runs: 0, want_live: false, follow: true, shown_live: false, live_read_us: 0, live_refresh: 0, live_low_prio: true, wave_coarse: false, fast: false, celox_here: false, celox_checked: None, pgo: false, pgo_changed: false, live_cfg_changed: false, frame_cpu_ms: 0.0, show_settings: false, all_parts: false, strip: true, keys: false, arrows_ps2: false, ps2_held: vec![], ps2_shift: false, ps2_type_txt: String::new(), ps2_log: None, mouse_bound: false, mouse_grabbed: false, mouse_pad: None, mouse_frac: (0.0, 0.0, 0.0), mouse_btn: 0, mouse_move_txt: "10,0".into(), keys_down: 0, engine: boardsim::Engine::Icarus, vlt: VltState::Unknown, vlt_checked: None, want_build: false, want_wave: false,
               proj_dir: Default::default(), sd_build: None, sd_log: None, sd_path_txt: String::new(), sd_blank_mib: 64, xadc_build: None, xadc_log: Default::default(),
               qspi_build: None, qspi_log: None, qspi_jnl: None, qspi_file_txt: String::new(), qspi_addr_txt: "400000".into(), qspi_addr: 0x400000, qspi_view: None,
               eth_build: None, eth_log: None, eth_jnl: None, eth_sel: None, eth_kind: 0, eth_args: String::new(), eth_badfcs: false, eth_rxer_txt: String::new(),
@@ -624,7 +652,11 @@ impl Sim {
         if self.engine != e { self.engine = e; self.live_cfg_changed = true; }
         self.vlt_checked = None;
     }
-    /// SIMILERA Web: live runs in SimileraWeb (true) or in Icarus.
+    /// Celox is the chosen simulator.
+    pub fn celox(&self) -> bool { self.fast && self.engine == boardsim::Engine::Icarus }
+    pub fn celox_check_due(&self) -> bool { !crate::web::WEB && self.celox_checked.is_none_or(|t| t.elapsed().as_secs() >= 2) }
+    pub fn celox_check(&mut self, bundle: &std::path::Path) { self.celox_here = similera_core::celox::find(bundle).is_some(); self.celox_checked = Some(Instant::now()); }
+    /// Live runs in Celox (true) or in Icarus.
     pub fn set_fast(&mut self, on: bool) { if self.fast != on { self.fast = on; self.live_cfg_changed = true; } }
     /// A check of the Verilator build state is due (Verilator chosen, nothing running, the last check a second ago or more).
     pub fn vlt_check_due(&self) -> bool { self.engine == boardsim::Engine::Verilator && self.job.is_none() && self.vlt_checked.map_or(true, |t| t.elapsed().as_millis() >= 1000) }
@@ -682,8 +714,14 @@ impl Sim {
             // only what vvp added since the last read, and only up to the last time stamp (vvp may be writing the rest)
             use std::io::{Read, Seek, SeekFrom};
             if let Ok(mut f) = similera_core::fsx::File::open(&lj.vcd) {
-                // a shorter file was written again from the start (not expected: the old VCD is removed before the run): read it from the start
-                if f.metadata().map_or(false, |m| m.len() < lj.off) { lj.off = 0; lj.buf.clear(); lj.rd = None; }
+                // Celox writes the file again from the time reached before it gets larger than the limit: read it from the start. Its first bytes
+                // have the number of the part, as the new file can already be longer than the old one (the window was minimised)
+                let mut head = vec![0; 64]; let n = f.read(&mut head).unwrap_or(0); head.truncate(n);
+                if !lj.head.is_empty() && !head.starts_with(&lj.head) {
+                    lj.off = 0; lj.buf.clear(); lj.rd = None; lj.speed0 = None;
+                    self.status = "Live: the waveform file reached its limit and was started again; the part before is gone (Project Settings > Board-run VCD limit)".into();
+                }
+                if n == 64 { lj.head = head; }
                 if f.seek(SeekFrom::Start(lj.off)).is_ok() { if let Ok(n) = f.read_to_end(&mut lj.buf) { lj.off += n as u64; } }
             }
             if let Some(cut) = lj.buf.windows(2).rposition(|w| w == b"\n#") {
@@ -928,7 +966,7 @@ impl Sim {
         let t = self.input_ns();
         Ok(if self.live() { self.timeline.ps2_move_live(t, dx, dy, dz, b) } else { self.timeline.ps2_move(t, dx, dy, dz, b) })
     }
-    fn press_ns(&self) -> u64 { boardsim::parse_time(&self.press_txt).ok().filter(|t| *t > 0).unwrap_or(boardsim::DEFAULT_PRESS_NS) }
+    pub fn press_ns(&self) -> u64 { boardsim::parse_time(&self.press_txt).ok().filter(|t| *t > 0).unwrap_or(boardsim::DEFAULT_PRESS_NS) }
     /// The top's parameters, read again when the top changes (the typed values are kept for names that stay).
     fn load_params(&mut self, proj: &Project) {
         if self.eth_bridge_ports.is_empty() { if let Some(v) = proj.get(boardsim::bridge::PORTS_KEY) { self.eth_bridge_ports = v.to_string(); } }
@@ -941,8 +979,16 @@ impl Sim {
         let mut old = std::mem::take(&mut self.params);
         if other_dir { old.clear(); }
         let tops = boardsim::top_params(&text, &proj.top);
+        self.short = boardsim::speed_up(&text, &proj.top);
         let saved = if tops.is_empty() { vec![] } else { read_params(&params_file(&proj.dir)) };
         self.params = tops.into_iter().map(|(n, d)| { let v = old.iter().find(|o| o.0 == n).map(|o| o.2.clone()).filter(|v| !v.trim().is_empty()).or_else(|| saved.iter().find(|s| s.0 == n).map(|s| s.1.clone())).unwrap_or_default(); (n, d, v) }).collect();
+    }
+    /// A6: all slow counters have the value of "Speed up".
+    pub fn sped_up(&self) -> bool { !self.short.is_empty() && self.short.iter().all(|(n, v)| self.params.iter().any(|p| p.0 == *n && p.2.trim() == v)) }
+    /// Writes the short values into the parameter fields, or empties those fields again (the source's values).
+    pub fn set_speed_up(&mut self, on: bool, proj: &Project) {
+        for (n, v) in &self.short { if let Some(p) = self.params.iter_mut().find(|p| p.0 == *n) { p.2 = if on { v.clone() } else { String::new() }; } }
+        self.save_params(proj);
     }
     /// Keeps the typed parameter values with the project (`build/board-params.txt`: not a design file, so nothing becomes out of date).
     fn save_params(&self, proj: &Project) {
@@ -1421,7 +1467,7 @@ pub fn start_run(st: &mut State, ctx: &egui::Context, proj: &mut Project, tools:
         }
         let force_sent = force_vals(&st.sim.forces, &force_paths).map_or(String::new(), |v| boardsim::force_line(0, &v));
         live_job = Some(LiveJob { ctl, vcd: build.join("board.vcd"), map: map.clone(), fields, seq: 1, sent: line, read_at: None, gens: st.sim.timeline.gens.clone(), off: 0, buf: vec![], rd: None,
-                                  force_paths, force_file, force_seq: 1, force_sent, speed0: None, rate: None });
+                                  force_paths, force_file, force_seq: 1, force_sent, speed0: None, rate: None, head: vec![] });
         st.sim.set_inputs = true;
         st.sim.follow = true;
         st.sim.playing = false;
@@ -1446,11 +1492,12 @@ pub fn start_run(st: &mut State, ctx: &egui::Context, proj: &mut Project, tools:
     let cancel = Arc::new(AtomicBool::new(false));
     let (c2, ctx2, dir) = (cancel.clone(), ctx.clone(), proj.dir.clone());
     let low = live && st.sim.live_low_prio;
+    let celox = live && st.sim.celox();
     let coarse = st.sim.wave_coarse && st.sim.engine == boardsim::Engine::Verilator;
     let netlist = !live && st.sim.netlist_cmp && st.sim.engine == boardsim::Engine::Icarus;
     st.sim.log.clear();
     if n > 0 { st.sim.log.push(format!("saved {n} modified file(s) before the simulation")); }
-    st.sim.status = if live { "Live: the simulation runs until Stop. Change the temperature, the tilt, the switches or the buttons (Set inputs is on): the board follows.".to_string() }
+    st.sim.status = if live { live_hint(&pack) }
                     else { format!("Running {} of simulated time (estimated {:.0} s) ...", fmt_ns(run_ns), est.max(1.0)) };
     st.sim.ran_with = Some(st.sim.ran_key());
     st.sim.ran_src = Some(boardsim::sources_key(proj));
@@ -1459,13 +1506,13 @@ pub fn start_run(st: &mut State, ctx: &egui::Context, proj: &mut Project, tools:
     // browser (the shell's board_out gives WEB-001), the engine is Icarus there (engine_switch)
     #[cfg(target_arch = "wasm32")]
     {
-        let _ = (low, coarse, netlist, &c2, &ctx2, &dir);
+        let _ = (low, coarse, celox, netlist, &c2, &ctx2, &dir);
         let req = similera_core::webproto::BoardReq::of_spec(&spec, Some(&pack.id));
         let keep = similera_core::flow::Cfg::from_project(proj, &tools).keep_runs;
         let notify: similera_core::flow::Notify = { let c = ctx.clone(); Arc::new(move || c.request_repaint()) };
         let (txd, wmap) = (tx.clone(), map.clone());
         let fwd = similera_core::exec::fwd;
-        let io = live_job.as_ref().map(|l| similera_core::webclient::LiveIo { inputs: vec![fwd(&l.ctl), fwd(&l.force_file)], vcd: fwd(&l.vcd), fast: st.sim.fast });
+        let io = live_job.as_ref().map(|l| similera_core::webclient::LiveIo { inputs: vec![fwd(&l.ctl), fwd(&l.force_file)], vcd: fwd(&l.vcd), frames: fwd(&proj.dir.join("build").join(boardsim::VGA_DIR)), fast: st.sim.fast });
         similera_core::webclient::start_board(notify, &proj.dir, keep, req, io, Box::new(move |r| {
             let r = r.and_then(|b| {
                 for l in &b.log { let _ = txd.send(SimEv::Log(l.clone())); }
@@ -1485,6 +1532,7 @@ pub fn start_run(st: &mut State, ctx: &egui::Context, proj: &mut Project, tools:
             let mut o = boardsim::RunOpts::for_project(&p);
             o.low_priority = low;
             o.coarse_wave = coarse;
+            o.celox = celox;
             if netlist {
                 // G-13: the picture shows the RTL run; the compare's findings join its messages
                 let nc = boardsim::run_netlist_compare(&p, &pack, &spec, &tools, &o, Some(&c2), &mut log)?;
@@ -1555,6 +1603,8 @@ pub struct Out {
     pub toast: Option<String>,
     /// open the Serial Monitor (Simulation): its button was pressed (the shell also shows it while Board Simulation is visible)
     pub open_serial: bool,
+    /// the breadboard is to be shown or hidden
+    pub bread: bool,
     /// U-1: an item of the check row was clicked: where to go
     pub jump: Option<Jump>,
     /// Open in Waveform (report 63 section 3.6): the window of the board run as a VCD text, and what it is in words
@@ -1592,7 +1642,9 @@ pub struct State {
     pub view: (f32, f32, f32),
     /// GS-20b: the selection shared with Pin Assignment
     pub probe: Probe,
-    /// the project's map on the board (key from `map_key`)
+    /// counts the changes of the project's `breadboard.json` (the Breadboard tab): its parts are in the map
+    pub bb_rev: u64,
+    /// the project's map on the board (key from `map_key` and `bb_rev`)
     map: Option<(u64, BoardMap)>,
     /// U-1: `boardsim::sources_key` of the project's texts, computed with the map
     src_key: String,
@@ -1600,8 +1652,11 @@ pub struct State {
     pub sel: Vec<String>,
     /// what the dynamic layer drew in the last frame (simulated values, demo or idle)
     pub shown: BoardState,
-    /// widths (points) of the first row's items and of the cursor controls in the last frame: both go on one row when the pane is wide enough
-    w_row1: f32,
+    /// widths (points) of the parts of the control row in the last frame they were drawn in it (`controls`)
+    /// the breadboard is shown in the pane, beside the board (a project whose board can take one)
+    pub bread: bool,
+    w_it: [f32; It::N],
+    w_run: f32,
     w_play: f32,
     /// the buttons, switches and power switch a click moves, and their animation
     pub touch: Touch,
@@ -1621,7 +1676,7 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self { State { sim: Sim::default(), loaded_for: None, pack: None, layout: None, note: String::new(), zoom: 1.0, pan: egui::Vec2::ZERO, cache: None, show: BoardState::default(), demo: false, stats: Stats::default(), hover: None, view: (0.0, 0.0, 0.0),
-        probe: Probe::default(), map: None, src_key: String::new(), sel: vec![], shown: BoardState::default(), w_row1: 0.0, w_play: 0.0, touch: Touch::default(), side: crate::ui_sensors::Side::default(), side_shown: false, frames: 0, menu_pin: None, gen_dlg: None, strip: Strip::default(), strip_rect: None } }
+        probe: Probe::default(), bb_rev: 0, map: None, src_key: String::new(), sel: vec![], shown: BoardState::default(), bread: false, w_it: It::START_W, w_run: RUN_W, w_play: 290.0, touch: Touch::default(), side: crate::ui_sensors::Side::default(), side_shown: false, frames: 0, menu_pin: None, gen_dlg: None, strip: Strip::default(), strip_rect: None } }
 }
 
 impl State {
@@ -1638,7 +1693,7 @@ impl State {
         self.layout = found.clone().and_then(|r| r.ok()).flatten().map(|l| match &pack { Some(b) => crate::web::board_layout(l, b), None => l });
         self.note = match (&pack, found) {
             (Some(b), Some(Err(e))) => format!("The drawing of {} is not shown: {e}", b.display_name()),
-            (Some(b), Some(Ok(None))) => format!("There is no drawing for {} yet.", b.display_name()),
+            (Some(b), Some(Ok(None))) => format!("There is no drawing for {} yet, so its board cannot be simulated. Run Simulation (the testbench) works.", b.display_name()),
             _ => note,
         };
         self.pack = pack;
@@ -1661,12 +1716,14 @@ impl State {
         if self.side.test_cmd(cmd.trim(), &self.sim) { return false; }
         self.sim.test_cmd(cmd, map)
     }
-    /// The project's map on its board (for the test hook).
+    /// The board of the project and its drawing.
+    pub fn parts(&self) -> (Option<&BoardPack>, Option<&Layout>) { (self.pack.as_ref(), self.layout.as_ref()) }
+    /// The project's map on its board (the ribbon, the Breadboard tab, the test hook).
     pub fn map_of(&mut self, proj: &Project) -> Option<BoardMap> { self.load_for_part(&proj.part); self.map_for(proj) }
     /// The project's map on the board (rebuilt when the project changes; `None` without a board).
     fn map_for(&mut self, proj: &Project) -> Option<BoardMap> {
         let pack = self.pack.as_ref()?;
-        let k = map_key(proj);
+        let k = map_key(proj) ^ self.bb_rev.wrapping_mul(0x9E37_79B9_7F4A_7C15);
         if self.map.as_ref().map_or(true, |(mk, _)| *mk != k) { self.map = Some((k, crate::web::board_map(boardsim::map(proj, pack), pack))); self.src_key = boardsim::sources_key(proj); }
         self.map.as_ref().map(|(_, m)| m.clone())
     }
@@ -1689,6 +1746,25 @@ impl State {
             None => (vec![], format!("{bit}: no pin in the constraints file, so not on the board")),
         }
     }
+}
+
+/// The board without what moves or shines, for the Breadboard tab: `o` is the corner of its circuit board, `s` points a drawing unit.
+pub fn board_shapes(painter: &egui::Painter, layout: &Layout, o: Pos2, s: f32, ppp: f32, bg: C) -> Vec<Shape> {
+    let mut pt = Pt { painter, o: o - vec2(PAD, PAD) * s, s, ppp, bg, out: Vec::with_capacity(1000), text: 0, hidden_text: 0 };
+    for sh in layout.shapes.iter().filter(|x| !x.is_hidden()) { draw_static(&mut pt, sh); }
+    pt.out
+}
+/// The board's own lights and buttons at the cursor, for the Breadboard tab.
+#[allow(clippy::too_many_arguments)]
+pub fn board_lights(painter: &egui::Painter, st: &mut State, layout: &Layout, map: Option<&BoardMap>, o: Pos2, s: f32, ppp: f32, p: &Palette) -> Vec<Shape> {
+    let mut shown = st.sim.replay.as_ref().map_or_else(BoardState::default, |r| picture(r, layout, st.sim.cursor_ns, st.sim.window_ns, st.sim.threshold, p));
+    if let Some(m) = map { inputs_at(&st.sim.timeline, m, st.sim.cursor_ns, &mut shown); }
+    let (down, dt) = painter.ctx().input(|i| (i.pointer.primary_down(), i.stable_dt));
+    if !down { st.touch.held = None; }
+    if st.touch.animate(layout, &shown, dt.clamp(0.0, 0.05)) { painter.ctx().request_repaint(); }
+    let mut pt = Pt { painter, o: o - vec2(PAD, PAD) * s, s, ppp, bg: p.editor, out: Vec::with_capacity(60), text: 0, hidden_text: 0 };
+    for sh in &layout.shapes { draw_dynamic(&mut pt, sh, &shown, &st.touch); }
+    pt.out
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------- painter
@@ -1752,14 +1828,33 @@ fn legs(p: &mut Pt, x: f32, y: f32, r: f32) {
     for dx in [-r - 7.0, r - 1.0] { for dy in [-r + 4.0, r - 12.0] { p.rect(x + dx, y + dy, 8.0, 8.0, MET, 1.0); } }
 }
 
+/// An LED with a size of its own: metal ends, light body; the light itself is drawn by draw_dynamic.
+fn led_body(p: &mut Pt, s: &LShape) {
+    let (x, y, w, h) = centred(s);
+    p.rect(x, y, w, h, END_C, 1.0);
+    if h > w { p.rect(x, y + h * 0.2, w, h * 0.6, rgb(244, 236, 200), 1.0); } else { p.rect(x + w * 0.2, y, w * 0.6, h, rgb(244, 236, 200), 1.0); }
+}
+/// The contacts around a flat chip, `qfn` on each side.
+fn qfn_legs(p: &mut Pt, s: &LShape) {
+    let n = f(s, "qfn").max(1.0) as usize; let (x, y, w, h) = (s.x, s.y, s.w, s.h);
+    p.rect(x + 4.0, y + 6.0, w, h, shadow(), 4.0);
+    let (sx, sy) = (w * 0.88 / n as f32, h * 0.88 / n as f32);
+    for i in 0..n {
+        let (a, b) = (x + w * 0.06 + (i as f32 + 0.25) * sx, y + h * 0.06 + (i as f32 + 0.25) * sy);
+        for yy in [y - 5.0, y + h - 1.0] { p.rect(a, yy, sx * 0.5, 6.0, MET, 0.0); }
+        for xx in [x - 5.0, x + w - 1.0] { p.rect(xx, b, 6.0, sy * 0.5, MET, 0.0); }
+    }
+}
+
 /// The static part of one shape (port of `draw_static` in board_art.py).
 fn draw_static(p: &mut Pt, s: &LShape) {
     let (x, y, w, h) = (s.x, s.y, s.w, s.h);
     let rr = s.r.unwrap_or(0.0);
     match s.kind.as_str() {
+        "pcb" if st(s, "color") == "black" => { p.rect(x + 8.0, y + 10.0, w, h, shadow(), rr); p.rect(x, y, w, h, BPCB_EDGE, rr); p.rect(x + 3.0, y + 3.0, w - 6.0, h - 6.0, BPCB, rr - 3.0); }
         "pcb" => { p.rect(x + 8.0, y + 10.0, w, h, shadow(), rr); p.rect(x, y, w, h, PCB_EDGE, rr); p.rect(x + 5.0, y + 5.0, w - 10.0, h - 10.0, PCB, rr - 3.0); }
         "pour" => p.rect(x, y, w, h, POUR, 3.0),
-        "trace" => p.line(&pts(s), TRACE, 2.0),
+        "trace" => p.line(&pts(s), if st(s, "color") == "black" { BTRACE } else { TRACE }, 2.0),
         "silkline" => p.line(&pts(s), SILK, 1.5),
         "hole" => { p.circle(x, y, rr, SILK_DIM); p.circle(x, y, rr - 3.0, GOLD); let bg = p.bg; p.circle(x, y, rr * 0.55, bg); }
         "via" => { p.circle(x, y, rr, GOLD_D); p.circle(x, y, rr * 0.45, rgb(14, 30, 18)); }
@@ -1774,8 +1869,11 @@ fn draw_static(p: &mut Pt, s: &LShape) {
             p.rect(x + 4.0, y + 5.0, w, h, shadow(), 3.0); p.rect(x, y, w, h, BLK, 3.0); p.rect(x + 2.0, y, w - 4.0, 16.0, rgb(96, 66, 50), 2.0);
             p.rect(x + 16.0, y + 34.0, w - 32.0, h - 56.0, BLK_LO, 2.0);
         }
+        "led" if w > 0.0 => led_body(p, s),
         "led" => p.rect(x - 9.0, y - 5.0, 18.0, 10.0, rgb(226, 222, 210), 1.5),
+        "rgbled" if w > 0.0 => led_body(p, s),
         "rgbled" => p.rect(x - 10.0, y - 10.0, 20.0, 20.0, rgb(226, 224, 216), 2.0),
+        "status_led" if w > 0.0 => { led_body(p, s); if b(s, "on") { p.glow(x, y, rr, led_col(s)); } }
         "status_led" => {
             p.rect(x - 8.0, y - 4.0, 16.0, 8.0, rgb(226, 222, 210), 1.5);
             if !s.label.is_empty() { p.text(x, y - 16.0, &s.label, 12.0, SILK, true, "mm", 0.0); }
@@ -1786,6 +1884,14 @@ fn draw_static(p: &mut Pt, s: &LShape) {
         "seg7_module" => {
             p.rect(x + 5.0, y + 6.0, w, h, shadow(), 3.0); p.rect(x, y, w, h, SEG_FRAME, 3.0); p.rect(x + 5.0, y + 10.0, w - 10.0, h - 15.0, SEG_FACE, 2.0);
             let c = f(s, "colon"); p.circle(c, y + 48.0, 4.0, SEG_OFF); p.circle(c - 3.0, y + 80.0, 4.0, SEG_OFF);
+        }
+        "button" if w > 0.0 => {
+            // a flat push button on four feet: metal frame, light cap (drawn by draw_dynamic, it goes down)
+            let (bx, by, _, _) = centred(s);
+            p.rect(bx + 3.0, by + 5.0, w, h, shadow(), 4.0);
+            for lx in [bx - 12.0, bx + w - 4.0] { for ly in [by + h * 0.14, by + h * 0.86 - 13.0] { p.rect(lx, ly, 16.0, 13.0, MET, 1.5); } }
+            p.rect(bx, by, w, h, MET_D, 5.0); p.rect(bx + 2.0, by + 2.0, w - 4.0, h - 4.0, MET_L, 4.0); p.rect(bx + 5.0, by + 5.0, w - 10.0, h - 10.0, MET, 3.0);
+            p.text(bx + w + 22.0, y, &s.label, 22.0, SILK, true, "mm", 90.0);
         }
         "button" => {
             let r = rr; p.rect(x - r + 4.0, y - r + 5.0, 2.0 * r, 2.0 * r, shadow(), 3.0); legs(p, x, y, r);
@@ -1869,15 +1975,101 @@ fn draw_static(p: &mut Pt, s: &LShape) {
             for i in 0..3 { p.rect(x + 18.0 + i as f32 * 32.0, y + h - 10.0, 14.0, 18.0, MET, 1.0); }
             p.circle(x + w + 12.0, y + h + 20.0, 7.0, GOLD); p.circle(x + w + 12.0, y + h + 20.0, 3.0, HOLE_IN); p.text(x + w + 12.0, y + h + 4.0, "J7", 9.0, SILK, false, "mm", 0.0);
         }
+        "fpga" if s.extra.contains_key("qfn") => {
+            qfn_legs(p, s); p.rect(x, y, w, h, CHIP_EDGE, 4.0); p.rect(x + 2.0, y + 2.0, w - 4.0, h - 4.0, BLK_MID, 3.0);
+            p.circle(x + 18.0, y + 18.0, 5.0, BLK_HI); p.text(x + w / 2.0, y + h / 2.0, &s.label, 38.0, rgb(178, 180, 186), false, "mm", 0.0);
+        }
         "fpga" => {
             p.rect(x + 5.0, y + 6.0, w, h, shadow(), 4.0); p.rect(x, y, w, h, BLK, 5.0); p.rect(x + 4.0, y + 4.0, w - 8.0, h - 8.0, BLK_MID, 4.0);
             p.rect(x + 30.0, y + 40.0, w - 60.0, h - 80.0, rgb(236, 236, 232), 6.0); p.text(x + w / 2.0, y + h / 2.0, &s.label, 22.0, rgb(40, 120, 70), true, "mm", 0.0);
             p.circle(x + 14.0, y + 14.0, 3.0, BLK_HI);
         }
+        "chip" if st(s, "look") == "crystal" => {
+            // a clock crystal: ceramic base with gold edges, metal lid
+            p.rect(x + 2.0, y + 3.0, w, h, shadow(), 3.0); p.rect(x, y, w, h, GOLD, 3.0); p.rect(x + 3.0, y + 3.0, w - 6.0, h - 6.0, MET_L, 4.0); p.rect(x + 6.0, y + 6.0, w - 12.0, h - 12.0, MET, 3.0);
+        }
+        "chip" if st(s, "look") == "coil" => {
+            p.rect(x + 2.0, y + 3.0, w, h, shadow(), 3.0); p.rect(x, y, w, h, MET, 3.0);
+            if w > 50.0 { p.rect(x + 5.0, y, w - 10.0, h, rgb(86, 88, 94), 8.0); p.circle(x + w / 2.0, y + h / 2.0, w * 0.32, rgb(112, 114, 120)); } else { p.rect(x + w * 0.2, y, w * 0.6, h, rgb(70, 72, 80), 1.0); }
+        }
+        "chip" if st(s, "look") == "diode" => { p.rect(x + w * 0.25, y - 7.0, w * 0.5, h + 14.0, MET, 1.0); p.rect(x, y, w, h, CHIP_EDGE, 2.0); p.rect(x + 1.5, y + 1.5, w - 3.0, h - 3.0, BLK, 2.0); p.rect(x + 1.5, y + h * 0.14, w - 3.0, h * 0.12, SILK_DIM, 0.0); }
+        "chip" if s.extra.contains_key("qfn") => { qfn_legs(p, s); p.rect(x, y, w, h, CHIP_EDGE, 3.0); p.rect(x + 1.5, y + 1.5, w - 3.0, h - 3.0, BLK_MID, 2.0); p.circle(x + 9.0, y + 9.0, 3.0, BLK_HI); }
+        "chip" if st(s, "feet") == "bottom" => {
+            // three feet below, `legs` above (one: in the middle)
+            let n = f(s, "legs");
+            for i in 0..3 { let xx = x + w * (0.16 + 0.34 * i as f32) - 4.0; if (i == 1) == (n < 2.0) || n > 2.0 { p.rect(xx, y - 11.0, 8.0, 12.0, MET, 1.0); } if i != 1 || n > 1.0 { p.rect(xx, y + h - 1.0, 8.0, 12.0, MET, 1.0); } }
+            p.rect(x, y, w, h, CHIP_EDGE, 2.0); p.rect(x + 1.5, y + 1.5, w - 3.0, h - 3.0, BLK, 2.0);
+        }
+        "chip" if f(s, "legs") == 1.0 => {
+            // a regulator with one foot on the left and two on the right
+            p.rect(x - 11.0, y + h * 0.5 - 4.0, 12.0, 8.0, MET, 1.0); for k in [0.16, 0.84] { p.rect(x + w - 1.0, y + h * k - 4.0, 12.0, 8.0, MET, 1.0); }
+            p.rect(x, y, w, h, CHIP_EDGE, 2.0); p.rect(x + 1.5, y + 1.5, w - 3.0, h - 3.0, BLK, 2.0);
+        }
+        "chip" if s.extra.contains_key("legs") => {
+            for i in 0..3 { let yy = y + h * (0.16 + 0.34 * i as f32) - 4.0; if i != 1 || f(s, "legs") > 2.0 { p.rect(x - 11.0, yy, 12.0, 8.0, MET, 1.0); } p.rect(x + w - 1.0, yy, 12.0, 8.0, MET, 1.0); }
+            p.rect(x, y, w, h, CHIP_EDGE, 2.0); p.rect(x + 1.5, y + 1.5, w - 3.0, h - 3.0, BLK, 2.0);
+        }
         "chip" => {
             p.rect(x + 3.0, y + 4.0, w, h, shadow(), 3.0);
             if b(s, "soic") { for i in 0..4 { let yy = y + 3.0 + i as f32 * (h - 6.0) / 4.0; p.rect(x - 5.0, yy, 6.0, 3.0, MET, 0.5); p.rect(x + w - 1.0, yy, 6.0, 3.0, MET, 0.5); } }
             p.rect(x, y, w, h, BLK, 2.0); p.rect(x + 3.0, y + 3.0, w - 6.0, h - 6.0, BLK_MID, 2.0); p.circle(x + 6.0, y + 6.0, 1.8, BLK_HI);
+        }
+        "pinrow" => {
+            // plated holes, the first one square (`square`: another one, -1 none); the pin numbers stand outside the board, where the real one has none on this side
+            let (n, pt, names) = (f(s, "n") as usize, f(s, "pitch"), strs(s, "names"));
+            let col = if p.bg.r() as u32 + p.bg.g() as u32 + p.bg.b() as u32 > 384 { rgb(70, 74, 80) } else { rgb(196, 200, 206) };
+            for i in 0..n {
+                let cx = x + i as f32 * pt;
+                if i as f32 == s.extra.get("square").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32 { p.rect(cx - rr, y - rr, 2.0 * rr, 2.0 * rr, GOLD, 1.5); } else { p.circle(cx, y, rr, GOLD); }
+                p.circle(cx, y, rr * 0.62, PLASTIC_W); p.circle(cx, y, rr * 0.55, HOLE_IN);
+                p.text(cx, { let d = s.extra.get("names_off").and_then(|v| v.as_f64()).unwrap_or(46.0) as f32; if st(s, "names_side") == "top" { y - d } else { y + d } }, names.get(i).map_or("", |t| t), 18.0, col, false, "mm", 0.0);
+            }
+        }
+        "usb_c" => {
+            // the socket lies on the board and opens to the left
+            p.rect(x + 4.0, y + 6.0, w, h, shadow(), 10.0);
+            for ly in [y - 6.0, y + h - 8.0] { p.rect(x + w * 0.42, ly, 26.0, 14.0, MET_D, 3.0); p.rect(x + w - 24.0, ly, 22.0, 14.0, MET_D, 3.0); }
+            for i in 0..12 { p.rect(x + w - 2.0, y + h * 0.16 + i as f32 * h * 0.057, 14.0, 6.0, MET, 0.5); }
+            p.rect(x, y, w, h, MET_D, 9.0); p.rect(x + 2.0, y + 3.0, w - 4.0, h - 6.0, MET, 8.0); p.rect(x + 2.0, y + 12.0, w - 6.0, h * 0.2, MET_L, 6.0);
+            p.rect(x, y + 4.0, 5.0, h - 8.0, BLK_HI, 2.0);
+            for ly in [y + h * 0.3, y + h * 0.62] { p.rect(x + w * 0.42, ly, w * 0.3, 13.0, MET_D, 4.0); p.rect(x + w * 0.45, ly + 3.0, w * 0.24, 7.0, MET_L, 3.0); }
+            p.line(&[(x + w * 0.84, y + 6.0), (x + w * 0.84, y + h - 6.0)], MET_D, 2.0);
+        }
+        "hdmi" => {
+            // the socket opens to the right; its lines come out on the left
+            let foot = 34.0; let n = f(s, "n").max(1.0) as usize;
+            for i in 0..n { let ly = y + 42.0 + i as f32 * (h - 84.0) / (n as f32 - 0.5).max(1.0); p.rect(x - 34.0, ly, 40.0, 6.0, MET, 0.5); }
+            p.rect(x + 4.0, y + 7.0, w, h, shadow(), 6.0); p.rect(x, y + 6.0, foot + 10.0, h - 12.0, BLK, 3.0); p.rect(x + 3.0, y + 9.0, 8.0, h - 18.0, BLK_HI, 2.0);
+            for ly in [y - 9.0, y + h - 7.0] { p.rect(x + foot + 10.0, ly, 44.0, 16.0, MET_D, 4.0); p.rect(x + w - 92.0, ly, 40.0, 16.0, MET_D, 4.0); }
+            let (sx, sw) = (x + foot, w - foot);
+            p.rect(sx, y, sw, h, MET_D, 4.0); p.rect(sx + 2.0, y + 2.0, sw - 4.0, h - 4.0, MET, 3.0); p.rect(sx + 2.0, y + 14.0, sw - 6.0, h * 0.16, MET_L, 3.0);
+            p.rect(x + w - 10.0, y - 4.0, 10.0, h + 8.0, MET_L, 3.0); p.line(&[(x + w - 11.0, y), (x + w - 11.0, y + h)], MET_D, 2.0);
+            // the two spring tongues, each a dark cut with the bent metal in it
+            for ly in [y + h * 0.24, y + h * 0.68] {
+                p.rect(sx + sw * 0.40, ly, sw * 0.50, h * 0.11, BLK_HI, 4.0); p.rect(sx + sw * 0.42, ly + 5.0, sw * 0.46, h * 0.11 - 10.0, MET_L, 3.0); p.rect(sx + sw * 0.42, ly + 5.0, 14.0, h * 0.11 - 10.0, MET_D, 3.0);
+            }
+        }
+        "fpc" => {
+            // a flat-cable connector: contacts on one side, the flap that holds the cable on the other
+            let n = f(s, "n").max(1.0) as usize; let white = st(s, "latch") == "white";
+            p.rect(x + 3.0, y + 5.0, w, h, shadow(), 3.0);
+            if st(s, "contacts") == "top" {
+                for ex in [x - 10.0, x + w - 8.0] { p.rect(ex, y + h * 0.5, 18.0, h * 0.34, MET, 2.0); }
+                let step = (w - 56.0) / (n as f32 - 1.0).max(1.0); for i in 0..n { p.rect(x + 26.0 + i as f32 * step, y - 8.0, 5.0, 14.0, MET, 0.5); }
+                p.rect(x, y, w, h, BLK, 3.0); p.rect(x + 14.0, y + 4.0, w - 28.0, h * 0.24, BLK_HI, 1.0);
+                for i in 0..n { p.rect(x + 26.0 + i as f32 * step, y + 6.0, 4.0, h * 0.2, GOLD_D, 0.0); }
+                p.rect(x + 8.0, y + h * 0.36, w - 16.0, h * 0.62, if white { rgb(188, 187, 180) } else { BLK_MID }, 3.0); p.rect(x + 8.0, y + h * 0.36, w - 16.0, h * 0.5, if white { PLASTIC_W } else { BLK_HI }, 3.0);
+            } else if st(s, "contacts") == "bottom" {
+                for ex in [x - 10.0, x + w - 8.0] { p.rect(ex, y + h * 0.16, 18.0, h * 0.34, MET, 2.0); }
+                let step = (w - 56.0) / (n as f32 - 1.0).max(1.0); for i in 0..n { p.rect(x + 26.0 + i as f32 * step, y + h - 6.0, 5.0, 14.0, MET, 0.5); }
+                p.rect(x, y, w, h, BLK, 3.0); p.rect(x + 14.0, y + h * 0.72, w - 28.0, h * 0.24, BLK_HI, 1.0);
+                for i in 0..n { p.rect(x + 26.0 + i as f32 * step, y + h * 0.74, 4.0, h * 0.2, GOLD_D, 0.0); }
+                p.rect(x + 8.0, y + h * 0.02, w - 16.0, h * 0.62, if white { rgb(188, 187, 180) } else { BLK_MID }, 3.0); p.rect(x + 8.0, y + h * 0.14, w - 16.0, h * 0.5, if white { PLASTIC_W } else { BLK_HI }, 3.0);
+            } else {
+                for ey in [y - 6.0, y + h - 10.0] { p.rect(x + w * 0.45, ey, w * 0.4, 16.0, MET, 2.0); }
+                let step = (h - 48.0) / (n as f32 - 1.0).max(1.0); for i in 0..n { p.rect(x - 14.0, y + 22.0 + i as f32 * step, 18.0, 5.0, MET, 0.5); }
+                p.rect(x, y, w, h, CHIP_EDGE, 3.0); p.rect(x + 1.5, y + 1.5, w - 3.0, h - 3.0, BLK, 3.0); p.rect(x + w * 0.5, y + 8.0, w * 0.44, h - 16.0, if white { PLASTIC_W } else { BLK_MID }, 3.0);
+            }
         }
         "mic" => { p.circle(x, y, rr + 3.0, GOLD); p.circle(x, y, rr, rgb(190, 172, 120)); p.circle(x, y, 3.0, rgb(60, 50, 30)); }
         "passive" => {
@@ -1951,12 +2143,12 @@ fn draw_dynamic(p: &mut Pt, s: &LShape, v: &BoardState, t: &Touch) {
             p.rect(x + 13.0, ky, w - 26.0, 50.0, rgb(92, 92, 98), 2.0); p.rect(x + 13.0, ky, w - 26.0, 6.0, rgb(150, 150, 156), 2.0);
         }
         "led" => {
-            if v.lit.contains(first) { p.glow(x, y, s.r.unwrap_or(7.0), LED_GREEN); }
+            if v.lit.contains(first) { p.glow(x, y, s.r.unwrap_or(7.0), led_col(s)); }
             else if v.led_x.contains(first) || v.led_z.contains(first) {
                 // an unknown (X) or floating (Z) output: a ring in the waveform's X or Z colour, never a lit or dark LED
                 let c = if v.led_x.contains(first) { v.xz_col[0] } else { v.xz_col[1] };
                 p.circle(x, y, 3.5, c); p.circle_o(x, y, 8.0, c, 2.5);
-            } else { p.circle(x, y, 3.5, rgb(250, 236, 170)); }
+            } else if w <= 0.0 { p.circle(x, y, 3.5, rgb(250, 236, 170)); }
         }
         // report 68: a status LED driven by a modelled part (the Ethernet PHY's LD23 and LD24), keyed by its reference
         "status_led" => if v.lit.contains(st(s, "ref")) { p.glow(x, y, s.r.unwrap_or(5.0), LED_GREEN); },
@@ -1987,6 +2179,14 @@ fn draw_dynamic(p: &mut Pt, s: &LShape, v: &BoardState, t: &Touch) {
                 }
             }
         }
+        "button" if w > 0.0 => {
+            // the light oval cap: pressed, it is a little smaller, darker and without its shine, with an amber ring
+            let a = ease(touch_key(s).map_or(0.0, |k| t.at(&k)));
+            let (cw, ch) = if h > w { (w * 0.62 - 3.0 * a, h * 0.56 - 3.0 * a) } else { (w * 0.56 - 3.0 * a, h * 0.62 - 3.0 * a) }; let round = cw.min(ch) / 2.0; let g = |c: u8| (c as f32 * (1.0 - 0.28 * a)) as u8;
+            p.rect(x - cw / 2.0 + 1.0, y - ch / 2.0 + 3.0 * (1.0 - a), cw, ch, rgba(0, 0, 0, 70), round);
+            p.rect(x - cw / 2.0, y - ch / 2.0, cw, ch, rgb(g(206), g(204), g(194)), round); p.rect(x - cw / 2.0 + 2.0, y - ch / 2.0 + 2.0, cw - 4.0, ch - 4.0, rgb(g(238), g(236), g(226)), round);
+            if a > 0.01 { let k = if h > w { 0.84 } else { 0.72 }; p.rect_o(x - w * k / 2.0, y - h * 0.42, w * k, h * 0.84, rgba(255, 190, 40, (255.0 * a) as u8), w.min(h) * 0.4, 4.0); }
+        }
         "button" => {
             // the cap goes down (smaller, darker, its shine fading) while it is held or pressed in the run, with an amber ring
             let cap = if st(s, "cap") == "red" { rgb(196, 42, 42) } else { rgb(22, 22, 24) };
@@ -2010,6 +2210,7 @@ pub fn hit_box(s: &LShape) -> Option<(f32, f32, f32, f32)> {
     if s.res.is_empty() || s.is_hidden() { return None; }
     let r = s.r.unwrap_or(0.0);
     Some(match s.kind.as_str() {
+        "led" | "button" if s.w > 0.0 => { let b = centred(s); (b.0 - 3.0, b.1 - 3.0, b.2 + 6.0, b.3 + 6.0) }
         "led" => (s.x - 12.0, s.y - 9.0, 24.0, 18.0),
         "rgbled" => (s.x - 12.0, s.y - 12.0, 24.0, 24.0),
         "button" => (s.x - r, s.y - r, 2.0 * r, 2.0 * r),
@@ -2169,7 +2370,8 @@ pub fn serial_monitor(ui: &mut Ui, p: &Palette, st: &mut State, proj: &Project) 
     });
     // the send row
     ui.horizontal(|ui| {
-        let w = (ui.available_width() - 130.0).max(80.0);
+        // room for Send and Simulate (or Stop) at the right
+        let w = (ui.available_width() - 178.0).max(80.0);
         let r = ui.add_enabled(tx, egui::TextEdit::singleline(&mut sim.send_txt).hint_text(if tx { "text to send (\\n = new line)".to_string() } else { format!("{uin} is not connected") }).desired_width(w));
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         let busy = sim.running();
@@ -2204,12 +2406,16 @@ pub fn serial_monitor(ui: &mut Ui, p: &Palette, st: &mut State, proj: &Project) 
 /// A command of Board Simulation. The pane's run buttons and the ribbon's Board Sim tab take their enable state and tip from the same list
 /// (`sim_cmds`, `board_commands`); `board_cmd` carries one out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BoardCmd { Simulate, Live, Build, Stop, Replay, NetlistCmp, Icarus, /** SIMILERA Web only */ SimileraWeb, Verilator, RunSettings, ShowBoard, Demo, OpenWave, Checks, Keyboard, ClearInputs, Force, Serial }
+pub enum BoardCmd { Simulate, Live, Build, Stop, Replay, NetlistCmp, Icarus, /** for live runs */ Celox, Verilator, RunSettings, ShowBoard, /** the breadboard in the pane */ Breadboard, Demo, OpenWave, Checks, Keyboard, ClearInputs, Force, Serial }
 
 /// A command with its state: enabled, on (a toggle), its label and its tip (with the reason when it is disabled).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CmdState { pub cmd: BoardCmd, pub enabled: bool, pub on: bool, pub label: String, pub tip: String }
 
+/// The commands that act on the run and not on the pane: with the Breadboard tab in front they leave it there.
+pub fn acts_on_the_run(c: BoardCmd) -> bool { use BoardCmd::*; matches!(c, Simulate | Live | Build | Stop | Replay | Icarus | Celox | Verilator | ClearInputs) }
+/// Verilator before its build: Build comes in place of Simulate.
+pub fn needs_build(sim: &Sim) -> bool { sim.engine == boardsim::Engine::Verilator && !sim.can_run() }
 /// The entry of `cmd` in a list from `sim_cmds` or `board_commands`.
 pub fn cmd_of(v: &[CmdState], cmd: BoardCmd) -> CmdState { v.iter().find(|c| c.cmd == cmd).cloned().expect("every command is in the list") }
 
@@ -2245,10 +2451,10 @@ pub fn sim_cmds(sim: &Sim, has_board: bool, has_map: bool, blocked: bool) -> Vec
     c(Replay, sim.replay.is_some(), sim.playing, "Replay", if sim.replay.is_some() { "Replay the simulated result in slow motion; it does not simulate again.".into() } else { "Nothing to replay yet: Simulate first.".into() });
     c(NetlistCmp, !running && !vlt, sim.netlist_cmp, "Compare with netlist", if vlt { "Only with the Icarus simulator.".into() } else { "Simulate also builds the mapped netlist (Yosys) and runs it on the same switches and buttons, then compares the board outputs at every clock edge (SIM-002 in Messages). No delays: timing is not checked.".into() });
     let idle = |t: &str| if running { "The simulator cannot change during a run or a build.".to_string() } else { t.to_string() };
-    c(Icarus, !running, !vlt, "Icarus", idle("Icarus Verilog: interprets the design; Simulate and Live start at once."));
+    c(Icarus, !running, !vlt && !sim.fast, "Icarus", idle("Icarus Verilog: interprets the design; Simulate and Live start at once."));
     let vt = match &sim.vlt { VltState::NoTools(e) => format!("Verilator: not available on this PC ({e})"), _ => "Verilator: compiles the design into a program (Build), which then runs faster than Icarus.".to_string() };
     c(Verilator, !running, vlt, "Verilator", idle(&vt));
-    c(RunSettings, has_board, sim.show_settings, "Run settings", "Show or hide the run settings in the pane: run length, the top's parameters, the button press length and the live options.".into());
+    c(RunSettings, has_board, sim.show_settings, "Run settings", "Open the run settings: run length, the top's parameters, the button press length and the live options.".into());
     // SIMILERA Web (EW-4, author 2026-12-23): Simulate and Live run in the simulation Worker (Icarus, the basic parts); Build needs the desktop
     // (the tip says so and a click gives WEB-001, the shell's `board_out`); Live in a page without shared memory says why (WEB-003); Verilator
     // and the netlist compare are not offered
@@ -2259,14 +2465,13 @@ pub fn sim_cmds(sim: &Sim, has_board: bool, has_map: bool, blocked: bool) -> Vec
                 Build => x.tip = crate::web::tip(&x.tip, crate::web::Need::BoardSim),
                 Live => if let Some(w) = &live_why { x.tip = format!("{}\n\n[{}] {}", x.tip, crate::web::LIVE_CODE, crate::web::live_text(w)); },
                 Verilator => { x.enabled = false; x.tip = crate::web::VERILATOR_TIP.into(); }
-                Icarus => x.on = !sim.fast,
                 NetlistCmp => { x.enabled = false; x.tip = crate::web::tip(&x.tip, crate::web::Need::SimNet); }
                 _ => {}
             }
         }
-        let s = crate::web::sweb();
-        v.push(CmdState { cmd: SimileraWeb, enabled: s.ready && !running, on: sim.fast, label: crate::web::SWEB.into(), tip: if s.ready && running { "The simulator cannot change during a run or a build.".into() } else { s.tip } });
     }
+    let s = crate::web::celox(sim.celox_here);
+    v.push(CmdState { cmd: Celox, enabled: s.ready && !running, on: sim.celox(), label: crate::web::CELOX.into(), tip: if s.ready && running { "The simulator cannot change during a run or a build.".into() } else { s.tip } });
     v
 }
 
@@ -2281,6 +2486,7 @@ pub fn board_commands(st: &State, proj: &Project, map: Option<&BoardMap>) -> Vec
     let sim = &st.sim;
     let mut c = |cmd: BoardCmd, enabled: bool, on: bool, label: &str, tip: String| v.push(CmdState { cmd, enabled, on, label: label.to_string(), tip });
     c(ShowBoard, true, false, "Show Board", "Show the Board Simulation pane: the project's board, drawn; nothing is sent to a board.".into());
+    c(Breadboard, true, st.bread_shown(), "Breadboard", if st.takes_bread() { "Show or hide the breadboard beside the board in Board Simulation: parts and wires on the board's pins, run together with the design.".into() } else { "Show the Breadboard tab: 74-series chips, LEDs and switches with a 5 V supply. Beside an FPGA board: with a Tang Nano project.".into() });
     c(Demo, st.pack.is_some(), st.demo, "Demo", "Show the board's outputs lit with demo values (no simulation).".into());
     c(OpenWave, sim.replay.is_some() && sim.last.is_some(), false, "Open in Waveform", "Show the signals of the board run in the Waveform tab, around the cursor.".into());
     let (e, w) = (items.iter().filter(|c| c.error).count(), items.iter().filter(|c| !c.error).count());
@@ -2316,10 +2522,10 @@ pub fn board_cmd(st: &mut State, cmd: BoardCmd) -> Out {
         NetlistCmp | Verilator if crate::web::WEB => {}
         NetlistCmp => sim.netlist_cmp = !sim.netlist_cmp,
         Icarus => { sim.set_engine(boardsim::Engine::Icarus); sim.set_fast(false); }
-        SimileraWeb => sim.set_fast(true),
-        Verilator => { sim.set_engine(boardsim::Engine::Verilator); sim.netlist_cmp = false; }
-        RunSettings => sim.show_settings = !sim.show_settings,
-        ShowBoard | Checks => {}
+        Celox => { sim.set_engine(boardsim::Engine::Icarus); sim.set_fast(true); }
+        Verilator => { sim.set_engine(boardsim::Engine::Verilator); sim.set_fast(false); sim.netlist_cmp = false; }
+        RunSettings => sim.show_settings = true,
+        ShowBoard | Breadboard | Checks => {}   // (the shell shows the pane, and the breadboard)
         Demo => st.demo = !st.demo,
         OpenWave => sim.want_wave = true,
         Keyboard => { sim.keys = !sim.keys; sim.live_cfg_changed = true; }
@@ -2331,11 +2537,8 @@ pub fn board_cmd(st: &mut State, cmd: BoardCmd) -> Out {
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------- pane
-/// The run settings (GS-21 slice a), added to the end of the pane's first row: Run (Stop while running), the run length, the top's parameters
-/// as simulation-only overrides, the estimate (its tooltip has the cycle count and where the estimate comes from) and the Inputs menu.
-fn run_settings(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: Option<&BoardMap>, out: &mut Out) {
-    ui.separator();
-    engine_switch(ui, p, sim);
+/// Simulate (or Build) and Live, and while a run goes Stop with its time and speed.
+fn run_buttons(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: Option<&BoardMap>, out: &mut Out) {
     let cmds = sim_cmds(sim, true, map.is_some(), sim.blocked);
     if sim.running() {
         let building = sim.building();
@@ -2348,17 +2551,16 @@ fn run_settings(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: Option<&BoardMap>,
         }
         if sim.live() {
             ui.label(RichText::new(format!("LIVE {}", sim.replay.as_ref().map_or("0 ns".to_string(), |r| fmt_ns_fixed(r.end_ns)))).monospace().color(p.ok).strong()).on_hover_text("Simulated time so far");
-            if let Some((text, tip)) = crate::web::fast_note(sim.fast) { ui.label(RichText::new(text).color(p.dim)).on_hover_text(tip); }
+            if let Some((text, tip)) = crate::web::fast_note(sim.celox()) { ui.label(RichText::new(text).color(p.dim)).on_hover_text(tip); }
             if let Some(r) = sim.live_rate() {
-                ui.label(RichText::new(live_speed_text(r)).color(p.dim)).on_hover_text("Simulated time per second of wall time, measured since the first picture of this run. An input takes effect at the next poll of the testbench (every 200 us of simulated time).");
+                ui.label(RichText::new(live_speed_text(r).trim_start_matches("simulated ").replace(" per second", "/s")).color(p.dim)).on_hover_text("Simulated time per second of wall time, measured since the first picture of this run. An input takes effect at the next poll of the testbench (every 200 us of simulated time).");
             }
         }
     } else {
-        let vlt = sim.engine == boardsim::Engine::Verilator;
         let hl = sim.flash.map_or(false, |t| t.elapsed().as_secs_f32() < FLASH_S);
         if hl { ui.ctx().request_repaint_after(std::time::Duration::from_millis(100)); }
-        if vlt && !sim.can_run() {
-            // Verilator before its build: the first button builds, and Live waits for the program
+        if needs_build(sim) {
+            // the first button builds, and Live waits for the program
             let b = cmd_of(&cmds, BoardCmd::Build);
             if icon_button_hl(ui, p, Icon::Gear, p.accent, "Build", None, b.enabled, &b.tip, hl && b.enabled) { sim.want_build = true; out.run = true; }
         } else {
@@ -2370,51 +2572,65 @@ fn run_settings(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: Option<&BoardMap>,
             sim.want_live = true; out.run = true;
         }
     }
-    let changed = sim.params.iter().filter(|x| !x.2.trim().is_empty()).count();
-    let summary = format!("Run length {}, {} of {} parameter(s) changed, button press {}, live refresh {}", sim.run_txt.trim(), changed, sim.params.len(), sim.press_txt.trim(),
-                          if sim.live_refresh == 0 { "Auto".to_string() } else { format!("{} per second", 1000 / sim.live_refresh) });
-    ui.toggle_value(&mut sim.show_settings, "Settings").on_hover_text(format!("Show or hide the run settings: run length, the top's parameters, the button press length and the live options.\nNow: {summary}"));
-    let n_on = sim.forces.iter().filter(|r| r.on).count();
-    let flabel = if n_on > 0 { format!("Force ({n_on})") } else { "Force".to_string() };
-    ui.toggle_value(&mut sim.show_force, flabel).on_hover_text("Show or hide the Force row: hold any signal of the design (a register, a wire inside an instance, an input with no board pin) at a value during a Live run, and release it. Icarus only.");
-    inputs_menu(ui, p, sim);
+}
+/// A6: offered only when the top has a parameter that sets the length of a slow counter.
+pub fn speed_up_toggle(ui: &mut Ui, sim: &mut Sim, proj: &Project) {
+    if !sim.short.is_empty() {
+        let mut on = sim.sped_up();
+        let list = sim.short.iter().map(|(n, v)| { let d = sim.params.iter().find(|p| p.0 == *n).map_or("", |p| p.1.as_str()); format!("{n}: {d} becomes {v}") }).collect::<Vec<_>>().join("\n");
+        let tip = format!("Speed up for simulation: the slow counters of this design run over {} times sooner, so a blinking LED or a step of the processor shows after milliseconds of simulated time.\n\n{list}\n\nOnly the simulation changes. Your source files and the bitstream for the board stay as they are. Click again for the values of the source.", boardsim::SPEED_UP);
+        if ui.add_enabled(!sim.running(), egui::Button::selectable(on, "Speed up")).on_hover_text(&tip).on_disabled_hover_text("Stop the run first.").clicked() { on = !on; sim.set_speed_up(on, proj); }
+    }
 }
 
-/// The settings row under the first row, shown with Settings: the run length, the top's parameters as simulation-only overrides, the estimate
-/// (its tooltip has the cycle count and where the estimate comes from), the button press length and the live options.
-fn settings_row(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: Option<&BoardMap>, proj: &Project) {
-    // every field has an id of its own: a line that appears above the row ("parameters changed since this run") would otherwise give the field
-    // being typed in another automatic id, and it would lose the keyboard after the first digit
+/// The run settings, in the pop-up of the Settings button (here and in the Breadboard tab): the run length, the button press length, the top's
+/// parameters as simulation-only overrides, the estimate (its tooltip has the cycle count and where the estimate comes from), and the live options.
+/// `compare`: with "Compare with netlist" (Board Simulation on the desktop).
+pub fn settings_panel(ui: &mut Ui, p: &Palette, sim: &mut Sim, map: Option<&BoardMap>, proj: &Project, compare: bool) {
+    // every field has an id of its own, so that nothing that appears or goes away beside it takes the keyboard from the field being typed in
     let mut params_changed = false;
-    egui::Frame::group(ui.style()).inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| {
-        ui.horizontal_wrapped(|ui| {
+    ui.set_width(320.0);
+    egui::ScrollArea::vertical().id_salt("board_settings_scroll").max_height((ui.ctx().content_rect().height() - 260.0).max(140.0)).show(ui, |ui| {
+        egui::Grid::new("board_settings_grid").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
             ui.label("Run for");
-            ui.add(egui::TextEdit::singleline(&mut sim.run_txt).id(egui::Id::new("board_run_for")).desired_width(60.0)).on_hover_text("Run length: simulated time, e.g. 2ms, 500us, 0.9s");
-            match (sim.run_ns(), map) {
-                (Ok(ns), Some(m)) => {
-                    let cycles = boardsim::cycles(m, ns);
-                    let (est, src) = boardsim::estimate_for(&proj.dir.join("build"), cycles, sim.engine);
-                    let dur = if est < 1.0 { "1 s".to_string() } else if est < 120.0 { format!("{est:.0} s") } else { format!("{:.1} min", est / 60.0) };
-                    let fixed = if sim.params.is_empty() { "\nThe top module has no parameters, so its clock cannot be scaled: a counter of 100 MHz cycles needs a long run to show a change." } else { "" };
-                    ui.label(RichText::new(format!("(about {dur})")).color(if est > 120.0 { p.warn } else { p.dim }).small()).on_hover_text(format!("About {dur} of wall time for {cycles} clock cycles (estimate from {src}){fixed}"));
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut sim.run_txt).id(egui::Id::new("board_run_for")).desired_width(70.0)).on_hover_text("Run length: simulated time, e.g. 2ms, 500us, 0.9s");
+                match (sim.run_ns(), map) {
+                    (Ok(ns), Some(m)) => {
+                        let cycles = boardsim::cycles(m, ns);
+                        let (est, src) = boardsim::estimate_for(&proj.dir.join("build"), cycles, sim.engine);
+                        let dur = if est < 1.0 { "1 s".to_string() } else if est < 120.0 { format!("{est:.0} s") } else { format!("{:.1} min", est / 60.0) };
+                        let fixed = if sim.params.is_empty() { "\nThe top module has no parameters, so its clock cannot be scaled: a counter of 100 MHz cycles needs a long run to show a change." } else { "" };
+                        ui.label(RichText::new(format!("(about {dur})")).color(if est > 120.0 { p.warn } else { p.dim }).small()).on_hover_text(format!("About {dur} of wall time for {cycles} clock cycles (estimate from {src}){fixed}"));
+                    }
+                    (Err(e), _) => { ui.label(RichText::new(e).color(p.err).small()); }
+                    _ => {}
                 }
-                (Err(e), _) => { ui.label(RichText::new(e).color(p.err).small()); }
-                _ => {}
-            }
-            ui.separator();
-            ui.label("Press");
-            ui.add(egui::TextEdit::singleline(&mut sim.press_txt).id(egui::Id::new("board_press")).desired_width(44.0)).on_hover_text("How long a click on a button holds it down (simulated time)");
-            ui.separator();
-            live_options(ui, p, sim);
+            });
+            ui.end_row();
+            ui.label("Button press");
+            ui.add(egui::TextEdit::singleline(&mut sim.press_txt).id(egui::Id::new("board_press")).desired_width(70.0)).on_hover_text("How long a click on a button holds it down (simulated time)");
+            ui.end_row();
             if !sim.params.is_empty() {
-                ui.separator();
                 ui.label(RichText::new("Parameters").color(p.dim)).on_hover_text("Parameters of the top module, for the simulation only: a value here overrides the one in the generated testbench, not in your source. Empty: the source's value (shown greyed).");
+                ui.label(RichText::new("only for the simulation").color(p.dim).small());
+                ui.end_row();
                 for (n, d, v) in sim.params.iter_mut() {
-                    ui.label(RichText::new(n.as_str()).monospace().small());
-                    params_changed |= ui.add(egui::TextEdit::singleline(v).id(egui::Id::new(("board_param", n.as_str()))).hint_text(d.as_str()).desired_width(56.0)).changed();
+                    ui.label(RichText::new(n.as_str()).monospace());
+                    params_changed |= ui.add(egui::TextEdit::singleline(v).id(egui::Id::new(("board_param", n.as_str()))).hint_text(d.as_str()).desired_width(120.0)).changed();
+                    ui.end_row();
                 }
             }
         });
+        if compare {
+            ui.separator();
+            let idle = !sim.running();
+            ui.add_enabled(idle && sim.engine == boardsim::Engine::Icarus, egui::Checkbox::new(&mut sim.netlist_cmp, "Compare with netlist"))
+                .on_hover_text("Simulate also builds the mapped netlist (Yosys) and runs it on the same switches and buttons, then compares the board outputs at every clock edge. A difference (SIM-002 in Messages) means synthesis built something other than the RTL simulation shows. No delays: timing is not checked.")
+                .on_disabled_hover_text("Only with the Icarus simulator, and not during a run");
+        }
+        ui.separator();
+        live_options(ui, p, sim);
     });
     if params_changed { sim.save_params(proj); }
 }
@@ -2502,17 +2718,18 @@ fn engine_switch(ui: &mut Ui, p: &Palette, sim: &mut Sim) {
     egui::Frame::new().stroke(Stroke::new(1.0, p.border)).corner_radius(4.0).inner_margin(egui::Margin::symmetric(2, 0)).show(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.add_enabled_ui(idle, |ui| {
-            let on = e == Engine::Icarus && !(crate::web::WEB && sim.fast);
+            let on = e == Engine::Icarus && !sim.fast;
             if ui.add(egui::Button::selectable(on, "Icarus")).on_hover_text("Icarus Verilog: interprets the design; Simulate and Live start at once.").on_disabled_hover_text("The simulator cannot change during a run or a build").clicked() { e = Engine::Icarus; sim.set_fast(false); }
-            // SIMILERA Web: Icarus or SimileraWeb (for live runs, once it has been loaded); Verilator is shown, but needs the desktop
+            // Celox, for live runs (in the browser once it has been loaded)
+            let s = crate::web::celox(sim.celox_here);
+            let r = ui.add_enabled(s.ready, egui::Button::selectable(sim.fast && e == Engine::Icarus, crate::web::CELOX)).on_hover_text(&s.tip).on_disabled_hover_text(if idle { s.tip.as_str() } else { "The simulator cannot change during a run or a build" });
+            if let Some(f) = s.loading {   // a thin line under the name: how much of it has been loaded
+                let (a, b) = (r.rect.left() + 6.0, r.rect.right() - 6.0);
+                for (to, c) in [(b, ui.visuals().widgets.noninteractive.bg_stroke.color), (a + (b - a) * f, ui.visuals().hyperlink_color)] { ui.painter().hline(a..=to, r.rect.bottom() - 2.0, egui::Stroke::new(2.0, c)); }
+            }
+            if r.clicked() { e = Engine::Icarus; sim.set_fast(true); }
+            // SIMILERA Web: Verilator is shown, but needs the desktop
             if crate::web::WEB {
-                let s = crate::web::sweb();
-                let r = ui.add_enabled(s.ready, egui::Button::selectable(sim.fast, crate::web::SWEB)).on_hover_text(&s.tip).on_disabled_hover_text(&s.tip);
-                if let Some(f) = s.loading {   // a thin line under the name: how much of it has been loaded
-                    let (a, b) = (r.rect.left() + 6.0, r.rect.right() - 6.0);
-                    for (to, c) in [(b, ui.visuals().widgets.noninteractive.bg_stroke.color), (a + (b - a) * f, ui.visuals().hyperlink_color)] { ui.painter().hline(a..=to, r.rect.bottom() - 2.0, egui::Stroke::new(2.0, c)); }
-                }
-                if r.clicked() { sim.set_fast(true); }
                 ui.add_enabled(false, egui::Button::selectable(false, "Verilator")).on_disabled_hover_text(crate::web::VERILATOR_TIP);
             } else {
                 let warn = matches!(sim.vlt, VltState::NoTools(_)) && e == Engine::Verilator;
@@ -2521,19 +2738,14 @@ fn engine_switch(ui: &mut Ui, p: &Palette, sim: &mut Sim) {
         });
     });
     if crate::web::WEB { e = Engine::Icarus; }
-    if e != sim.engine { sim.set_engine(e); }
-    // G-13: the mapped netlist on the same stimulus (Icarus only; not in the browser, it needs Yosys)
-    if crate::web::WEB { sim.netlist_cmp = false; return; }
-    let can = idle && sim.engine == Engine::Icarus;
-    if !can && sim.netlist_cmp && sim.engine != Engine::Icarus { sim.netlist_cmp = false; }
-    ui.add_enabled(can, egui::Checkbox::new(&mut sim.netlist_cmp, "Compare with netlist"))
-        .on_hover_text("Simulate also builds the mapped netlist (Yosys) and runs it on the same switches and buttons, then compares the board outputs at every clock edge. A difference (SIM-002 in Messages) means synthesis built something other than the RTL simulation shows. No delays: timing is not checked.")
-        .on_disabled_hover_text("Only with the Icarus simulator, and not during a run");
+    if e != sim.engine { sim.set_engine(e); if e != Engine::Icarus { sim.set_fast(false); } }
+    // G-13: the comparison with the mapped netlist is in the settings (Icarus only; not in the browser, it needs Yosys)
+    if crate::web::WEB || (!sim.running() && sim.engine != Engine::Icarus) { sim.netlist_cmp = false; }
 }
 
 /// A button with one of the own icons on its left (Simulate, Live, Stop, Replay); `fill` colours the whole button (Stop is red, with white
 /// text). Returns true when clicked and enabled.
-fn icon_button(ui: &mut Ui, p: &Palette, ic: Icon, icol: Color32, label: &str, fill: Option<Color32>, enabled: bool, tip: &str) -> bool {
+pub fn icon_button(ui: &mut Ui, p: &Palette, ic: Icon, icol: Color32, label: &str, fill: Option<Color32>, enabled: bool, tip: &str) -> bool {
     icon_button_hl(ui, p, ic, icol, label, fill, enabled, tip, false)
 }
 /// `icon_button`, outlined in the accent colour when `hl` (U-1: the first runnable button just after the pane was opened).
@@ -2560,11 +2772,147 @@ fn icon_button_hl(ui: &mut Ui, p: &Palette, ic: Icon, icol: Color32, label: &str
     }
     if enabled { let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand); resp.on_hover_text(tip).clicked() } else { resp.on_disabled_hover_text(tip); false }
 }
-/// The start of the pane's first row: the board's name without the maker (the full name and the parts that are not drawn in its tooltip), Fit,
-/// the run settings and, for a design on the USB-UART pins, the button that shows the Serial Monitor (Simulation).
-fn head_items(ui: &mut Ui, p: &Palette, st: &mut State, map: Option<&BoardMap>, proj: &Project, out: &mut Out, uart: bool) {
-    let has_board = st.layout.is_some() && st.pack.is_some();
-    let (name, full) = st.pack.as_ref().map_or(("Board".to_string(), "Board".to_string()), |b| (b.title.trim().to_string(), b.display_name()));
+/// The parts of the control row that can leave it. The row is always one line (author 2026-12-31): Simulate, Live, Speed up and the replay with its
+/// cursor stay, and what does not fit goes behind "...", where the buttons have their names.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum It { Fit, Engine, Settings, StepBack, StepOn, SetInputs, Keys, Inputs, Wave, Serial, Force, AllParts }
+impl It {
+    const N: usize = 12;
+    /// The first one leaves first.
+    const HIDE: [It; It::N] = [It::AllParts, It::Force, It::Serial, It::Fit, It::Wave, It::Keys, It::Inputs, It::StepBack, It::StepOn, It::Engine, It::Settings, It::SetInputs];
+    /// Widths for the first frame; measured afterwards.
+    const START_W: [f32; It::N] = [28.0, 240.0, 28.0, 60.0, 60.0, 78.0, 28.0, 90.0, 28.0, 28.0, 28.0, 28.0];
+}
+/// The width kept for Simulate and Live, or Stop with the time and the speed of a live run: a run that starts must not push a button out of the row.
+const RUN_W: f32 = 270.0;
+const FOLLOW_W: f32 = 60.0;
+
+/// The parts that leave a row of `avail` points: none when all fit, else as few as possible in the order of `It::HIDE`, with room for "...".
+fn row_hides(has: &[It], w: &[f32; It::N], core: f32, avail: f32, gap: f32) -> Vec<It> {
+    let need = |out: &[It]| core + has.iter().filter(|i| !out.contains(i)).map(|i| w[*i as usize] + gap).sum::<f32>() + if out.is_empty() { 0.0 } else { 28.0 + gap };
+    let mut out = vec![];
+    for i in It::HIDE { if need(&out) <= avail { break; } if has.contains(&i) { out.push(i); } }
+    // a wide part that left may have made room for a smaller one that left before it
+    for i in out.clone().into_iter().rev() { let less: Vec<It> = out.iter().copied().filter(|x| *x != i).collect(); if need(&less) <= avail { out = less; } }
+    out
+}
+
+/// The control row, and with "..." on a second one with what did not fit.
+fn controls(ui: &mut Ui, p: &Palette, st: &mut State, map: Option<&BoardMap>, proj: &Project, out: &mut Out, uart: bool, ps2: bool) {
+    let has: Vec<It> = [It::Fit, It::Engine, It::Settings, It::StepBack, It::StepOn, It::SetInputs, It::Keys, It::Inputs, It::Wave, It::Serial, It::Force, It::AllParts].into_iter().filter(|i| match i {
+        It::Inputs => inputs_n(&st.sim) > 0, It::Wave => st.sim.replay.is_some() && st.sim.last.is_some(), It::Serial => uart, It::AllParts => !crate::web::WEB, _ => true })
+        // beside the breadboard: its own Fit is in the row below, a click on a button always presses it, and there is no side panel
+        .filter(|i| !st.bread_shown() || !matches!(i, It::Fit | It::SetInputs | It::AllParts)).collect();
+    let gap = ui.spacing().item_spacing.x;
+    let avail = ui.available_width();
+    let hides = |st: &State| {
+        // the lines between the parts (3) count with the core
+        let core = st.w_run.max(RUN_W) + st.w_play + if st.sim.live() { 0.0 } else { FOLLOW_W } + 4.0 * gap + 3.0 * (6.0 + gap);
+        row_hides(&has, &st.w_it, core, avail, gap)
+    };
+    let hidden = hides(st);
+    if st.sim.show_settings && hidden.contains(&It::Settings) { st.sim.more = true; }
+    let mut ran = Out::default();
+    ui.horizontal(|ui| {
+        let mut draw = |ui: &mut Ui, st: &mut State, items: &[It]| -> bool {
+            let mut any = false;
+            for i in items { if has.contains(i) && !hidden.contains(i) { let x = ui.cursor().min.x; item(ui, p, st, map, proj, out, *i, false, ps2); st.w_it[*i as usize] = ui.cursor().min.x - x - gap; any = true; } }
+            any
+        };
+        draw(ui, st, &[It::Fit, It::Engine]);
+        let x = ui.cursor().min.x;
+        run_buttons(ui, p, &mut st.sim, map, &mut ran);
+        speed_up_toggle(ui, &mut st.sim, proj);
+        st.w_run = ui.cursor().min.x - x - gap;
+        draw(ui, st, &[It::Settings]);
+        ui.separator();
+        draw(ui, st, &[It::StepBack]);
+        let x = ui.cursor().min.x;
+        cursor_items(ui, p, &mut st.sim);
+        st.w_play = ui.cursor().min.x - x - gap;
+        draw(ui, st, &[It::StepOn]);
+        ui.separator();
+        if draw(ui, st, &[It::SetInputs, It::Keys, It::Inputs]) && has.iter().any(|i| matches!(i, It::Wave | It::Serial | It::Force | It::AllParts) && !hidden.contains(i)) { ui.separator(); }
+        draw(ui, st, &[It::Wave, It::Serial, It::Force, It::AllParts]);
+        if !hidden.is_empty() {
+            let more = st.sim.more;
+            if crate::wave::wave_bar::icon_btn(ui, p, Icon::More, more, true, false, "More controls", "The controls that do not fit in this row").clicked() { st.sim.more = !more; }
+        }
+    });
+    out.run |= ran.run;
+    if hidden.is_empty() { st.sim.more = false; }
+    if st.sim.more { ui.horizontal_wrapped(|ui| for i in has.iter().filter(|i| hidden.contains(i)) { item(ui, p, st, map, proj, out, *i, true, ps2); }); }
+    // the measured widths ask for another choice: draw this frame again, so that the board is not drawn twice at two sizes
+    if hides(st) != hidden { ui.ctx().request_discard("board pane: controls measured"); }
+}
+
+/// One part of the control row; `named`: in the row of "...", with its name.
+fn item(ui: &mut Ui, p: &Palette, st: &mut State, map: Option<&BoardMap>, proj: &Project, out: &mut Out, it: It, named: bool, ps2: bool) {
+    use crate::wave::wave_bar::icon_btn;
+    let end = st.sim.replay.as_ref().map_or_else(|| st.sim.run_ns().unwrap_or(0), |r| r.end_ns);
+    match it {
+        It::Fit => fit_item(ui, p, st, named),
+        It::Engine => engine_switch(ui, p, &mut st.sim),
+        It::Settings => {
+            let sim = &mut st.sim;
+            let changed = sim.params.iter().filter(|x| !x.2.trim().is_empty()).count();
+            let tip = format!("Run settings: run length, the top's parameters, the button press length and the live options.\nNow: run length {}, {} of {} parameter(s) changed, button press {}, live refresh {}", sim.run_txt.trim(), changed, sim.params.len(), sim.press_txt.trim(),
+                              if sim.live_refresh == 0 { "Auto".to_string() } else { format!("{} per second", 1000 / sim.live_refresh) });
+            let b = if named { ui.button("Settings").on_hover_text(tip) } else { icon_btn(ui, p, Icon::Sliders, sim.show_settings || changed > 0, true, true, "Settings", &tip) };
+            if b.clicked() { sim.show_settings = !sim.show_settings; }
+            let mut open = sim.show_settings;
+            egui::Popup::from_response(&b).id(egui::Id::new("board_settings")).open_bool(&mut open).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| settings_panel(ui, p, sim, map, proj, !crate::web::WEB));
+            sim.show_settings = open;
+        }
+        It::StepBack => {
+            if icon_btn(ui, p, Icon::ToStart, false, true, false, "Start", "Cursor to the start of the run").clicked() { st.sim.cursor_ns = 0; st.sim.playing = false; }
+            if icon_btn(ui, p, Icon::StepPrev, false, true, false, "Previous change", "Previous change of an output").clicked() { st.sim.step(false); st.sim.playing = false; }
+        }
+        It::StepOn => {
+            if icon_btn(ui, p, Icon::StepNext, false, true, false, "Next change", "Next change of an output").clicked() { st.sim.step(true); st.sim.playing = false; }
+            if icon_btn(ui, p, Icon::ToEnd, false, true, false, "End", "Cursor to the end of the run").clicked() { st.sim.cursor_ns = end; st.sim.playing = false; }
+        }
+        It::SetInputs => { ui.toggle_value(&mut st.sim.set_inputs, "Set inputs").on_hover_text("On: a click on a switch toggles it, a click on a button presses it, at the cursor time (kept in Inputs). Off: a click selects the part (Pin Assignment). With no inputs, switches and buttons stay at their idle level."); }
+        It::Keys => keys_item(ui, p, &mut st.sim, named, ps2),
+        It::Inputs => inputs_menu(ui, p, &mut st.sim),
+        It::Wave => {
+            let tip = format!("Open in Waveform: every signal of the board run in the Waveform tab over the Pmod strip's window (without the strip, {} around the cursor), at half a board clock while the window is short enough (the whole run would be resampled too coarsely to see fast edges)", fmt_ns(WAVE_WINDOW_NS));
+            if (if named { ui.button("Open in Waveform").on_hover_text(tip) } else { icon_btn(ui, p, Icon::Wave, false, true, false, "Open in Waveform", &tip) }).clicked() { st.sim.want_wave = true; }
+        }
+        It::Serial => {
+            let tip = "Serial Monitor (Simulation): the text sent to and received from the design on the USB-UART pins";
+            if (if named { ui.button("Serial").on_hover_text(tip) } else { icon_btn(ui, p, Icon::Doc, false, true, false, "Serial", tip) }).clicked() { out.open_serial = true; }
+        }
+        It::Force => {
+            let n = st.sim.forces.iter().filter(|r| r.on).count();
+            let name = if n > 0 { format!("Force ({n})") } else { "Force".to_string() };
+            let tip = "Force: show or hide the Force row, which holds any signal of the design (a register, a wire inside an instance, an input with no board pin) at a value during a Live run, and releases it. Icarus only.";
+            if named { ui.toggle_value(&mut st.sim.show_force, name).on_hover_text(tip); }
+            else if icon_btn(ui, p, Icon::Pin, st.sim.show_force || n > 0, true, false, &name, tip).clicked() { st.sim.show_force = !st.sim.show_force; }
+        }
+        // (not in the browser: the panel's parts are not simulated there)
+        It::AllParts => {
+            let tip = "All parts: the panel beside the board also lists the parts this design does not use, greyed out; each part's i button says what it is and how to use it. Saved for next time.";
+            let hit = if named { ui.toggle_value(&mut st.sim.all_parts, "All parts").on_hover_text(tip).changed() } else { let c = icon_btn(ui, p, Icon::Chip, st.sim.all_parts, true, false, "All parts", tip).clicked(); if c { st.sim.all_parts = !st.sim.all_parts; } c };
+            if hit { st.sim.live_cfg_changed = true; }
+        }
+    }
+}
+/// The board's buttons from the PC's keyboard, and where the arrow keys go when the design has the USB keyboard.
+fn keys_item(ui: &mut Ui, p: &Palette, sim: &mut Sim, named: bool, ps2: bool) {
+    let tip = "Keyboard: the PC's keys press the board's buttons while this pane is shown (not while you type in a text field): the arrow keys press the up, down, left and right buttons, Enter and Space the centre button (the board pack's arrow-keys part). In Live a button is down while its key is held; otherwise a key press records a button press at the cursor. With the USB keyboard (PS/2) in use, the other keys type on it. Saved for next time.";
+    let hit = if named { ui.toggle_value(&mut sim.keys, "Keyboard").on_hover_text(tip).changed() } else { let c = crate::wave::wave_bar::icon_btn(ui, p, Icon::Keys, sim.keys, true, false, "Keyboard", tip).clicked(); if c { sim.keys = !sim.keys; } c };
+    if hit { sim.live_cfg_changed = true; }
+    if sim.keys && ps2 {
+        egui::ComboBox::from_id_salt("arrows_to").width(96.0).selected_text(if sim.arrows_ps2 { "Arrows: PS/2" } else { "Arrows: buttons" }).show_ui(ui, |ui| {
+            if ui.selectable_value(&mut sim.arrows_ps2, false, "Arrows: buttons").changed() { sim.live_cfg_changed = true; }
+            if ui.selectable_value(&mut sim.arrows_ps2, true, "Arrows: PS/2").changed() { sim.live_cfg_changed = true; }
+        }).response.on_hover_text("Where the arrow keys, Enter and Space go: the board's buttons (BTNU, BTND, BTNL, BTNR, BTNC) or the USB keyboard (PS/2) as key codes. Saved for next time.");
+    }
+}
+/// Fit; its tooltip has the board's name and lists the parts that are not drawn.
+fn fit_item(ui: &mut Ui, p: &Palette, st: &mut State, named: bool) {
+    let full = st.pack.as_ref().map_or("Board".to_string(), |b| b.display_name());
     let mut tip = format!("{full}: own drawing of the board (from a photo of a real board, not to scale in every detail). Hover a part for its pin; click it (or a port bit in Pin Assignment) to select it. Wheel: zoom, drag: move, double-click: fit.");
     if let Some(l) = &st.layout {
         // one hidden shape per resource (D1): the parts are counted once, each with its resources
@@ -2574,52 +2922,34 @@ fn head_items(ui: &mut Ui, p: &Palette, st: &mut State, map: Option<&BoardMap>, 
         }
         if !hidden.is_empty() { tip.push_str(&format!("\n\n{} parts not visible on the front of the board, so not drawn:\n{}", hidden.len(), hidden.iter().map(|(l, r)| format!("{l}: {}", r.join(", "))).collect::<Vec<_>>().join("\n"))); }
     }
-    ui.label(RichText::new(name).strong()).on_hover_text(tip);
-    let fit_label = if (st.zoom - 1.0).abs() < 1e-3 { "Fit".to_string() } else { format!("Fit ({:.0} %)", st.zoom * 100.0) };
-    if ui.small_button(fit_label).on_hover_text("Fit the whole board in the pane (double-click the drawing does the same); the zoom is shown when it is not 100 %").clicked() { st.zoom = 1.0; st.pan = egui::Vec2::ZERO; }
-    if has_board { run_settings(ui, p, &mut st.sim, map, out); }
-    if uart && has_board && ui.small_button("Serial").on_hover_text("Show the Serial Monitor (Simulation): the text sent to and received from the design on the USB-UART pins").clicked() { out.open_serial = true; }
+    let zoomed = (st.zoom - 1.0).abs() > 1e-3;
+    let tip = format!("Fit: the whole board in the pane (double-click the drawing does the same). Zoom now {:.0} %.\n\n{tip}", st.zoom * 100.0);
+    let hit = if named { ui.button(if zoomed { format!("Fit ({:.0} %)", st.zoom * 100.0) } else { "Fit".to_string() }).on_hover_text(tip) } else { crate::wave::wave_bar::icon_btn(ui, p, Icon::Fit, zoomed, true, false, "Fit", &tip) }.clicked();
+    if hit { st.zoom = 1.0; st.pan = egui::Vec2::ZERO; }
 }
 
-/// The cursor controls: Start, previous change, Play, next change, End, the slider, the time and the play speed; then the click mode (with the
-/// press length while it is on). Beside the run settings in a wide pane, else a row of their own (`panel`).
-fn transport_items(ui: &mut Ui, _p: &Palette, sim: &mut Sim, ps2: bool) {
+/// Play or pause, the cursor and the speed (also in the Breadboard tab).
+pub fn cursor_items(ui: &mut Ui, p: &Palette, sim: &mut Sim) {
     let end = sim.replay.as_ref().map_or_else(|| sim.run_ns().unwrap_or(0), |r| r.end_ns);
-    {
-        if ui.small_button("|<").on_hover_text("Start").clicked() { sim.cursor_ns = 0; sim.playing = false; }
-        if ui.small_button("<").on_hover_text("Previous change of an output").clicked() { sim.step(false); sim.playing = false; }
-        let can_play = sim.replay.is_some();
-        let (ic, label) = if sim.playing { (Icon::Pause, "Pause") } else { (Icon::Play, "Replay") };
-        if icon_button(ui, _p, ic, _p.accent, label, None, can_play, "Replay the simulated result in slow motion (at the speed beside it); it does not simulate again. During a live run it plays up to the live end and waits there for more.") { if sim.cursor_ns >= end && !sim.live() { sim.cursor_ns = 0; } sim.playing = !sim.playing; if sim.playing { sim.follow = false; } }
-        if ui.small_button(">").on_hover_text("Next change of an output").clicked() { sim.step(true); sim.playing = false; }
-        if ui.small_button(">|").on_hover_text("End").clicked() { sim.cursor_ns = end; sim.playing = false; }
-        ui.spacing_mut().slider_width = 80.0;
-        let mut ms = sim.cursor_ns as f64 / 1e6;
-        if ui.add(egui::Slider::new(&mut ms, 0.0..=(end as f64 / 1e6).max(1e-6)).show_value(false)).changed() { sim.cursor_ns = (ms * 1e6).round() as u64; sim.playing = false; }
-        ui.label(RichText::new(fmt_ns_fixed(sim.cursor_ns)).monospace().small()).on_hover_text(format!("Cursor time; the run ends at {}", fmt_ns(end)));
-        egui::ComboBox::from_id_salt("board_speed").width(64.0).selected_text(format!("{}/s", fmt_ns(SPEEDS[sim.speed]))).show_ui(ui, |ui| {
-            for (i, s) in SPEEDS.iter().enumerate() { ui.selectable_value(&mut sim.speed, i, format!("{}/s", fmt_ns(*s))); }
-        }).response.on_hover_text("Play speed: simulated time per second");
-        if sim.replay.is_some() && sim.last.is_some() && ui.small_button("Open in Waveform").on_hover_text(format!("Show every signal of the board run in the Waveform tab over the Pmod strip's window (without the strip, {} around the cursor), at half a board clock while the window is short enough (the whole run would be resampled too coarsely to see fast edges)", fmt_ns(WAVE_WINDOW_NS))).clicked() { sim.want_wave = true; }
-        if sim.live() && ui.toggle_value(&mut sim.follow, "Follow").on_hover_text("Keep the cursor at the newest simulated time").changed() && sim.follow { sim.playing = false; }
-        if ui.toggle_value(&mut sim.keys, "Keyboard").on_hover_text("The keyboard presses the board's buttons while this pane is shown (not while you type in a text field): the arrow keys press the up, down, left and right buttons, Enter and Space the centre button (the board pack's arrow-keys part). In Live a button is down while its key is held; otherwise a key press records a button press at the cursor. With the USB keyboard (PS/2) in use, the other keys type on it. Saved for next time.").changed() { sim.live_cfg_changed = true; }
-        if sim.keys && ps2 {
-            egui::ComboBox::from_id_salt("arrows_to").width(96.0).selected_text(if sim.arrows_ps2 { "Arrows: PS/2" } else { "Arrows: buttons" }).show_ui(ui, |ui| {
-                if ui.selectable_value(&mut sim.arrows_ps2, false, "Arrows: buttons").changed() { sim.live_cfg_changed = true; }
-                if ui.selectable_value(&mut sim.arrows_ps2, true, "Arrows: PS/2").changed() { sim.live_cfg_changed = true; }
-            }).response.on_hover_text("Where the arrow keys, Enter and Space go: the board's buttons (BTNU, BTND, BTNL, BTNR, BTNC) or the USB keyboard (PS/2) as key codes. Saved for next time.");
-        }
-        // (not in the browser: the panel's parts are not simulated there)
-        if !crate::web::WEB && ui.toggle_value(&mut sim.all_parts, "All parts").on_hover_text("The panel beside the board also lists the parts this design does not use, greyed out; each part's i button says what it is and how to use it. Saved for next time.").changed() { sim.live_cfg_changed = true; }
-        ui.toggle_value(&mut sim.set_inputs, "Set inputs").on_hover_text("On: a click on a switch toggles it, a click on a button presses it, at the cursor time (kept in Inputs). Off: a click selects the part (Pin Assignment). With no inputs, switches and buttons stay at their idle level.");
-    }
+    let (ic, name) = if sim.playing { (Icon::Pause, "Pause") } else { (Icon::Play, "Replay") };
+    if crate::wave::wave_bar::icon_btn(ui, p, ic, sim.playing, sim.replay.is_some(), false, name, "Replay the simulated result at the speed beside it; it does not simulate again").clicked() { if sim.cursor_ns >= end && !sim.live() { sim.cursor_ns = 0; } sim.playing = !sim.playing; if sim.playing { sim.follow = false; } }
+    ui.spacing_mut().slider_width = 90.0;
+    let mut ms = sim.cursor_ns as f64 / 1e6;
+    if ui.add(egui::Slider::new(&mut ms, 0.0..=(end as f64 / 1e6).max(1e-6)).show_value(false)).changed() { sim.cursor_ns = (ms * 1e6).round() as u64; sim.playing = false; }
+    ui.label(RichText::new(fmt_ns_fixed(sim.cursor_ns)).monospace().small()).on_hover_text(format!("Cursor time; the run ends at {}", fmt_ns(end)));
+    speed_box(ui, sim);
+    if sim.live() && ui.toggle_value(&mut sim.follow, "Follow").on_hover_text("Keep the cursor at the newest simulated time").changed() && sim.follow { sim.playing = false; }
 }
-
-/// Live options beside Live and Stop: how often the picture of a live run is refreshed, and whether the simulator runs below normal priority.
+fn speed_box(ui: &mut Ui, sim: &mut Sim) {
+    egui::ComboBox::from_id_salt("board_speed").width(64.0).selected_text(format!("{}/s", fmt_ns(SPEEDS[sim.speed]))).show_ui(ui, |ui| {
+        for (i, s) in SPEEDS.iter().enumerate() { ui.selectable_value(&mut sim.speed, i, format!("{}/s", fmt_ns(*s))); }
+    }).response.on_hover_text("Play speed: simulated time per second");
+}
+/// Live options, folded in the settings: how often the picture of a live run is refreshed, and whether the simulator runs below normal priority.
 /// For slower PCs: fewer refreshes leave more of the PC to the simulation and to other programs.
 fn live_options(ui: &mut Ui, p: &Palette, sim: &mut Sim) {
     let every = sim.live_interval_ms();
-    ui.menu_button("Live options", |ui| {
+    egui::CollapsingHeader::new("Live options").id_salt("board_live_options").show(ui, |ui| {
         ui.label(RichText::new("Refresh the picture").strong());
         for (ms, name) in LIVE_REFRESH {
             let text = if ms == 0 { format!("Auto (now {} per second)", 1000 / every.max(1)) } else { name.to_string() };
@@ -2633,17 +2963,23 @@ fn live_options(ui: &mut Ui, p: &Palette, sim: &mut Sim) {
         let mut exact = !sim.wave_coarse;
         if ui.checkbox(&mut exact, "Exact waveform timing (Verilator)").on_hover_text("On: the outputs are recorded after every clock edge. Off: about every 4 clocks (every 8th evaluation, two a clock; and at once when an input changes), about 5 % faster. The design is simulated clock for clock either way; only the waveform's timing is coarser, and a pulse shorter than 4 clocks may not show in it. Applies from the next run.").changed() { sim.wave_coarse = !exact; sim.live_cfg_changed = true; }
         if ui.checkbox(&mut sim.pgo, crate::PGO_LABEL).on_hover_text("On: the next Verilator build of this design compiles it three times: once plainly, once to measure where the simulation spends its time (a short run with the inputs at rest), and once with that profile. The build takes about 43 s longer; the simulation then runs about 10 to 19 % faster (measured on the samples). Same results. Saved in the project (board_pgo).").changed() { sim.pgo_changed = true; }
-    }).response.on_hover_text(format!("How a live run uses this PC (now: {} refreshes per second{})", 1000 / every.max(1), if sim.live_low_prio { ", simulator at lower priority" } else { "" }));
+    }).header_response.on_hover_text(format!("How a live run uses this PC (now: {} refreshes per second{})", 1000 / every.max(1), if sim.live_low_prio { ", simulator at lower priority" } else { "" }));
 }
-/// The inputs of the timeline as a menu (oldest first; x removes one; "Clear all inputs"), its title counting them and the ones after the run
-/// length (not simulated, the testbench stops first). Shown in the first row after the run settings, only when there are inputs.
-fn inputs_menu(ui: &mut Ui, p: &Palette, sim: &mut Sim) {
+/// How many inputs a run gets: switches, buttons, texts, sensors, the microphone and the card.
+fn inputs_n(sim: &Sim) -> usize { inputs_count(sim).0 }
+/// The same, with the microphone's inputs and whether the card's source is set.
+fn inputs_count(sim: &Sim) -> (usize, usize, bool) {
     // the microphone (report 71): a WAV file is one item, the generator one per frequency setting
     let mic_n = match &sim.timeline.mic { boardsim::Mic::Silence => 0, boardsim::Mic::Wav { .. } => 1, boardsim::Mic::Synth { freq, .. } => freq.len().max(1) };
     // the microSD card (report 65 section 3.7): its source and type when chosen, and the insert and remove events
     let sd_set = sim.timeline.sd.as_ref().map_or(false, |c| c.src.is_some() || !c.hc);
     let sd_ev = sim.timeline.sd.as_ref().map_or(0, |c| c.inserted.len());
-    let n = sim.timeline.changes.len() + sim.sends.len() + sim.timeline.temp.len() + sim.timeline.tilt.len() + sim.timeline.ps2.len() + sim.timeline.gens.len() + mic_n + sd_set as usize + sd_ev + sim.timeline.xadc.len();
+    (sim.timeline.changes.len() + sim.sends.len() + sim.timeline.temp.len() + sim.timeline.tilt.len() + sim.timeline.ps2.len() + sim.timeline.gens.len() + mic_n + sd_set as usize + sd_ev + sim.timeline.xadc.len(), mic_n, sd_set)
+}
+/// The inputs of the timeline as a menu (oldest first; x removes one; "Clear all inputs"), its title counting them and the ones after the run
+/// length (not simulated, the testbench stops first). Shown in the first row after the run settings, only when there are inputs.
+fn inputs_menu(ui: &mut Ui, p: &Palette, sim: &mut Sim) {
+    let (n, mic_n, sd_set) = inputs_count(sim);
     if n == 0 { return; }
     let (mut del_temp, mut del_tilt, mut del_ps2, mut del_mic, mut del_gen, mut del_sd, mut del_sd_ev, mut del_xadc) = (None, None, None, None::<usize>, None, false, None, None);
     let run_end = sim.run_ns().unwrap_or(u64::MAX);
@@ -2854,12 +3190,8 @@ fn status_row(ui: &mut Ui, p: &Palette, st: &mut State, map: Option<&BoardMap>, 
         if !st.note.is_empty() { ui.label(RichText::new(&st.note).color(p.warn).small()); ui.separator(); }
         let _ = map;
         let sim = &st.sim;
-        let (text, color) = if let Some(j) = &sim.job {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(if j.live.is_some() { sim.live_interval_ms().max(250) } else { 250 }));
-            if j.live.is_some() { (format!("{}  Simulated {} in {:.0} s.", sim.status, fmt_ns(sim.replay.as_ref().map_or(0, |r| r.end_ns)), j.started.elapsed().as_secs_f64()), p.dim) }
-            else { (format!("{} {:.0} s of about {:.0} s{}", sim.status, j.started.elapsed().as_secs_f64(), j.est_s.max(1.0), sim.log.last().map_or(String::new(), |l| format!("  ({})", l.trim()))), p.dim) }
-        } else if !sim.status.is_empty() {
-            (sim.status.clone(), if sim.status.starts_with("The board simulation") || sim.status.starts_with("The Verilator build") { p.warn } else { p.dim })
+        let (text, color) = if let Some(t) = run_text(ui.ctx(), sim, p) { t
+        } else if let Some(t) = first_hint(sim).filter(|_| !sim.blocked) { (t, p.accent)
         } else if sel_text.is_empty() {
             ("Click a part to find its port bit; nothing is sent to a board.".to_string(), p.dim)
         } else {
@@ -2960,7 +3292,7 @@ pub fn strip_cols(edges: &[(u64, Bit4)], from: u64, to: u64, w: usize) -> (Bit4,
 }
 
 /// Wheel notches of this frame (a line is one, 40 points are one, a page four), as the board's zoom counts them.
-fn wheel_notches(i: &egui::InputState) -> f32 {
+pub fn wheel_notches(i: &egui::InputState) -> f32 {
     let raw: f32 = i.events.iter().map(|e| match e {
         egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta, .. } => delta.y * 40.0,
         egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Page, delta, .. } => delta.y * 160.0,
@@ -3172,11 +3504,40 @@ pub fn checks(st: &State, proj: &Project, map: Option<&BoardMap>) -> Vec<Check> 
     v
 }
 
-/// The banner at the top of the pane until the first run (U-1): what to press first, and that nothing goes to a board. It replaces the hint
-/// that was in the status row.
-fn banner(ui: &mut Ui, p: &Palette, sim: &Sim) {
-    if sim.ran_with.is_some() || sim.running() { return; }
-    let text = if sim.blocked { "Board Simulation cannot run yet: an Error below says why (click it to go there).".to_string() } else {
+/// The start of a frame, the same for this pane and the Breadboard tab (both show one run): the news of a run, the project's board, map and parameters.
+pub fn begin(st: &mut State, ctx: &egui::Context, proj: &Project, out: &mut Out) -> Option<BoardMap> {
+    if let Some((msgs, toast)) = st.sim.poll() { out.msgs = msgs; out.toast = Some(toast); }
+    st.sim.live_tick(ctx);
+    st.side.vga.poll(st.sim.running() && !st.sim.building(), st.sim.live());
+    st.load_for_part(&proj.part);
+    st.sim.load_params(proj);
+    // the project's folder (Reset flash and the file dialogs need it before the first run)
+    if !st.sim.running() && st.sim.proj_dir != proj.dir { st.sim.proj_dir = proj.dir.clone(); }
+    st.map_for(proj)
+}
+/// Play: the cursor moves by the chosen speed; in a live run it waits at the live end for more (it does not stop).
+pub fn advance(sim: &mut Sim, ctx: &egui::Context) {
+    if !sim.playing { return; }
+    let end = sim.replay.as_ref().map_or(0, |r| r.end_ns);
+    let dt = ctx.input(|i| i.stable_dt).min(0.1) as f64;
+    sim.cursor_ns = (sim.cursor_ns + (SPEEDS[sim.speed] as f64 * dt) as u64).min(end);
+    if sim.cursor_ns >= end && !sim.live() { sim.playing = false; } else { ctx.request_repaint(); }
+}
+/// What the run does or did, in one line; `None`: nothing to say yet.
+pub fn run_text(ctx: &egui::Context, sim: &Sim, p: &Palette) -> Option<(String, Color32)> {
+    if let Some(j) = &sim.job {
+        ctx.request_repaint_after(std::time::Duration::from_millis(if j.live.is_some() { sim.live_interval_ms().max(250) } else { 250 }));
+        Some(if j.live.is_some() { (format!("{}  Simulated {} in {:.0} s.", sim.status, fmt_ns(sim.replay.as_ref().map_or(0, |r| r.end_ns)), j.started.elapsed().as_secs_f64()), p.dim) }
+            else { (format!("{} {:.0} s of about {:.0} s{}", sim.status, j.started.elapsed().as_secs_f64(), j.est_s.max(1.0), sim.log.last().map_or(String::new(), |l| format!("  ({})", l.trim()))), p.dim) })
+    } else if !sim.status.is_empty() {
+        Some((sim.status.clone(), if sim.status.starts_with("The board simulation") || sim.status.starts_with("The Verilator build") { p.warn } else { p.dim }))
+    } else { None }
+}
+
+/// What to press first, and that nothing goes to a board (U-1): in the status row until the first run. A run that cannot start has it as a banner.
+fn first_hint(sim: &Sim) -> Option<String> {
+    if sim.ran_with.is_some() || sim.running() { return None; }
+    Some( if sim.blocked { "Board Simulation cannot run yet: an Error below says why (click it to go there).".to_string() } else {
         let vlt = sim.engine == boardsim::Engine::Verilator;
         match (&sim.vlt, vlt) {
             (_, false) if sim.netlist_cmp => "No simulation yet. Press Simulate: it runs the design in Icarus Verilog and, with Compare with netlist on, also synthesizes it with Yosys and compares the netlist's outputs. Nothing is sent to a board.".to_string(),
@@ -3185,7 +3546,10 @@ fn banner(ui: &mut Ui, p: &Palette, sim: &Sim) {
             (VltState::NoTools(_), true) => "Verilator is not available on this PC (hover Verilator for why): choose Icarus to simulate.".to_string(),
             _ => "No simulation yet. Press Build: Verilator compiles the design (about 10 s); then Simulate and Live run it. Nothing is sent to a board.".to_string(),
         }
-    };
+    })
+}
+fn banner(ui: &mut Ui, p: &Palette, sim: &Sim) {
+    let Some(text) = first_hint(sim) else { return };
     egui::Frame::new().fill(p.accent_soft).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.add(egui::Label::new(RichText::new(text).color(p.text)).wrap());
@@ -3193,7 +3557,7 @@ fn banner(ui: &mut Ui, p: &Palette, sim: &Sim) {
 }
 
 /// The check row under the banner (U-1): each Error (blocks the run) and Warning; a click goes to its cause (`Out::jump`).
-fn check_row(ui: &mut Ui, p: &Palette, items: &[Check], sim: &mut Sim, out: &mut Out) {
+pub fn check_row(ui: &mut Ui, p: &Palette, items: &[Check], sim: &mut Sim, out: &mut Out) {
     if items.is_empty() { return; }
     ui.horizontal_wrapped(|ui| {
         for c in items {
@@ -3206,77 +3570,105 @@ fn check_row(ui: &mut Ui, p: &Palette, items: &[Check], sim: &mut Sim, out: &mut
     });
 }
 
+/// Open in Waveform: the strip's window of the run (`rows`), without a strip a fixed length around the cursor.
+fn wave_request(st: &mut State, rows: &[StripRow], out: &mut Out) {
+    if !std::mem::take(&mut st.sim.want_wave) { return; }
+    let end = st.sim.replay.as_ref().map_or(0, |r| r.end_ns);
+    let (from, to) = if rows.is_empty() { let f = st.sim.cursor_ns.saturating_sub(WAVE_WINDOW_NS / 2).min(end.saturating_sub(WAVE_WINDOW_NS)); (f, f + WAVE_WINDOW_NS) }
+                     else { st.strip.window(st.sim.cursor_ns, end, st.sim.live() && st.sim.follow) };
+    match st.sim.wave_window(from, to) { Ok(w) => out.open_wave = Some(w), Err(e) => st.sim.status = e }
+}
+/// The pane with the breadboard: its control row, why a run is blocked, and the Force row. False: this frame is drawn again.
+pub fn head(ui: &mut Ui, p: &Palette, st: &mut State, map: Option<&BoardMap>, proj: &Project, out: &mut Out) -> bool {
+    st.sim.keyboard(ui.ctx(), map);
+    let uart = map.map_or(false, |m| boardsim::parts::has(m, "uart"));
+    let ps2 = map.map_or(false, |m| boardsim::parts::first(m, "ps2-hid").is_some());
+    controls(ui, p, st, map, proj, out, uart, ps2);
+    if ui.ctx().will_discard() { return false; }
+    wave_request(st, &[], out);
+    if st.sim.blocked { banner(ui, p, &st.sim); }
+    if st.sim.show_force { force_row(ui, p, &mut st.sim, proj); }
+    true
+}
+/// Show breadboard, Hide breadboard: true when it is pressed.
+pub fn bread_button(ui: &mut Ui, p: &Palette, shown: bool) -> bool {
+    icon_button(ui, p, Icon::Holes, p.accent, if shown { "Hide breadboard" } else { "Show breadboard" }, None, true,
+                "The breadboard beside the board: LEDs, buttons, displays and coloured wires on the board's pins. Simulate and Live run your design together with them.")
+}
+/// The board's own button or slide switch at a place of the drawing (board units), for the breadboard.
+pub fn button_at(layout: &Layout, x: f32, y: f32) -> Option<&LShape> {
+    layout.shapes.iter().filter(|s| matches!(s.kind.as_str(), "button" | "switch")).find(|s| touch_box(s).is_some_and(|(bx, by, w, h)| x >= bx && x <= bx + w && y >= by && y <= by + h))
+}
+/// Flip the switch, or press the button: the cap goes down, and the port on it gets the press at the cursor or, in a live run, now. What to say about it.
+pub fn press_button(st: &mut State, sh: &LShape, map: Option<&BoardMap>) -> String {
+    let (key, slide) = (touch_key(sh).unwrap_or_default(), sh.kind == "switch");
+    if !slide { st.touch.pos.insert(key.clone(), 1.0); st.touch.held = Some(key.clone()); }
+    let Some((m, b)) = sh.res.first().and_then(|r| map.and_then(|m| m.by_res(r).map(|b| (m, b)))) else {
+        if slide && !st.touch.loose_sw.remove(&key) { st.touch.loose_sw.insert(key); }
+        return format!("{}: no port of the design is on this {}", sh.label, if slide { "switch" } else { "button" });
+    };
+    let (t, w, idle) = (st.sim.input_time(), st.sim.press_ns(), boardsim::idle_level(m, &b.res));
+    if slide {
+        let up = !st.sim.timeline.level_at(&b.bit, t, idle);
+        return match st.sim.timeline.set(m, &b.res, t, up) {
+            Ok(()) => format!("{} {} at {}{}", sh.label, if up { "up" } else { "down" }, fmt_ns(t), if st.sim.live() { "" } else { ": noted as an input. Simulate shows what it does; Live lets you flip it while it runs." }),
+            Err(e) => e,
+        };
+    }
+    match st.sim.timeline.press(m, &b.res, t, w, idle) {
+        Ok(()) if st.sim.live() => format!("{} at {}", sh.label, fmt_ns(t)),
+        Ok(()) => format!("{} at {}: noted as an input. Simulate shows what it does; Live lets you press while it runs.", sh.label, fmt_ns(t)),
+        Err(e) => e,
+    }
+}
+
 impl State {
+    /// Can the project's board stand beside a breadboard (a Tang Nano by its pin rows, a Nexys A7 by its Pmod connectors)?
+    pub fn takes_bread(&self) -> bool { self.pack.as_ref().is_some_and(|b| b.breadboard) }
+    pub fn bread_shown(&self) -> bool { self.bread && self.takes_bread() }
     /// The pane was opened (Act::Board): outline the first runnable button for `FLASH_S`; no run starts (U-1).
     pub fn opened(&mut self) { self.sim.flash = Some(Instant::now()); }
+    /// The shell calls this in every frame, whichever views are shown: a live run goes on while its pane is hidden, and someone has to read its
+    /// waveform and delete its old VGA pictures (about 18 MB a second in Celox, measured 2027-01-01). Both calls limit themselves to their interval.
+    pub fn keep_live(&mut self, ctx: &egui::Context) {
+        if !self.sim.live() { return; }
+        self.sim.live_tick(ctx);
+        self.side.vga.poll(!self.sim.building(), true);
+    }
 }
 
 pub fn panel(ui: &mut Ui, p: &Palette, st: &mut State, proj: &Project) -> Out {
     let t0 = Instant::now();
     st.frames += 1;
     let mut out = Out::default();
-    if let Some((msgs, toast)) = st.sim.poll() { out.msgs = msgs; out.toast = Some(toast); }
-    st.sim.live_tick(ui.ctx());
-    st.side.vga.poll(st.sim.running() && !st.sim.building(), st.sim.live());
-    st.load_for_part(&proj.part);
-    st.sim.load_params(proj);
-    // the project's folder (Reset flash and the file dialogs need it before the first run)
-    if !st.sim.running() && st.sim.proj_dir != proj.dir { st.sim.proj_dir = proj.dir.clone(); }
-    let map = st.map_for(proj);
+    let map = begin(st, ui.ctx(), proj, &mut out);
     let (sel, _) = st.resolve(map.as_ref(), &proj.top);
     st.sel = sel;
     st.sim.keyboard(ui.ctx(), map.as_ref());
     st.sim.mouse(ui.ctx());
     // Play: the cursor moves by the chosen speed; in a live run it waits at the live end for more (it does not stop)
-    if st.sim.playing {
-        let end = st.sim.replay.as_ref().map_or(0, |r| r.end_ns);
-        let dt = ui.input(|i| i.stable_dt).min(0.1) as f64;
-        st.sim.cursor_ns = (st.sim.cursor_ns + (SPEEDS[st.sim.speed] as f64 * dt) as u64).min(end);
-        if st.sim.cursor_ns >= end && !st.sim.live() { st.sim.playing = false; } else { ui.ctx().request_repaint(); }
-    }
-    // row 1 (polish 2026-12-07): the board's name and the view, then the run settings, and in a wide pane the cursor controls beside them (else in
-    // a row of their own); the selection and the status are in one row under the drawing, the hints in tooltips, the serial text in its own pane
+    advance(&mut st.sim, ui.ctx());
+    // one row of controls (author 2026-12-31), the run settings in a pop-up; the selection, the status and the first hint are in one row under the
+    // drawing, the other hints in tooltips, the serial text in its own pane
     let items = checks(st, proj, map.as_ref());
     st.sim.blocked = items.iter().any(|c| c.error);
     let has_board = st.layout.is_some() && st.pack.is_some();
     let uart = map.as_ref().map_or(false, |m| boardsim::parts::has(m, "uart"));
     let ps2 = map.as_ref().map_or(false, |m| boardsim::parts::first(m, "ps2-hid").is_some());
-    let one_row = has_board && st.w_row1 > 0.0 && st.w_play > 0.0 && st.w_row1 + st.w_play + 16.0 <= ui.available_width();
-    if one_row {
-        ui.horizontal(|ui| {
-            let x0 = ui.min_rect().left();
-            head_items(ui, p, st, map.as_ref(), proj, &mut out, uart);
-            let x1 = ui.min_rect().right();
-            ui.separator();
-            let x2 = ui.cursor().min.x;
-            transport_items(ui, p, &mut st.sim, ps2);
-            let x3 = ui.min_rect().right();
-            st.w_row1 = x1 - x0; st.w_play = x3 - x2;
-        });
-    } else {
-        st.w_row1 = ui.horizontal_wrapped(|ui| { head_items(ui, p, st, map.as_ref(), proj, &mut out, uart); ui.min_rect().width() }).inner;
-        if !has_board {
-            banner(ui, p, &st.sim);
-            check_row(ui, p, &items, &mut st.sim, &mut out);
-            if !st.note.is_empty() { ui.label(RichText::new(&st.note).color(p.warn).small()); }
-            return out;
-        }
-        let first = st.w_play == 0.0;
-        st.w_play = ui.horizontal_wrapped(|ui| { transport_items(ui, p, &mut st.sim, ps2); ui.min_rect().width() }).inner;
-        // the first frame only measures the rows: when they fit on one row the board would be drawn twice at two sizes (and its static layer built twice)
-        if first && st.w_row1 + st.w_play + 16.0 <= ui.available_width() { ui.ctx().request_discard("board pane: rows measured"); return out; }
+    if has_board { controls(ui, p, st, map.as_ref(), proj, &mut out, uart, ps2); if ui.ctx().will_discard() { return out; } }
+    else {
+        // without a drawing there is nothing to press: only the reason of a design that cannot run is shown
+        ui.label(RichText::new(st.pack.as_ref().map_or("Board".to_string(), |b| b.title.trim().to_string())).strong());
+        if st.layout.is_some() || st.sim.blocked { banner(ui, p, &st.sim); }
+        check_row(ui, p, &items, &mut st.sim, &mut out);
+        if !st.note.is_empty() { ui.label(RichText::new(&st.note).color(p.warn).small()); }
+        return out;
     }
     // report 63 step B: the strip's rows (none: no strip); Open in Waveform takes its window
     let rows = map.as_ref().map_or(vec![], |m| strip_rows(m, st.sim.replay.as_ref()));
-    if std::mem::take(&mut st.sim.want_wave) {
-        let end = st.sim.replay.as_ref().map_or(0, |r| r.end_ns);
-        let (from, to) = if rows.is_empty() { let f = st.sim.cursor_ns.saturating_sub(WAVE_WINDOW_NS / 2).min(end.saturating_sub(WAVE_WINDOW_NS)); (f, f + WAVE_WINDOW_NS) }
-                         else { st.strip.window(st.sim.cursor_ns, end, st.sim.live() && st.sim.follow) };
-        match st.sim.wave_window(from, to) { Ok(w) => out.open_wave = Some(w), Err(e) => st.sim.status = e }
-    }
-    banner(ui, p, &st.sim);
+    wave_request(st, &rows, &mut out);
+    if st.sim.blocked { banner(ui, p, &st.sim); }
     check_row(ui, p, &items, &mut st.sim, &mut out);
-    if has_board && st.sim.show_settings { settings_row(ui, p, &mut st.sim, map.as_ref(), proj); }
     if has_board && st.sim.show_force { force_row(ui, p, &mut st.sim, proj); }
     let (Some(layout), Some(pack)) = (st.layout.clone(), st.pack.clone()) else { return out; };
     // what the dynamic layer shows: the run at the cursor, else idle or demo values; the inputs come from the timeline
@@ -3301,8 +3693,8 @@ pub fn panel(ui: &mut Ui, p: &Palette, st: &mut State, proj: &Project) -> Out {
     // (two columns of it when the pane is short and wide)
     let sw = crate::ui_sensors::SIDE_W;
     let cols = if whole.height() < 560.0 && whole.width() >= 2.0 * sw + 400.0 { 2 } else { 1 };
-    // (not in the browser: its parts are not simulated there, boardsim::basic)
-    let side_rect = (!crate::web::WEB && map.as_ref().map_or(false, |m| st.sim.all_parts || crate::ui_sensors::wanted(m)) && whole.width() >= 2.4 * sw)
+    // (in the browser only for the VGA monitor: the other parts are not simulated there, boardsim::basic)
+    let side_rect = (map.as_ref().map_or(false, |m| !crate::web::WEB && st.sim.all_parts || crate::ui_sensors::wanted(m)) && whole.width() >= 2.4 * sw)
         .then(|| Rect::from_min_max(pos2(whole.right() - sw * cols as f32, whole.top()), whole.max));
     st.side_shown = side_rect.is_some();
     let rect = match side_rect { Some(sr) => Rect::from_min_max(whole.min, pos2(sr.left() - 4.0, whole.bottom())), None => whole };
@@ -3492,6 +3884,11 @@ pub fn panel(ui: &mut Ui, p: &Palette, st: &mut State, proj: &Project) -> Out {
     }
     st.stats.dynamic_shapes = pt.out.len();
     painter.extend(pt.out);
+    // in the corner of the drawing, where the row of the breadboard begins when it is shown: the control row above keeps its room
+    if st.takes_bread() {
+        let mut c = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(rect.min + vec2(4.0, 2.0), vec2(200.0, 28.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        if bread_button(&mut c, p, false) { out.bread = true; }
+    }
     st.shown = shown;
     if let (Some(sr), Some(m)) = (side_rect, map.as_ref()) {
         ui.painter().rect_filled(sr, CornerRadius::same(4), p.panel);
@@ -3741,6 +4138,13 @@ mod tests {
         assert_eq!(live_speed_text(1.5e9), "simulated 1.5 s per second");
     }
 
+    #[test]
+    fn the_live_hint_names_only_what_the_board_has() {
+        let f = |id| live_hint(&BoardPack::builtin(id).unwrap());
+        assert!(f("nexys_a7_100").contains("Change the temperature, the tilt, the switches or the buttons (Set"));
+        assert!(f("tang_nano_9k").contains("Change the buttons (Set"));
+    }
+
     /// Live options: Auto refresh follows the frame cost (at most LIVE_AUTO_SHARE of one core); a chosen rate is kept; the hooks set both
     /// options and ask the shell to save them.
     #[test]
@@ -3758,6 +4162,25 @@ mod tests {
         assert!(!s.fast && !s.test_cmd("fast=on", None) && s.fast && s.live_cfg_changed);
         assert!(!s.test_cmd("refresh=auto", None));
         assert_eq!(s.live_interval_ms(), 1000);
+    }
+
+    /// A live run whose pane is hidden (only the shell's `keep_live` runs): its waveform is read, its old VGA pictures are deleted, the next frame is asked for.
+    #[test]
+    fn a_hidden_live_run_is_still_read_and_keeps_few_pictures() {
+        let d = std::env::temp_dir().join(format!("similera-hidden-live-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+        let (proj, mut st) = (led4(), State::default()); let map = boardsim::map(&proj, &BoardPack::builtin("nexys_a7_100").unwrap()); let ctx = egui::Context::default();
+        let index = (0..5).map(|n| { std::fs::write(boardsim::vga_file(&d, n), "x").unwrap(); format!("frame {n} {} 0\n", 1000 * n) }).collect::<String>(); std::fs::write(d.join(boardsim::VGA_INDEX), index).unwrap();
+        let vcd = d.join("board.vcd"); std::fs::write(&vcd, "$timescale 1ps $end\n$scope module similera_board_tb $end\n$var wire 4 ! led [3:0] $end\n$upscope $end\n$enddefinitions $end\n#0\nb0 !\n#5000000\nb1 !\n#9000000\n").unwrap();
+        st.side.vga.reset(Some(d.clone())); st.side.vga.keep_bytes = 2 * 480 * (3 * 640 + 1);
+        st.keep_live(&ctx); assert!(st.sim.replay.is_none() && boardsim::vga_file(&d, 0).exists(), "nothing to do without a live run");
+        let fields = boardsim::live_fields(&map); let (_tx, rx) = std::sync::mpsc::channel();
+        let live = LiveJob { ctl: d.join("ctl.txt"), vcd, map, fields, seq: 1, sent: String::new(), read_at: None, gens: vec![], off: 0, buf: vec![], rd: None, force_paths: vec![], force_file: d.join("force.txt"), force_seq: 0, force_sent: String::new(), speed0: None, rate: None, head: vec![] };
+        st.sim.job = Some(SimJob { rx, cancel: Default::default(), started: Instant::now(), est_s: 0.0, live: Some(live), build: false });
+        let out = ctx.run_ui(Default::default(), |ui| st.keep_live(ui.ctx()));
+        assert_eq!(st.sim.replay.as_ref().map(|r| r.end_ns), Some(5000), "the VCD up to its last whole time");
+        assert_eq!((0..5).filter(|n| boardsim::vga_file(&d, *n).exists()).collect::<Vec<_>>(), [3, 4]);
+        assert!(out.viewport_output.values().any(|v| v.repaint_delay <= std::time::Duration::from_secs(1)), "the next frame is asked for");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// A project with no sources on `part` (the pane only needs the part).
@@ -3884,7 +4307,7 @@ mod tests {
 
     /// Screen position (points) of the centre of the hover box of resource `id`, from the last frame's view.
     fn screen_of(st: &State, id: &str) -> Pos2 {
-        let l = Layout::builtin("nexys_a7_100").unwrap();
+        let l = st.layout.clone().unwrap();
         let (x, y, w, h) = hit_box(l.shapes_of(id)[0]).unwrap();
         let (ox, oy, s) = st.view;
         pos2(ox + (x + w / 2.0 + PAD) * s, oy + (y + h / 2.0 + PAD) * s)
@@ -3982,6 +4405,79 @@ mod tests {
 
     /// GS-21 acceptance 1 and 5: led4 with its XDC, the replay of a 0.9 s run: the picture's LD0 to LD3 equal the VCD's samples of `led` at five
     /// cursor times (read with the VCD reader, independently of the replay), count 0, 1, 2, 3, 5, and carry the stamp "Simulation, not the board".
+    /// Phase 5 of 2.0.0-alpha: the Tang Nano 9K is drawn, its LEDs light when they are driven low, its buttons go down where they are drawn, and
+    /// its names stay readable in a small pane (hidden, never smeared).
+    #[test]
+    fn the_tang_nano_shows_a_run_and_takes_the_buttons() {
+        use similera_core::project::{Doc, Kind};
+        let doc = |name: &str, kind, text: &str| Doc { name: name.into(), path: name.into(), lang: if kind == Kind::Constraint { similera_core::lang::Lang::Xdc } else { similera_core::lang::Lang::Verilog }, kind, text: text.into(), saved: text.into() };
+        let mut proj = proj_of("GW1NR-LV9QN88PC6/I5");
+        proj.top = "mini_tang_top".into();
+        proj.docs = vec![doc("top.v", Kind::Design, "module mini_tang_top(input clk, input btn_s1, input btn_s2, output [5:0] led);\nassign led = {4'b1111, btn_s2, btn_s1};\nendmodule\n"),
+            doc("mini_tang.cst", Kind::Constraint, include_str!("../../core/examples/tang_nano_9k/mini-cpu/mini_tang.cst"))];
+        let ctx = egui::Context::default();
+        let mut st = State::default();
+        frame2(&ctx, &mut st, None, &mut proj, vec![]);
+        let l = st.layout.as_ref().expect("the board has a drawing").clone();
+        assert!(st.stats.static_shapes > 600, "{}", st.stats.static_shapes);
+        // low = lit
+        let m = boardsim::map(&proj, st.pack.as_ref().unwrap());
+        let vcd = "$timescale 1ps $end\n$scope module similera_board_tb $end\n$var wire 6 ! led [5:0] $end\n$upscope $end\n$enddefinitions $end\n#0\nb111111 !\n#500000\nb110101 !\n#900000\nb11111x !\n";
+        let r = Replay::from_text(m, vcd, 1000).unwrap();
+        let pal = crate::theme::palette(true);
+        let lit = |t| picture(&r, &l, t, 1000, 0.05, &pal);
+        assert!(lit(100).lit.is_empty());
+        assert_eq!(lit(600).lit.iter().map(|s| s.as_str()).collect::<Vec<_>>(), ["led1", "led3"]);
+        assert_eq!((lit(950).led_x.len(), lit(950).lit.len()), (1, 0), "an unknown value is not shown as light");
+        // the button under the pointer goes down, and only that one
+        st.sim.set_inputs = true;
+        let at = screen_of(&st, "btn_s1");
+        let press = egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE };
+        frame2(&ctx, &mut st, None, &mut proj, vec![egui::Event::PointerMoved(at)]);
+        frame2(&ctx, &mut st, None, &mut proj, vec![press]);
+        assert_eq!(st.touch.held.as_deref(), Some("btn_s1"));
+        for id in ["led0", "btn_s2", "clk", "p25", "p47", "uart_tx"] { assert!(l.shapes_of(id).iter().all(|s| hit_box(s).is_some()), "{id} can be pointed at"); }
+        assert_eq!(led_col(l.shapes_of("led0")[0]), LED_ORANGE);
+    }
+    /// Phase 8: the pictures of the Tang Nano 20K, 4K and 1K show a run: LEDs lit at the board's own level, the three colours in one LED, a button
+    /// that reads 1 (20K) or 0 (4K, 1K) while pressed goes down where it is drawn.
+    #[test]
+    fn the_other_tang_nano_boards_show_a_run_and_take_the_buttons() {
+        use similera_core::project::{Doc, Kind};
+        let doc = |name: &str, kind, text: &str| Doc { name: name.into(), path: name.into(), lang: if kind == Kind::Constraint { similera_core::lang::Lang::Xdc } else { similera_core::lang::Lang::Verilog }, kind, text: text.into(), saved: text.into() };
+        let pal = crate::theme::palette(true);
+        for (part, top, v, cst, sig, dark, lit_v, ids, btn) in [
+            ("GW2AR-LV18QN88C8/I7", "t", "module t(input clk, input btn_s1, input btn_s2, output [5:0] led);\nassign led = {4'b1111, ~btn_s2, ~btn_s1};\nendmodule\n", include_str!("../../core/examples/tang_nano_20k/mini-cpu/mini_tang.cst"), "6 ! led [5:0]", "b111111 !", "b110101 !", vec!["led1", "led3"], "btn_s1"),
+            ("GW1NSR-LV4CQN48PC6/I5", "NAME", "module NAME(input clk, input btn_s1, input btn_s2, output led);\nassign led = ~btn_s1;\nendmodule\n", include_str!("../../core/examples/tang_nano_4k/blink/NAME.cst"), "1 ! led", "0!", "1!", vec!["led0"], "btn_s2"),
+            ("GW1NZ-LV1QN48C6/I5", "NAME", "module NAME(input clk, output led_r, output led_g, output led_b);\nassign {led_r, led_g, led_b} = 3'b111;\nendmodule\n", include_str!("../../core/examples/tang_nano_1k/rgb3/NAME.cst"), "1 ! led_g", "1!", "0!", vec!["led_g"], "btn_a"),
+        ] {
+            let mut proj = proj_of(part);
+            proj.top = top.into();
+            proj.docs = vec![doc("top.v", Kind::Design, v), doc("t.cst", Kind::Constraint, cst)];
+            let ctx = egui::Context::default();
+            let mut st = State::default();
+            frame2(&ctx, &mut st, None, &mut proj, vec![]);
+            let l = st.layout.as_ref().expect("the board has a drawing").clone();
+            assert!(st.stats.static_shapes > 400, "{part}: {}", st.stats.static_shapes);
+            let m = boardsim::map(&proj, st.pack.as_ref().unwrap());
+            let vcd = format!("$timescale 1ps $end\n$scope module similera_board_tb $end\n$var wire {sig} $end\n$upscope $end\n$enddefinitions $end\n#0\n{dark}\n#500000\n{lit_v}\n#900000\n{dark}\n");
+            let r = Replay::from_text(m, &vcd, 1000).unwrap();
+            let pic = |t| picture(&r, &l, t, 1000, 0.05, &pal);
+            if part.starts_with("GW1NZ") {
+                assert_ne!(format!("{:?}", pic(600).rgb), format!("{:?}", pic(100).rgb), "the colour LED changes");
+            } else {
+                assert!(pic(100).lit.is_empty(), "{part}");
+                assert_eq!(pic(600).lit.iter().map(|s| s.as_str()).collect::<Vec<_>>(), ids, "{part}");
+            }
+            for id in ids.iter().chain([&btn]) { assert!(l.shapes_of(id).iter().all(|s| hit_box(s).is_some()), "{part}: {id} can be pointed at"); }
+            if part.starts_with("GW1NZ") { continue; } // its buttons are not used by the example
+            st.sim.set_inputs = true;
+            let at = screen_of(&st, btn);
+            frame2(&ctx, &mut st, None, &mut proj, vec![egui::Event::PointerMoved(at)]);
+            frame2(&ctx, &mut st, None, &mut proj, vec![egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }]);
+            assert_eq!(st.touch.held.as_deref(), Some(btn), "{part}");
+        }
+    }
     #[test]
     fn gs21_acceptance_1_and_5_led4_picture_equals_the_vcd_at_five_cursor_times() {
         let mut proj = led4();
@@ -4550,7 +5046,7 @@ mod tests {
         let (s, open1) = board(&mut st, &proj);
         let (_, open2) = board(&mut st, &proj);
         assert!(!open1 && !open2, "the pane does not open the monitor itself (the shell shows it with Board Simulation)");
-        assert!(has_text(&s, "8N1").is_none() && has_text(&s, "Serial").is_some(), "the board pane has a Serial button, not the serial row");
+        assert!(row_nodes(&ctx, &mut st, &proj, 1500.0).iter().any(|x| x.0 == "Serial"), "the board pane has a Serial button, not the serial row");
         let (s, _) = frame_serial(&ctx, &mut st, &proj, 500.0);
         assert!(has_text(&s, "8N1").is_some() && has_text(&s, "Nothing yet").is_some());
         load_replay(&mut st, &proj, "uart-hi-700us.vcd", 700_000);
@@ -4610,26 +5106,63 @@ mod tests {
         assert!(s.can_run() && !s.vlt_check_due());
     }
 
-    /// In a wide pane the cursor controls sit beside the run settings (one row); in a narrow one they get a row of their own.
-    #[test]
-    fn a_wide_pane_puts_play_beside_the_run_settings() {
-        for (w, one) in [(1900.0, true), (640.0, false)] {
-            let ctx = egui::Context::default();
-            let mut st = State::default();
-            let proj = uart_hi();
-            let p = crate::theme::palette(true);
-            let mut shapes = vec![];
-            for _ in 0..3 {
-                let mut input = egui::RawInput::default();
-                input.screen_rect = Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(w, 800.0)));
-                let mut out = ctx.run_ui(input, |ui| { let _ = panel(ui, &p, &mut st, &proj); });
-                out.textures_delta.clear();
-                shapes = out.shapes;
-            }
-            let (run, play) = (text_at(&shapes, "Simulate").expect("Simulate"), text_at(&shapes, "Replay").expect("Replay"));
-            assert_eq!((run.y - play.y).abs() < 4.0, one, "width {w}: Run at {run:?}, Play at {play:?}");
-            assert!(play.x > run.x || !one);
+    /// The names of the controls that can be clicked or typed in, with their places, after the row has settled at this width.
+    fn row_nodes(ctx: &egui::Context, st: &mut State, proj: &Project, w: f32) -> Vec<(String, Rect)> {
+        ctx.enable_accesskit();
+        let p = crate::theme::palette(true);
+        let mut v = vec![];
+        for _ in 0..4 {
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(w, 800.0))), ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| { let _ = panel(ui, &p, st, proj); });
+            out.textures_delta.clear();
+            v = out.platform_output.accesskit_update.map(|u| u.nodes.iter().filter_map(|(_, n)| { let b = n.bounds()?; n.label().or(n.value()).map(|l| (l.to_string(), Rect::from_min_max(pos2(b.x0 as f32, b.y0 as f32), pos2(b.x1 as f32, b.y1 as f32)))) }).collect()).unwrap_or(v);
         }
+        v
+    }
+
+    /// Author 2026-12-31: one row of controls at every width; what does not fit is behind "...", and every control is in the row or there.
+    #[test]
+    fn the_controls_take_one_row_and_the_rest_is_behind_more() {
+        const ALL: [&str; 13] = ["Fit", "Icarus", "Simulate", "Live", "Settings", "Start", "Previous change", "Next change", "End", "Set inputs", "Keyboard", "Serial", "Force"];
+        let proj = uart_hi();
+        for w in [1900.0, 1398.0, 1170.0, 800.0, 530.0] {
+            let (ctx, mut st) = (egui::Context::default(), State::default());
+            let find = |v: &[(String, Rect)], n: &str| v.iter().find(|x| x.0 == n).map(|x| x.1);
+            let v = row_nodes(&ctx, &mut st, &proj, w);
+            let row = find(&v, "Simulate").expect("Simulate");
+            for n in ALL { if let Some(r) = find(&v, n) { assert!((r.center().y - row.center().y).abs() < 6.0 && r.right() <= w, "{n} is not in the row at {w}: {r:?} {row:?}"); } }
+            for n in ["Simulate", "Live", "Replay"] { assert!(find(&v, n).is_some(), "{n} is always in the row ({w})"); }
+            if w > 1100.0 { for n in ["Icarus", "Settings", "Start", "Next change", "Set inputs"] { assert!(find(&v, n).is_some(), "{n} is in the row at {w}: {v:?}"); } }
+            assert_eq!(find(&v, "More controls").is_none(), w > 1390.0, "the ... button at {w}");
+            assert!(find(&v, "Run for").is_none(), "the settings are closed");
+            st.sim.more = true;
+            let v = row_nodes(&ctx, &mut st, &proj, w);
+            for n in ALL { assert!(find(&v, n).is_some(), "{n} cannot be reached at {w}"); }
+        }
+    }
+
+    /// The Settings pop-up opens from the ribbon's command also when its button is behind "...", and it stays until a click outside it.
+    #[test]
+    fn the_settings_open_in_a_popup() {
+        let proj = uart_hi();
+        for w in [1398.0, 530.0] {
+            let (ctx, mut st) = (egui::Context::default(), State::default());
+            row_nodes(&ctx, &mut st, &proj, w);
+            let _ = board_cmd(&mut st, BoardCmd::RunSettings);
+            let v = row_nodes(&ctx, &mut st, &proj, w);
+            for n in ["Run for", "Button press", "Live options"] { assert!(v.iter().any(|x| x.0 == n && x.1.right() <= w), "{n} at {w}: {v:?}"); }
+            assert!(st.sim.show_settings);
+        }
+    }
+
+    #[test]
+    fn a_run_that_starts_pushes_no_button_out_of_the_row() {
+        let has = [It::Fit, It::Engine, It::Settings, It::StepBack, It::StepOn, It::SetInputs, It::Keys];
+        let (w, gap) = (It::START_W, 8.0);
+        assert!(row_hides(&has, &w, 500.0, 2000.0, gap).is_empty());
+        assert_eq!(row_hides(&has, &w, 640.0, 1200.0, gap), [It::Fit, It::Keys], "the least important ones leave, with room for the ... button");
+        assert!(!row_hides(&has, &w, 640.0, 800.0, gap).contains(&It::SetInputs), "Set inputs leaves last");
+        assert_eq!(row_hides(&has, &w, 640.0, 300.0, gap).len(), has.len());
     }
 
     /// Text sent at the cursor is checked against the map, joins the inputs line and the stimulus (8N1 frames on `uart_txd_in`), and makes the
@@ -4790,7 +5323,6 @@ mod tests {
         let mut st = State::default();
         let (_, shapes) = run(&mut st, true, vec2(1200.0, 900.0), 1.0, 3);
         assert_eq!(st.pack.as_ref().map(|b| b.display_name()).as_deref(), Some("Nexys A7-100T (Digilent)"));
-        assert!(has_text(&shapes, "Nexys A7-100T").is_some(), "the first row names the board (the maker is in its tooltip)");
         assert!(st.stats.static_shapes > 900, "{:?}", st.stats);
         assert!(st.stats.dynamic_shapes >= 16 * 2 + 8 * 8, "{:?}", st.stats);
         assert_eq!(st.stats.builds, 1, "the static layer is built once for three equal frames");
@@ -5091,7 +5623,6 @@ mod tests {
         let mut p = led4();
         let s = frames(&ctx, &mut st, &mut p, 3);
         assert!(has_text(&s, "No simulation yet. Press Simulate").is_some(), "the banner before a run");
-        assert!(has_text(&s, "Click a part to find its port bit").is_some(), "the status row keeps the click hint");
         assert!(!st.sim.blocked);
         st.sim.netlist_cmp = true;
         let s = frames(&ctx, &mut st, &mut p, 2);
@@ -5099,6 +5630,7 @@ mod tests {
         st.sim.ran_with = Some(st.sim.ran_key());
         let s = frames(&ctx, &mut st, &mut p, 2);
         assert!(has_text(&s, "No simulation yet").is_none(), "no banner after a run");
+        assert!(has_text(&s, "Click a part to find its port bit").is_some(), "the status row has the click hint then");
     }
 
     #[test]

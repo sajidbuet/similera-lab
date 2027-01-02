@@ -87,6 +87,12 @@ pub struct FlowReq {
     /// a board simulation run instead of the steps (author 2026-12-23: batch runs of the basic parts, `boardsim::basic`)
     #[serde(default)]
     pub board: Option<BoardReq>,
+    /// compare the truth table of the project's breadboard with its Verilog instead of the steps (`breadboard::compare`)
+    #[serde(default)]
+    pub breadboard: bool,
+    /// make the truth table of this module instead of the steps (`truth::run`)
+    #[serde(default)]
+    pub truth: Option<String>,
 }
 
 /// A batch board simulation in the Worker (`boardsim::run` with `RunOpts::basic`, Icarus): the stimulus of the switches and buttons, the run
@@ -241,6 +247,12 @@ pub struct FlowResp {
     /// the answer to a board simulation (`FlowReq::board`)
     #[serde(default)]
     pub board: Option<BoardResult>,
+    /// the answer to a comparison (`FlowReq::breadboard`)
+    #[serde(default)]
+    pub breadboard: Option<Result<crate::breadboard::compare::Compared, String>>,
+    /// the answer to a truth table (`FlowReq::truth`)
+    #[serde(default)]
+    pub truth: Option<Result<crate::truth::Truth, String>>,
 }
 
 const MAGIC: &[u8; 8] = b"SIMFILE1";
@@ -364,10 +376,25 @@ pub fn serve(req: &FlowReq, files: &[(String, Vec<u8>)], tools: &crate::bundle::
             Event::Line { tool: "flow".into(), sev: flow::Sev::Error, text: format!("cannot store the project files in the simulation worker: {e}"), promote: true, loc: None },
             Event::Done { ok: false },
         ];
-        return (FlowResp { ok: false, events, removed: vec![], board: None }, pack(&[]));
+        return (FlowResp { ok: false, events, removed: vec![], board: None, breadboard: None, truth: None }, pack(&[]));
     }
     let before = tree(Path::new(&req.dir));
+    let mut breadboard = None;
+    let mut truth = None;
     let (events, board) = match &req.board {
+        None if req.truth.is_some() => {
+            let r = crate::project::Project::load(Path::new(&req.dir)).and_then(|p| crate::truth::run(&p, req.truth.as_deref().unwrap_or(""), tools));
+            let ok = r.is_ok();
+            truth = Some(r);
+            (vec![Event::Done { ok }], None)
+        }
+        None if req.breadboard => {
+            let dir = Path::new(&req.dir);
+            let r = crate::project::Project::load(dir).and_then(|p| match crate::breadboard::Doc::load(dir) { Some(d) => crate::breadboard::compare::compare(&d?, &p, tools), None => Err("the project has no breadboard".into()) });
+            let ok = r.is_ok();
+            breadboard = Some(r);
+            (vec![Event::Done { ok }], None)
+        }
         Some(b) => {
             let r = run_board(&req.dir, b, tools);
             (vec![Event::Done { ok: r.error.is_none() && r.exit == 0 }], Some(r))
@@ -377,7 +404,7 @@ pub fn serve(req: &FlowReq, files: &[(String, Vec<u8>)], tools: &crate::bundle::
     let ok = matches!(events.last(), Some(Event::Done { ok: true }));
     let after = tree(Path::new(&req.dir));
     let (changed, removed) = changes(&before, &after);
-    (FlowResp { ok, events, removed, board }, pack(&changed))
+    (FlowResp { ok, events, removed, board, breadboard, truth }, pack(&changed))
 }
 
 thread_local! {
@@ -503,6 +530,33 @@ mod tests {
         assert!(resp.ok && b.error.is_none() && b.exit == 0, "{:?}\n{:?}", b.error, b.log);
         assert!(b.end_values.contains(&("led".to_string(), "1000000011010".to_string())), "{:?}", b.end_values);
         assert!(unpack(&pk).unwrap().iter().any(|(p, _)| p.ends_with("/build/board.vcd")), "the VCD comes back");
+        let _ = crate::fsx::remove_dir_all(&work);
+    }
+
+    /// The Worker side of the comparison of a breadboard with the Verilog, and its answer as JSON.
+    #[test]
+    fn a_breadboard_is_compared() {
+        let Ok(bd) = std::env::var("SIMILERA_BUNDLE") else { println!("skipped: SIMILERA_BUNDLE not set"); return };
+        let tools = crate::bundle::Tools::from_bundle(Path::new(&bd));
+        if !crate::fsx::is_file(&tools.iverilog) { println!("skipped: no iverilog in {bd}"); return; }
+        let work = crate::plat::temp_dir().join(format!("similera-webproto-bb-{}", std::process::id()));
+        let _ = crate::fsx::remove_dir_all(&work);
+        let mut s = crate::newproject::NewSpec::new(work.clone(), "adder");
+        s.starter = crate::newproject::Starter::Example("fulladder".into());
+        crate::newproject::create(&s).unwrap();
+        let files: Vec<(String, Vec<u8>)> = tree(&work).into_iter().collect();
+        let req = FlowReq { dir: slash(&work), breadboard: true, ..Default::default() };
+        let (resp, _) = serve(&req, &files, &tools);
+        assert!(resp.ok, "{:?}", resp.breadboard);
+        let resp: FlowResp = serde_json::from_str(&serde_json::to_string(&resp).unwrap()).unwrap();
+        let c = resp.breadboard.unwrap().unwrap();
+        assert_eq!((c.table.rows.len(), c.wrong()), (8, vec![]));
+        // the truth table of the same module, as JSON and back
+        let (resp, _) = serve(&FlowReq { dir: slash(&work), truth: Some(c.module.clone()), ..Default::default() }, &files, &tools);
+        let resp: FlowResp = serde_json::from_str(&serde_json::to_string(&resp).unwrap()).unwrap();
+        assert_eq!(resp.truth.unwrap().unwrap().rows.len(), 8);
+        let (resp, _) = serve(&req, &files.iter().filter(|f| !f.0.ends_with("breadboard.json")).cloned().collect::<Vec<_>>(), &tools);
+        assert!(!resp.ok && resp.breadboard.unwrap().unwrap_err().contains("no breadboard"));
         let _ = crate::fsx::remove_dir_all(&work);
     }
 

@@ -139,7 +139,7 @@ $cb = Find-ElC '^Cursors \[K\]' 'Button'
 if ($cb) { [void](Click $cb); Start-Sleep -Milliseconds 900 }
 Row 'shown again: both, position kept' 'cursors=[AB]' ("cursors=" + (WF 'cursors') + " A=" + ((WS) -replace '.*\bA=(Some\([^)]*\)|None).*', '$1')) ((WF 'cursors') -eq 'AB' -and ((WS) -replace '.*\bA=(Some\([^)]*\)|None).*', '$1') -eq $posA)
 # ---------------------------------------------------------------- C: export and save
-$cam = Find-ElC '^Export image' 'Button'
+Open-WaveControls; $cam = Find-ElC '^Export image' 'Button'
 if ($cam) { [void](Click $cam); Start-Sleep -Milliseconds 600 }
 $svgB = Find-ElC '^Save as SVG' 'Button'
 if ($svgB) { [void](Click $svgB); Start-Sleep -Milliseconds 1000 }
@@ -147,7 +147,7 @@ $svg = @(Get-ChildItem -LiteralPath "$Work\export" -Filter *.svg -ErrorAction Si
 $txt = if ($svg) { [IO.File]::ReadAllText($svg.FullName) } else { '' }
 $wf = $false; try { $x = New-Object Xml.XmlDocument; $x.LoadXml($txt); $wf = $true } catch {}
 Row 'the SVG export is well-formed XML and shows the group and the divider' 'XML parses; texts Control and Datapath' ("file=" + [bool]$svg + " xml=$wf group=" + ($txt -match '>Control\s+\(\d+\)<') + " divider=" + ($txt -match '>Datapath<')) ($svg -and $wf -and $txt -match '>Control\s+\(\d+\)<' -and $txt -match '>Datapath<')
-$sv = Find-ElC '^Save VCD' 'Button'
+Open-WaveControls; $sv = Find-ElC '^Save VCD' 'Button'
 Row 'the Simulation tab has the Save VCD button' 'found' ("found=" + [bool]$sv) ([bool]$sv)
 if ($sv) { [void](Click $sv); Start-Sleep -Milliseconds 900 }
 $sw = "$Work\saved.simwave"
@@ -160,7 +160,7 @@ Stop-App
 Remove-Item -LiteralPath "$Work\a\state.txt" -Force -ErrorAction SilentlyContinue
 Start-One "$Work\a"
 Row 'the new instance starts with a plain list' 'groups=0' (Short (WS)) ((WF 'groups') -eq '0')
-$ov = Find-ElC '^Open VCD' 'Button'
+Open-WaveControls; $ov = Find-ElC '^Open VCD' 'Button'
 if ($ov) { [void](Click $ov) }
 $ok = Wait-For { (WF 'groups') -eq '1' } 15
 Row 'Open VCD restores the group, the divider, the colour and the reverse order' 'groups=1 dividers=1 colors=1 reversed=1 and the same names' ("old order=" + $keep.order + " | " + (Short (WS))) ($ok -and (WF 'dividers') -eq '1' -and (WF 'colors') -eq '1' -and (WF 'reversed') -eq '1' -and (WF 'gnames') -eq $keep.g -and (WF 'dnames') -eq $keep.d)

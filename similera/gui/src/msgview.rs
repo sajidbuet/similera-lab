@@ -101,6 +101,27 @@ pub fn header(ui: &mut Ui, p: &Palette, mv: &mut MsgView, msgs: &[Msg]) {
     }
 }
 
+/// R3: the result of the last step in one coloured line above the messages, with the button for the next one. True: the button was clicked.
+/// `good`: passed (green), failed (red) or neither.
+pub fn result(ui: &mut Ui, p: &Palette, good: Option<bool>, text: &str, next: Option<&str>) -> bool {
+    let c = match good { Some(true) => p.ok, Some(false) => p.err, None => p.warn };
+    let mut hit = false;
+    egui::Frame::new().fill(Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 36)).inner_margin(egui::Margin::symmetric(10, 3)).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(vec2(14.0, 22.0), Sense::hover());
+            icons::paint(ui.painter(), r.center(), 5.5, match good { Some(true) => Icon::Check, Some(false) => Icon::Close, None => Icon::Info }, c);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(n) = next { hit = ui.button(RichText::new(n).color(p.text)).clicked(); }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| { ui.add(egui::Label::new(RichText::new(text).size(14.0).color(p.text)).truncate()); });
+            });
+        });
+    });
+    hit
+}
+
+/// The status notes of the program itself (no finding of a tool): their code says nothing to a reader, so the rows leave it out.
+fn plain(m: &Msg) -> bool { m.id == "FLW-000" }
+
 /// The message rows. Returns what the user asked for (jump, suppress).
 pub fn list(ui: &mut Ui, p: &Palette, mv: &mut MsgView, msgs: &[Msg], rel: &str) -> Out {
     let mut out = Out::default();
@@ -112,7 +133,18 @@ pub fn list(ui: &mut Ui, p: &Palette, mv: &mut MsgView, msgs: &[Msg], rel: &str)
         ui.spacing_mut().item_spacing.y = 0.0;
         for (k, &i) in rows.iter().enumerate() {
             let m = &msgs[i];
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
+            // a long text continues on the next lines (at most four); the full text is in the tooltip and in Copy message
+            let mono = |t: &str, s: f32| ui.painter().layout_no_wrap(t.to_string(), crate::fonts::mono(s), Color32::WHITE).size().x;
+            let place = m.loc.as_ref().map(|(f, l)| format!("{f}:{l}"));
+            let tag = format!("[{}]", m.tool);
+            let x_text = if plain(m) { 32.0 } else { 32.0 + mono(&m.id, 12.0).max(62.0) + 6.0 + mono(&tag, 13.0) + 8.0 };
+            let x_end = 96.0 + place.as_ref().map_or(0.0, |t| mono(t, 12.0) + 8.0);
+            let text = if rel.is_empty() { m.text.clone() } else { m.text.replace(rel, "") };
+            let mut job = egui::text::LayoutJob::simple(text, FontId::proportional(14.0), p.text, (ui.available_width() - x_text - x_end).max(60.0));
+            job.wrap.max_rows = 4;
+            let tg = ui.painter().layout_job(job);
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), (tg.size().y + 7.0).max(24.0)), Sense::click());
+            let y = r.top() + 12.0;
             crate::a11y::lazy(&resp, true, || format!("{} {}: {}", m.sev.label(), m.id, m.text));
             let resp = if m.loc.is_some() { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp };
             let selected = mv.sel == Some(i);
@@ -126,7 +158,7 @@ pub fn list(ui: &mut Ui, p: &Palette, mv: &mut MsgView, msgs: &[Msg], rel: &str)
             let has_ex = explain::explain_msg(m).is_some();
             let mut info_clicked = false;
             if has_ex {
-                let ipos = pos2(r.right() - 82.0, r.center().y);
+                let ipos = pos2(r.right() - 82.0, y);
                 let ir = Rect::from_center_size(ipos, vec2(20.0, 20.0));
                 let iresp = ui.interact(ir, ui.make_persistent_id(("explain-info", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Explain this message");
                 crate::a11y::name(&iresp, "Explain this message", true);
@@ -135,19 +167,16 @@ pub fn list(ui: &mut Ui, p: &Palette, mv: &mut MsgView, msgs: &[Msg], rel: &str)
                 ui.painter().text(ipos, Align2::CENTER_CENTER, "i", FontId::proportional(11.0), col);
                 if iresp.clicked() { info_clicked = true; mv.sel = Some(i); mv.explain = Some((m.id.clone(), m.key.clone())); mv.explain_frame = ui.ctx().cumulative_frame_nr(); }
             }
-            icons::paint(ui.painter(), pos2(r.left() + 16.0, r.center().y), 5.0, icon_of(m.sev), c);
-            let id = ui.painter().text(pos2(r.left() + 32.0, r.center().y), Align2::LEFT_CENTER, &m.id, crate::fonts::mono(12.0), p.dim);
-            let tag = format!("[{}]", m.tool);
-            let tg = ui.painter().text(pos2(id.right().max(r.left() + 32.0 + 62.0) + 6.0, r.center().y), Align2::LEFT_CENTER, &tag, crate::fonts::mono(13.0), crate::tool_color(p, &m.tool));
-            let right = if let Some((f, l)) = &m.loc {
-                let t = format!("{f}:{l}");
-                let g = ui.painter().text(pos2(r.right() - 96.0, r.center().y), Align2::RIGHT_CENTER, t, crate::fonts::mono(12.0), p.accent);
-                g.left() - 8.0
-            } else { r.right() - 96.0 };
-            let text = if rel.is_empty() { m.text.clone() } else { m.text.replace(rel, "") };
-            ui.painter().with_clip_rect(Rect::from_min_max(pos2(tg.right() + 8.0, r.top()), pos2(right, r.bottom()))).text(pos2(tg.right() + 8.0, r.center().y), Align2::LEFT_CENTER, &text, FontId::proportional(14.0), p.text);
-            ui.painter().text(pos2(r.right() - 12.0, r.center().y), Align2::RIGHT_CENTER, &m.t, crate::fonts::mono(12.0), p.dim);
-            let resp = resp.on_hover_text(match &m.loc { Some(_) => "Open the file at this line", None => "" });
+            icons::paint(ui.painter(), pos2(r.left() + 16.0, y), 5.0, icon_of(m.sev), c);
+            if !plain(m) {
+                let id = ui.painter().text(pos2(r.left() + 32.0, y), Align2::LEFT_CENTER, &m.id, crate::fonts::mono(12.0), p.dim);
+                ui.painter().text(pos2(id.right().max(r.left() + 32.0 + 62.0) + 6.0, y), Align2::LEFT_CENTER, &tag, crate::fonts::mono(13.0), crate::tool_color(p, &m.tool));
+            }
+            if let Some(t) = place { ui.painter().text(pos2(r.right() - 96.0, y), Align2::RIGHT_CENTER, t, crate::fonts::mono(12.0), p.accent); }
+            let cut = tg.elided;
+            ui.painter().galley(pos2(r.left() + x_text, r.top() + 3.5), tg, p.text);
+            ui.painter().text(pos2(r.right() - 12.0, y), Align2::RIGHT_CENTER, &m.t, crate::fonts::mono(12.0), p.dim);
+            let resp = match (&m.loc, cut) { (Some(_), false) => resp.on_hover_text("Open the file at this line"), (_, true) => resp.on_hover_text(&m.text), _ => resp };
             if resp.clicked() && !info_clicked {
                 mv.sel = Some(i); mv.focus = true;
                 if let Some(l) = &m.loc { out.jump = Some(l.clone()); }

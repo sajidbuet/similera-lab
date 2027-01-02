@@ -34,7 +34,7 @@ pub fn show(ctx: &egui::Context, p: &Palette, to: &To, project: &str, files: &[S
         if files.len() > 6 { ui.label(RichText::new(format!("    and {} more", files.len() - 6)).color(p.dim)); }
         ui.add_space(8.0);
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Save and continue").on_hover_text(format!("Save all files, then {go}")).clicked() { ans = Some(Answer::Save); }
+            if ui.button(match to { To::Close => "Save and close", _ => "Save and continue" }).on_hover_text(format!("Save all files, then {go}")).clicked() { ans = Some(Answer::Save); }
             if ui.button("Don't save").on_hover_text(format!("Drop these changes and {go}")).clicked() { ans = Some(Answer::Discard); }
             if ui.button("Cancel").on_hover_text("Stay in this project; nothing is saved or lost (Esc)").clicked() { ans = Some(Answer::Cancel); }
         });

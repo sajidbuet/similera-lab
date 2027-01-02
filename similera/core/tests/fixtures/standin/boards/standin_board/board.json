@@ -1,0 +1,63 @@
+{
+  "pack_format": 1,
+  "kind": "board",
+  "revision": 1,
+  "id": "standin_board",
+  "title": "Stand-in board",
+  "vendor": "SIMILERA tests",
+  "device_pack": {
+    "id": "standin",
+    "min_revision": 1,
+    "max_revision": 1
+  },
+  "part": {
+    "name": "standin-9",
+    "package": "P8",
+    "speed": ""
+  },
+  "clock": {
+    "resource": "clk",
+    "port": "clk",
+    "pin": "52",
+    "mhz": 27.0,
+    "std": "LVCMOS33"
+  },
+  "resources": [
+    {
+      "id": "clk",
+      "port": "clk",
+      "base": "clk",
+      "pin": "52",
+      "group": "clock_signal",
+      "std": "LVCMOS33",
+      "dir": "in",
+      "label": "clk"
+    },
+    {
+      "id": "led0",
+      "port": "led[0]",
+      "base": "led",
+      "pin": "10",
+      "group": "leds",
+      "std": "LVCMOS33",
+      "dir": "out",
+      "label": "led[0]"
+    },
+    {
+      "id": "led1",
+      "port": "led[1]",
+      "base": "led",
+      "pin": "11",
+      "group": "leds",
+      "std": "LVCMOS33",
+      "dir": "out",
+      "label": "led[1]"
+    }
+  ],
+  "licence": {
+    "pin_data": "MIT (test fixture)"
+  },
+  "status": {
+    "tested_on_board": false
+  }
+}

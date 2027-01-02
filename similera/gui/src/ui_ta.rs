@@ -87,15 +87,18 @@ pub fn show(ctx: &egui::Context, p: &Palette, st: &mut State) -> Out {
     let mut out = Out::None;
     let mut open = true;
     egui::Window::new("Check Submissions").id(egui::Id::new("ta_check")).open(&mut open).default_size([980.0, 640.0]).resizable(true).show(ctx, |ui| {
-        ui.label(RichText::new("For TAs: every submitted zip checked at once against the published lab file, the class roster and the codes in the sign-off form. A flag is for a person to look at, never a mark.").size(12.0).color(p.dim));
+        crate::dlgutil::brief(ui, p, "For TAs: checks every submitted zip at once. A flag is for a person to look at, never a mark.", "Each zip is compared with the published lab file, the codes in the sign-off form and, when given, the class roster. Only the folder with the zips is required.");
         egui::Grid::new("ta_inputs").num_columns(3).spacing([8.0, 6.0]).show(ui, |ui| {
             pick_row(ui, "Submitted zips (folder)", "the folder you downloaded the Teams submissions into", &mut st.zips, true, &[]);
             pick_row(ui, "Published lab file", "the .simlab you gave out", &mut st.published, false, &["simlab"]);
-            pick_row(ui, "Roster", "CSV or Excel, a column named Student ID", &mut st.roster, false, &["csv", "xlsx"]);
             pick_row(ui, "Sign-off sheet", "the Forms responses (Excel .xlsx or CSV): student id from the e-mail or a Student ID column", &mut st.signoff, false, &["xlsx", "csv"]);
-            pick_row(ui, "Starter files (optional)", "the starter project, left out of the similarity check", &mut st.base, true, &[]);
+        });
+        let unfold = !st.roster.is_empty() || !st.base.is_empty() || !st.keys.is_empty();
+        crate::dlgutil::more(ui, "Optional: roster, starter files, session keys", unfold, |ui| { egui::Grid::new("ta_more").num_columns(3).spacing([8.0, 6.0]).show(ui, |ui| {
+            pick_row(ui, "Roster", "CSV or Excel, a column named Student ID", &mut st.roster, false, &["csv", "xlsx"]);
+            pick_row(ui, "Starter files", "the starter project, left out of the similarity check", &mut st.base, true, &[]);
             // TA session keys (author 2026-12-16): read into memory; the file's path and the keys are not kept after SIMILERA closes
-            ui.label("Session keys (optional)");
+            ui.label("Session keys");
             ui.add_sized([460.0, 22.0], egui::TextEdit::singleline(&mut st.key_paste).password(true).hint_text("paste one key (and a label after a space), then Add"));
             ui.horizontal(|ui| {
                 if ui.add_enabled(!st.key_paste.trim().is_empty(), egui::Button::new("Add")).clicked() {
@@ -110,7 +113,7 @@ pub fn show(ctx: &egui::Context, p: &Palette, st: &mut State) -> Out {
                 if !st.keys.is_empty() && ui.button("Clear keys").clicked() { st.keys.clear(); st.key_err.clear(); }
             });
             ui.end_row();
-        });
+        }); });
         if !st.keys.is_empty() { ui.label(RichText::new(format!("{} session key(s) in memory: {}", st.keys.len(), st.keys.iter().map(SessionKey::name).collect::<Vec<_>>().join(", "))).size(12.0).color(p.text)); }
         if !st.key_err.is_empty() { ui.label(RichText::new(&st.key_err).size(12.0).color(p.err)); }
         ui.horizontal(|ui| {

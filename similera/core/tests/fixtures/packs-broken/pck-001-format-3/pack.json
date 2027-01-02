@@ -99,7 +99,7 @@
     }
   ],
   "needs_release": [],
-  "pack_format": 2,
+  "pack_format": 3,
   "parts": [
     {
       "build_only": false,

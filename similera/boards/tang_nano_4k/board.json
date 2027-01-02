@@ -1,0 +1,73 @@
+{
+  "pack_format": 1,
+  "kind": "board",
+  "revision": 1,
+  "id": "tang_nano_4k",
+  "title": "Tang Nano 4K",
+  "vendor": "Sipeed",
+  "device_pack": {
+    "id": "gowin",
+    "min_revision": 1,
+    "max_revision": 1
+  },
+  "part": {
+    "name": "GW1NSR-LV4CQN48PC6/I5",
+    "package": "QN48P",
+    "speed": "C6/I5"
+  },
+  "clock": {
+    "resource": "clk",
+    "port": "clk",
+    "pin": "45",
+    "mhz": 27.0,
+    "std": "LVCMOS33"
+  },
+  "constraints": {
+    "dialect": "gowin-cst"
+  },
+  "parts": [],
+  "resources": [
+    {"id": "clk", "port": "clk", "base": "clk", "pin": "45", "group": "clock_signal", "dir": "in", "std": "LVCMOS33", "bank": 1, "label": "27 MHz clock", "pull": "UP"},
+    {"id": "led0", "port": "led", "base": "led", "pin": "10", "group": "leds", "dir": "out", "std": "LVCMOS33", "bank": 0, "label": "LED", "active": "high", "pull": "NONE", "drive": 8},
+    {"id": "btn_s1", "port": "btn_s1", "base": "btn_s1", "pin": "14", "group": "buttons", "dir": "in", "std": "LVCMOS18", "bank": 3, "label": "Button S1", "active": "low", "pull": "UP"},
+    {"id": "btn_s2", "port": "btn_s2", "base": "btn_s2", "pin": "15", "group": "buttons", "dir": "in", "std": "LVCMOS18", "bank": 3, "label": "Button S2", "active": "low", "pull": "UP"},
+    {"id": "p13", "port": "p13", "base": "p13", "pin": "13", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 13 (1.8 V)"},
+    {"id": "p16", "port": "p16", "base": "p16", "pin": "16", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 16 (camera D4, 1.8 V)"},
+    {"id": "p17", "port": "p17", "base": "p17", "pin": "17", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 17 (camera D0, 1.8 V)"},
+    {"id": "p18", "port": "p18", "base": "p18", "pin": "18", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 18 (camera D3, 1.8 V)"},
+    {"id": "p19", "port": "p19", "base": "p19", "pin": "19", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 19 (camera D1, 1.8 V)"},
+    {"id": "p20", "port": "p20", "base": "p20", "pin": "20", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 20 (camera D2, 1.8 V)"},
+    {"id": "p21", "port": "p21", "base": "p21", "pin": "21", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 21 (camera, 1.8 V)"},
+    {"id": "p22", "port": "p22", "base": "p22", "pin": "22", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 22 (camera, 1.8 V)"},
+    {"id": "p23", "port": "p23", "base": "p23", "pin": "23", "group": "pins", "dir": "inout", "std": "LVCMOS18", "bank": 3, "label": "Pin 23 (camera D5, 1.8 V)"},
+    {"id": "p27", "port": "p27", "base": "p27", "pin": "27", "group": "pins", "dir": "inout", "std": "LVCMOS25", "bank": 2, "label": "Pin 27 (HDMI, 2.5 V)"},
+    {"id": "p28", "port": "p28", "base": "p28", "pin": "28", "group": "pins", "dir": "inout", "std": "LVCMOS25", "bank": 2, "label": "Pin 28 (HDMI, 2.5 V)"},
+    {"id": "p29", "port": "p29", "base": "p29", "pin": "29", "group": "pins", "dir": "inout", "std": "LVCMOS25", "bank": 2, "label": "Pin 29 (HDMI, 2.5 V)"},
+    {"id": "p30", "port": "p30", "base": "p30", "pin": "30", "group": "pins", "dir": "inout", "std": "LVCMOS25", "bank": 2, "label": "Pin 30 (HDMI, 2.5 V)"},
+    {"id": "p31", "port": "p31", "base": "p31", "pin": "31", "group": "pins", "dir": "inout", "std": "LVCMOS25", "bank": 2, "label": "Pin 31 (HDMI, 2.5 V)"},
+    {"id": "p32", "port": "p32", "base": "p32", "pin": "32", "group": "pins", "dir": "inout", "std": "LVCMOS25", "bank": 2, "label": "Pin 32 (HDMI, 2.5 V)"},
+    {"id": "p33", "port": "p33", "base": "p33", "pin": "33", "group": "pins", "dir": "inout", "std": "LVCMOS25", "bank": 2, "label": "Pin 33 (camera clock, 2.5 V)"},
+    {"id": "p34", "port": "p34", "base": "p34", "pin": "34", "group": "pins", "dir": "inout", "std": "LVCMOS25", "bank": 2, "label": "Pin 34 (HDMI, 2.5 V)"},
+    {"id": "p35", "port": "p35", "base": "p35", "pin": "35", "group": "pins", "dir": "inout", "std": "LVCMOS25", "bank": 2, "label": "Pin 35 (HDMI, 2.5 V)"},
+    {"id": "p39", "port": "p39", "base": "p39", "pin": "39", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 39 (camera D6)"},
+    {"id": "p40", "port": "p40", "base": "p40", "pin": "40", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 40 (camera D7)"},
+    {"id": "p41", "port": "p41", "base": "p41", "pin": "41", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 41 (camera pixel clock)"},
+    {"id": "p42", "port": "p42", "base": "p42", "pin": "42", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 42 (camera HSYNC)"},
+    {"id": "p43", "port": "p43", "base": "p43", "pin": "43", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 43 (camera VSYNC)"},
+    {"id": "p44", "port": "p44", "base": "p44", "pin": "44", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 44 (camera SCL)"},
+    {"id": "p46", "port": "p46", "base": "p46", "pin": "46", "group": "pins", "dir": "inout", "std": "LVCMOS33", "bank": 1, "label": "Pin 46 (camera SDA)"}
+  ],
+  "breadboard": true,
+  "reserved_pins": {
+    "1 2 8 9 47 48": "the board's flash memory",
+    "3 4 6 7": "the programming connection (JTAG)"
+  },
+  "licence": {
+    "pin_data": "own table of pin numbers; sources in provenance.md"
+  },
+  "status": {
+    "tested_on_board": false,
+    "build_only": true,
+    "note": "SIMILERA builds the bitstream for this board, but cannot load it into the board yet; no design of SIMILERA has run on this board"
+  }
+}

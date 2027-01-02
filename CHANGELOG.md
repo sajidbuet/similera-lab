@@ -4,6 +4,126 @@ Copyright (c) 2026 Sajid Muhaimin Choudhury.
 
 Versions follow the crate version (`similera` and `similera-core`). Dates are the build dates. The only lab-PC trial so far is the one of 1.0.0-beta.2 on one PC, described under 1.0.0; no other entry is a claim about a lab PC.
 
+## 2.0.0-alpha.4 (2027-01-02, branch feature/alpha-3)
+
+**SIMILERA Lab 1.0.x stays the version for the classes of this semester; students are advised to keep using it.** The alpha installs beside it and keeps its own settings.
+
+- **Program Device works for the Tang Nano 9K.** The bitstream (`.fs`) goes into the temporary memory of the chip over the board's own USB cable, with FTDI's driver as Windows installs it: no Zadig. The flash is never written, so after power-off the board starts its old design again. The chip number is checked first, and
+  a file for another chip, a cut-off file or a damaged one is refused or reported.
+- Tried on one Tang Nano 9K on one PC: the six LEDs one by one, 512 bytes over the serial port, the 27 MHz clock, block memory, multiplier, 53 loads (34 and 19 in a row), wrong files, and loads ended by force. Not tried: a press of S1 and S2, a power-off, a second board, a PC that never had Zadig.
+- A load that was ended by force no longer blocks the next one: the loader completes the unfinished USB block, restarts a chip that is stuck, and waits up to two seconds for a board that the driver still holds.
+- The Tang Nano 20K, 4K and 1K: building and simulation only, as before.
+- The loader of the Nexys A7 is unchanged apart from that waiting time. **This version was not loaded into a Nexys A7.**
+
+## 2.0.0-alpha.3 (2027-01-02, branch feature/alpha-3; SIMILERA Web Alpha; not released)
+
+- **New Project asks for the board first.** Step 2 is the board, step 3 the project type, and From an example lists only the examples written for that board.
+- **The breadboard is in Board Simulation.** In a project for a Tang Nano board, the button **Show breadboard** in the pane (and Breadboard in the ribbon's Board Sim tab) puts the breadboard beside the board; Simulate, Live and the other controls stay in place. The board's own buttons (S1, S2) can be pressed there too. A project that has a breadboard shows it at once. Circuits of 74-series chips without an FPGA board keep the Breadboard tab.
+- **The Nexys A7 takes the breadboard too, at its Pmod connectors JA to JD.** The board is drawn on the left and the breadboard on its right; wires go from the Pmod pins (pins 5 and 11 are GND, 6 and 12 are 3.3 V) to the holes, the Pins page writes the `.xdc`, and Simulate and Live run the design with the parts. The board's own switches and buttons work in the same picture. JXADC is left out: it is for analog signals. **Join to the board** and **Only chips: 5 V supply, no FPGA board** change between the two uses; the supply wires go along.
+- **74LS chips do not work below 4.75 V**, so not on the 3.3 V of a Pmod connector: the simulation shows their outputs as unknown, and BB-011 is an error. New check BB-019 warns when 74LS and 74HC chips are mixed, when a Pmod pin is wired to a 74LS chip, and when a 3.3 V pin drives a 74HC chip on 5 V. **Make all chips 74HC** (right-click a chip) changes them together. Chips placed beside an FPGA board are 74HC from the start, as before.
+- Board Simulation in the Home tab, the Flow Navigator or the View menu also brings the ribbon's Board Sim tab.
+
+## 2.0.0-alpha.2 (test build of 2027-01-01, branch feature/celox-polish; not released)
+
+- It installs beside SIMILERA Lab 1.0.x, which stays the version of the class this semester. It replaces 2.0.0-alpha.1, whose Celox can show wrong values (second point below).
+- **The icon says ALPHA.** On the taskbar, in the Start menu and in Alt+Tab the alpha has an orange band with the word, and a later beta a green one with BETA, so that they are told apart from SIMILERA Lab 1.0.x at a glance.
+- **SIMILERA Web Alpha:** the alpha in the browser has an address of its own beside SIMILERA Web 1.0.x (`/similera/web-alpha/`), with ALPHA in its icon and name and on the loading screen. Its projects are kept apart from those of SIMILERA Web. To move a project: Export Project as Zip there, Open Project from Zip here.
+- **A live run with Celox no longer ends at the size limit of the waveform file** (SIMILERA Lab): the file is started again from the time reached, and a line says so. A design with a very fast display scan or PWM stopped after about two minutes before.
+- Corrected (Celox, SIMILERA Web since 2026-12-29 and the alpha): in designs with a wire or output that is the lowest bits of a signal (`assign o = led[2:0];`), the upper bits of that signal could get wrong values shortly after the start of a live run.
+- **Celox also runs state machines with `default: next = 3'bxxx;`** when the check can prove that this line is never reached; before, they went to Icarus.
+- Corrected: a live run with a VGA picture filled the disk while Board Simulation was hidden or the window was minimised (about 18 MB a second with Celox). At most about 320 MB of pictures stay now. The fault is in 1.0.x too, with Verilator and Icarus.
+
+## 2.0.0-alpha.1 (test build of 2027-01-01, branch feature/1.1.0-alpha, started 2026-12-29; not released)
+
+- Development version: plan in `docs/release/2.0.0-alpha-plan.md`. Finished so far: phase 0 (separate from 1.0.x), phase 1 (Sources menu), phase 2 (waveform controls), phase 3 (nothing fixed to the Nexys A7; its check on the board is open), phase 3b (Open Project window), phase 4 (Tang Nano 9K up to the bitstream), phase 4b (its tools, own build), phase 5 (picture and Board Simulation of the Tang Nano 9K; the author has not yet compared the drawing with the board) and phase 7 (every tab for both boards).
+- **New: the right-click menu of the Sources panel can manage files.** On a file: Save, Rename, Duplicate, Remove from Project, Set as Simulation Top (testbenches), Use as Constraints File, Copy Path and Show in Folder (desktop). On a group title or the
+  empty area: Add Source, Add Existing Files, Put Back Left-out File. Nothing is ever deleted: a removed file stays in the project folder. The testbench and the constraints file in use are marked when there are several; a copy or a new name never
+  changes which one is used.
+- **Changed: the controls of the Waveform and Simulation views.** While other panes are shown, all controls are behind one **...** button left of "Name", so that the pane shows the waveform; the panel stays open until the button is pressed again or
+  Escape, and the tool in use is shown beside the button. With the pane maximized, the controls are shown in one row; groups that do not fit are behind **...** at the right end, with their names.
+  Buttons are icons with their name as tooltip. Joined: Clock and Clock..., Value and Value..., Expand all and Collapse all; Grid and Style are under Display; Ports from top, Expression and Hierarchy under Add signals; end time, step and
+  DUT parameters under Run settings. All functions and keys are kept.
+- **The alpha is a program of its own beside SIMILERA 1.0.x:** its settings, templates and caches (`%APPDATA%\similera-alpha`, `%LOCALAPPDATA%\SIMILERA-alpha`), its installer identity, program folder, Start-menu name ("... Alpha") and icon (orange disc with an
+  alpha) are separate. Trial pages of SIMILERA Web keep their projects apart from the published page.
+- **New Open Project window.** Recent projects with board, top module and last change on the left; on the right what the chosen one is, or why it cannot be opened. Search by name, paste a folder path, Browse, or open a project zip. A missing
+  project can be looked for or taken off the list; nothing on the disk is deleted. In SIMILERA Web it lists the projects kept in the browser. In Lab PC mode the recent lists show only projects opened since the start.
+- **Prepared: other FPGA families.** The build steps no longer assume a Xilinx part: a device pack (format 2) can name its own programs, file names, pin file ending and settings, and needs no X-Ray data. No new board yet; builds for the Nexys A7 are equal
+  to 1.0.3. A project without a clock in its pin file uses the clock of its board. New Project marks a board that was never tried as "Not tested".
+- **New board: Sipeed Tang Nano 9K (Gowin GW1NR-9), from New Project to the bitstream (`.fs`).** Two examples: Six LEDs, and MINI-CPU with a top module for this board. Pin files are `.cst`; the Pin Assignment pane reads and writes them, and wrong
+  lines, unknown pins, a voltage the board does not supply, pins used twice and ports without a pin are named with their line before place and route starts (new messages PIN-007 to PIN-009). **Not there yet:** loading into the board (Program Device
+  is off and says why, HW-007). The build tools for this board are in the installer of the alpha (folder `gowin`). No design built by SIMILERA has run on the board yet.
+- **Tang Nano 9K in Board Simulation:** a picture of the board drawn to scale by us from the maker's measurements, with both pin rows, sockets, chips, the six orange LEDs (lit at low level) and the two buttons, which go down when pressed.
+  Six LEDs and MINI-CPU run at the board's 27 MHz in Icarus and Verilator, and in SIMILERA Web in Icarus and Celox. The header pins can be pointed at and selected; levels on them and wiring come with the breadboard. The drawing shows the
+  front, so the card slot on the back is not in it.
+- **Fixed (SIMILERA Web): Celox refused every board clock that does not divide 200 us** (27 MHz: "the board clock does not fit the polling period") and Icarus ran the design. Not a fault for the Nexys A7 with its 100 MHz.
+- The text shown during a live run names only the inputs that the board has.
+- **Every tab for both boards** (table: `docs/release/2.0.0-alpha-tabs.md`): Device View, Reports, synthesised schematic, netlist simulation, coverage and the environment check work for the Tang Nano 9K; Timing Constraints and Export for Vivado say why they do not apply.
+  The clock a Gowin PLL makes gets its own target from the PLL's settings.
+- **New: Speed up in Board Simulation.** One button shortens the slow counters and debounce times of the top module for the simulation only, so that slow LEDs move at once. Command line: `board-sim --speed-up`.
+- **New: time estimate.** While synthesis and implementation run, the status bar shows the part of the step and the time it usually takes for this project.
+- **New: Faster place and route** (Project Settings, Artix-7 only, off by default). In a trial on two large designs it took 45 % and 71 % less time, and the reached clock frequency was 4 % and 12 % lower (`docs/research/measurements/pnr-options`).
+- **Compare with netlist works with changed parameters** (also with Speed up).
+- **Check Design:** a button that reads 0 while pressed (an inverter before the two flip-flops) is no longer reported as unsynchronised.
+- **New Board Pack** writes no `default.xdc` for a board whose pin files are not XDC.
+- **Safer loading:** a chip of another maker, or a known chip of another family, is always refused (HW-001). Before, "I know this is the right board" could be ticked for it.
+- **New: virtual breadboard** (Flow Navigator > Breadboard; also in SIMILERA Web). Draw LEDs, resistors, buttons, switches, displays, 74-series chips and coloured wires with the mouse; the wiring is checked (messages BB-001 to BB-018), and nothing leaves the levels 0
+  and 1: no currents or voltages. With chips and a 5 V supply it works without an FPGA board, shows its truth table and compares it with your Verilog. Beside a Tang Nano board it writes the pin file, and Simulate and Live run your design together with the parts.
+  Two examples: Full adder on a breadboard, 3 LEDs on a breadboard (Tang Nano 4K). Guide: `docs/user/breadboard.md` and Help > Help Topics > The virtual breadboard. Command line: `similera-cli breadboard check|list|table|pins|svg`. No wiring has been tried on a real board yet.
+- **Tang Nano 20K, 4K and 1K** (in development): New Project, picture, board simulation and an example that builds for each. No design has run on one of these boards.
+- **Friendlier window, first part.** One name for each command everywhere (Run Simulation, Waveform Simulation, Run Synthesis, Run Implementation, Generate Bitstream). The Home tab holds the daily steps, with Board Simulation, and the two
+  "Hand in" commands. Messages shows the result of the last step in one line with a button for the next step or the first error, and long messages wrap. Hardware starts with one large Program Device button, the age of the bitstream and a light for
+  the board. The schematic editor in a narrow pane, and Board Simulation at every width, show one row of controls and the rest behind "...". In Board Simulation the run length, the parameters, Compare with netlist and the live options are in the pop-up of the Settings button; the board gets the height. Add Source offers a testbench for a module and existing files. In SIMILERA Web the steps that need the desktop version are in one folded group.
+- **One switch arranges the window: Write, Simulate, Board, Build** (title bar; also in the Window menu and in Ctrl+Shift+P). Simulate puts the testbench beside its waveform, Board gives the board the whole window, Build adds the messages and
+  the Hardware pane. Every open tab stays open, and panes can still be moved by hand. The Flow Navigator and Sources are one column at the left; the navigator lists the steps of a lab, marks the one to do next, and keeps the rest under More.
+  Properties, Pin Assignment and Hardware start folded at the right edge.
+- **One Help window** (Help > Help Topics): the window, the shortcuts, each step, live board runs, the breadboard and the USB driver, with a search. It replaces three separate windows.
+- **A sample project opens with one click on Create.** The window starts at its summary, where the board can be chosen when the sample fits several; the earlier steps are still there.
+- **Edit Project has tabs and one Save button** in place of steps with Next and Back; a dot marks a tab with changes. "New Board Pack..." (for instructors) moved from the File menu to Settings > Device packs.
+- **Truth Table** (RTL Analysis, and More in the Flow Navigator): the truth table of a module without memory with up to 8 input bits, made by simulating it for every input; the Karnaugh map of an output with 2 to 4 input bits, its groups in colour; and a simplified formula for up to 6 input bits. A module with a flip-flop or a latch is recognised and refused. A click on an output's name shows its map and formula; the table row under the pointer is marked in the map, and the map's cell in the table.
+- **Pins on the board picture.** "Assign on the board picture" in Pin Assignment opens a drawing of the board: click the LED, switch, button or pin for each port bit; the next bit without a pin is selected by itself.
+- **Small windows:** "Explain this step" goes on to the next step; Open Project offers New Project when its list is empty; About has a button that copies the version, and the licences of the libraries are folded.
+- **Editor:** comment and uncomment lines (Ctrl+/), complete a word (Ctrl+Space), go to a line (Ctrl+G), find in all files (Ctrl+Shift+F). **Find a command** by typing a few letters (Ctrl+Shift+P).
+- **Each command has an icon of its own** in the Flow Navigator and the ribbon. Reports > Summary says in sentences whether the design fits, is fast enough (estimate) and has a bitstream. Pin Assignment marks "Write constraints" while
+  changes are not written, and a build warns about them.
+- **Sources:** files can be dropped on the window; they are copied into the project. A file with errors or warnings from the last check shows their number; a click goes to the first line.
+- **Shorter windows.** Clock, Grid, Style and Export image show the common choices first and the rest under "More"; Check Submissions keeps the optional fields folded; Language Templates are grouped, with the text first; Compare, Coverage, Memory and State
+  Machines have one sentence and a "?" for the rest. Device View names a cell under the pointer.
+- **Schematic editor:** the library folds to pictures (it starts folded in a narrow pane). **Breadboard:** an empty one says how to begin and offers an example. **Lab page:** each step shows a picture of the button it means and where that button is.
+- **SIMILERA Web shows the RGB LEDs**, in Icarus and in Celox, with their average brightness when the design switches them fast (PWM). **The serial line works there too:** the Serial Monitor shows what the design sends, and text can be sent to it. As on the desktop, text is sent with Simulate, not during a live run.
+- **SIMILERA Web shows the VGA picture**, in Icarus and in live runs with Celox, in the same VGA monitor as on the desktop.
+- **The fast simulator of SIMILERA Web is now shown as Celox**, the name of the engine it is built on (before: SimileraWeb). Your choice is kept.
+- **SIMILERA Lab has Celox too**: a third simulator beside Icarus and Verilator, for live board runs. It starts quickly and runs many lab designs at or near the board's speed. A design it does not run goes to Icarus, with the reason beside Stop. Icarus stays the default.
+- Corrected (Celox): a design with a loop that uses `!=` and reads a value before it is set could be accepted; an `always @*` block that reads no signal is now left to Icarus; inputs that change together reach the design together.
+- Corrected: a quick move of the PC mouse could be lost in a live run with the PS/2 mouse.
+- Corrected: the status bar said "Ready" while a board simulation ran; the waveform's dialogs kept empty space under their contents.
+- Corrected: the Simulate button of the Serial Monitor was cut off in a narrow pane. In the browser, PS/2 lines that are not simulated now rest high, as on the board.
+- **SIMILERA Web on a phone:** one pane at a time, chosen in a bar at the bottom.
+- Corrected: long names in a narrow Flow Navigator ran into the marks; the right end of the Messages list was hidden in a narrow pane; Timing Constraints and Reports call a Gowin PLL by its name (rPLL).
+- For developers: `similera/tools/full-tests.sh` (all tests with the real tools; lists what was skipped) and `similera/core/tests/reference.py` (compares the Nexys A7 builds with those of 1.0.3).
+- Includes the fixes of 1.0.4, 1.0.5 and 1.0.6, below.
+
+## 1.0.6 (branch fix/usb-help-and-count, 2026-12-31): bug fixes only, no new or moved controls
+
+- **Versioning:** every crate is `1.0.6`.
+- **Checked on 2026-12-31:** 1,278 automatic tests passed, 4 ignored, 1 failed: a microphone test that waited too short on the busy PC. With a longer wait it passed five times in a row; the program was not changed for it. Not yet loaded into a board.
+- **Fixed, help "USB driver for the board":** it still said that the FTDI driver loader "has not yet been verified on hardware". It has loaded designs into a Nexys A7-100T.
+- **Fixed, SIMILERA Web:** while a simulation ran, the status bar said "Ready"; it now shows the running step.
+- **Fixed, status bar:** "1 warnings" and "1 errors" now read "1 warning" and "1 error". The count of the last run now begins with "Messages:", so that it does not seem to contradict the live check beside it.
+- **Fixed: no explanation when a design does not fit into the FPGA.** Only the tool's own line was shown ("Unable to place cell ... no BELs remaining"); the new message NPR-003 says what it means and what to do.
+- **Fixed: Check Design reported a wrong warning (LNT-010)** for a button that reads 0 while pressed: an inverter before the two flip-flops is no fault.
+- **Fixed, loading:** a chip that is not from AMD (Xilinx), for example on another make of board, is now always refused (HW-001). Before, "I know this is the right board" could be ticked for it.
+- **Fixed, Messages:** a text too long for its row could not be read to the end; it is now in the tooltip.
+- **Fixed, Flow Navigator:** in a narrow pane long names ran into the marks at the right.
+- **Fixed, Device View:** the picture kept the size of the first pane it was drawn in; it now fits again when the pane changes, until you zoom or move it.
+- **Fixed, Settings:** a long choice on the page New project was cut and changed the width of the window; the Nexys A7 was called "incomplete" on the page Device packs although it works.
+
+- **Fixed, SIMILERA Web only (after the installer of 1.0.6 was built; the desktop program does not have this code):** in a live run with SimileraWeb, an output that a switch or button changed at once, and that the next clock edge set back, kept the wrong level in the picture until its next change.
+- **Fixed, SIMILERA Web only: SimileraWeb could take a design that it should leave to Icarus, or show a wrong value.** Found on 2027-01-01 by comparing random designs with Icarus; the desktop program does not have this code.
+  - A loop with `!=` in its condition was read the wrong way round by the check of the design: a value read before it is set, or a memory filled in such a loop, was not noticed.
+  - An `always @*` block that reads no signal of another block never runs in Verilog (its outputs stay x); SimileraWeb showed its computed value. Such a design now runs in Icarus, with the reason shown.
+  - A value that begins with 0 followed by x was shown as x from the first bit.
+  - Several inputs changed at the same moment now all change before the design runs, as in Icarus.
+
 ## 1.0.5 (branch feature/release-1.0.5, 2026-12-31): bug fixes only, no new or moved controls
 
 - **Versioning:** every crate is `1.0.5`.

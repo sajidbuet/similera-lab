@@ -21,22 +21,37 @@ use crate::project::Project;
 use crate::verbosity::{self, Level};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The shipped Artix-7 device pack (files of `similera/packs/artix7/`), embedded so that the built-in resolver needs no file on disk.
 pub const ARTIX7_PACK_JSON: &str = include_str!("../../packs/artix7/pack.json");
 pub const ARTIX7_SYNTH_TPL: &str = include_str!("../../packs/artix7/synth.ys.tpl");
 pub const ARTIX7_NETLIST_TPL: &str = include_str!("../../packs/artix7/netlist.ys.tpl");
+pub const GOWIN_PACK_JSON: &str = include_str!("../../packs/gowin/pack.json");
+/// The device packs in the program: (pack.json, synthesis template, netlist template).
+const BUILTIN: &[(&str, &str, &str)] = &[
+    (ARTIX7_PACK_JSON, ARTIX7_SYNTH_TPL, ARTIX7_NETLIST_TPL),
+    (GOWIN_PACK_JSON, include_str!("../../packs/gowin/synth.ys.tpl"), include_str!("../../packs/gowin/netlist.ys.tpl")),
+];
 
 /// The sentinel for a value the repository does not record (spec 5.1.6).
 pub const SENTINEL: &str = "Could not verify";
-/// Tool ids of the bundle's registry (`tools.json`, spec 9.9). A pack cannot add one (5.1.2).
+/// The newest `pack.json` format this program reads. Format 1 describes a Xilinx 7-series family. Format 2 (2.0.0) can also name the program of a step
+/// (`program`), its own file names (`files`), the ending of the pin file (`constraints.file`) and settings per part (`settings`), and needs no
+/// X-Ray data; SIMILERA 1.0.x refuses it with PCK-001.
+pub const PACK_FORMAT: u64 = 2;
+/// Tool ids of the bundle's registry (`tools.json`, spec 9.9). A step with another id names its `program` (format 2).
 pub const TOOL_IDS: &[&str] = &["yosys", "nextpnr-himbaechel", "fpga-as", "openfpgaloader", "iverilog", "vvp"];
 /// Placeholders of spec 9.12 (plus `{stat}`, which the script of today's flow needs: see the table of deviations in `packs/README.md`).
 pub const PLACEHOLDERS: &[&str] = &[
     "part", "top", "chipdb", "json", "mapped", "fasm", "bit", "report", "placed", "stat", "xdc", "freq_mhz", "read_sources", "verbosity_args",
-    "xray_db", "sim_models", "pack", "project", "build", "run", "bundle",
+    "xray_db", "sim_models", "pack", "project", "build", "run", "bundle", "pins",
 ];
+/// The ending of the pin file when no pack says otherwise.
+pub const XDC: &str = "xdc";
+/// Families whose bitstream needs Project X-Ray data: a pack that lists such a part must name `xray_db`.
+const XRAY_PARTS: &str = "xc7";
 
 // ------------------------------------------------------------------------------------------------------------------------- SHA-256
 
@@ -125,10 +140,10 @@ pub const PCK_ROWS: &[(&str, &str, Sev, &str)] = &[
     ("PCK-002", "hash-mismatch", Sev::Error, "SHA-256 or size differs from the manifest"),
     ("PCK-003", "duplicate-id", Sev::Error, "two packs with the same id"),
     ("PCK-004", "unknown-pack", Sev::Error, "no installed pack with that id"),
-    ("PCK-005", "file-missing", Sev::Error, "a file is missing or outside the pack folder"),
+    ("PCK-005", "file-missing", Sev::Error, "a file is missing, or outside the pack folder or the tool bundle"),
     ("PCK-006", "unknown-tool", Sev::Error, "tool id not in the tool registry"),
     ("PCK-007", "unknown-placeholder", Sev::Error, "placeholder not in the table"),
-    ("PCK-008", "key-missing", Sev::Error, "required key missing or of the wrong type"),
+    ("PCK-008", "key-missing", Sev::Error, "required key missing, of the wrong type or not allowed in this format"),
     ("PCK-009", "incomplete", Sev::Warning, "a `Could not verify` value in an allowed field"),
     ("PCK-010", "no-flow", Sev::Error, "a pack without a flow was selected for a build"),
     ("PCK-011", "no-pin-licence", Sev::Error, "board pack without a recorded pin-data licence"),
@@ -174,6 +189,10 @@ impl std::fmt::Display for PackError {
 pub struct PartDef {
     pub name: String, pub package: String, pub speed: String, pub chipdb: String,
     #[serde(default)] pub build_only: bool,
+    /// no design was loaded into a board with this part yet, so none is offered for loading
+    #[serde(default, skip_serializing_if = "is_false")] pub no_load: bool,
+    /// values for the placeholders `{settings.<name>}` (format 2), for example the family name a tool wants
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub settings: BTreeMap<String, String>,
 }
 
 /// One chip database of a device pack. `optional: true` (OQ-45, DEC-49) marks a database the default bundle does not carry (the Nexys A7-50T
@@ -191,6 +210,8 @@ fn is_false(b: &bool) -> bool { !*b }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct StepDef {
     pub tool: String,
+    /// the program, as a path inside the tool bundle (format 2); absent: the program settings decide by the tool id
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub program: Option<String>,
     #[serde(default)] pub script: Option<String>,
     pub args: Vec<String>,
     #[serde(default)] pub stdin: Option<String>,
@@ -221,7 +242,11 @@ pub struct ProgrammerDef {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct ConstraintsDef { pub dialect: String, #[serde(default)] pub dict_form: String }
+pub struct ConstraintsDef {
+    pub dialect: String, #[serde(default)] pub dict_form: String,
+    /// the ending of the pin file without the dot (format 2); absent: `xdc`
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub file: Option<String>,
+}
 
 /// A device pack (spec 9.12). Keys the seed does not use (`recipe`, `requires`, `fixture`, `licences`) are kept as JSON values.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -237,7 +262,10 @@ pub struct DevicePack {
     #[serde(default)] pub recipe: Value,
     /// absent in a pack that only lists parts (a dummy, or a part that is known but cannot be built here): building with it gives `PCK-010`
     #[serde(default)] pub flow: Option<FlowDef>,
-    pub xray_db: String,
+    /// the X-Ray data of the family; required in format 1 and for every `xc7` part
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub xray_db: Option<String>,
+    /// file names in the build folder (format 2): `bit` (the file that is loaded) and names of the pack's own, each usable as `{name}`; `{top}` inside
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub files: BTreeMap<String, String>,
     pub programmer: ProgrammerDef,
     #[serde(default)] pub constraints: Option<ConstraintsDef>,
     #[serde(default)] pub requires: Value,
@@ -249,6 +277,14 @@ pub struct DevicePack {
 impl DevicePack {
     pub fn parse(text: &str) -> Result<DevicePack, PackError> {
         serde_json::from_str::<DevicePack>(text).map_err(|e| PackError::new("PCK-008", "pack.json", format!("does not parse as a device pack: {e}")))
+    }
+    /// The ending of the family's pin file, without the dot.
+    pub fn pin_file(&self) -> &str { self.constraints.as_ref().and_then(|c| c.file.as_deref()).unwrap_or(XDC) }
+    /// The name of the file Generate Bitstream writes for a top module.
+    pub fn bit_name(&self, top: &str) -> String { self.files.get("bit").map_or_else(|| format!("{top}.bit"), |f| f.replace("{top}", top)) }
+    /// Is `name` a placeholder in this pack's texts?
+    fn knows(&self, name: &str) -> bool {
+        PLACEHOLDERS.contains(&name) || self.files.contains_key(name) || name.strip_prefix("settings.").is_some_and(|k| self.parts.iter().any(|p| p.settings.contains_key(k)))
     }
     pub fn part(&self, name: &str) -> Option<&PartDef> { self.parts.iter().find(|p| p.name == name) }
     pub fn chipdb_of(&self, p: &PartDef) -> Option<&ChipdbDef> { self.chipdbs.iter().find(|c| c.id == p.chipdb) }
@@ -312,15 +348,15 @@ pub struct CheckOpts {
     pub skip_hash: bool,
 }
 
-/// Names of the `{placeholders}` in a text (`Err(name)` for the first unknown one). A `{` without a closing `}` is plain text.
-fn placeholders_of(s: &str) -> Result<Vec<String>, String> {
+/// Names of the `{placeholders}` in a text (`Err(name)` for the first one `known` refuses). A `{` without a closing `}` is plain text.
+fn placeholders_of(s: &str, known: &dyn Fn(&str) -> bool) -> Result<Vec<String>, String> {
     let mut out = vec![];
     let mut rest = s;
     while let Some(i) = rest.find('{') {
         let after = &rest[i + 1..];
         let Some(j) = after.find('}') else { break };
         let name = &after[..j];
-        if !PLACEHOLDERS.contains(&name) { return Err(name.to_string()); }
+        if !known(name) { return Err(name.to_string()); }
         out.push(name.to_string());
         rest = &after[j + 1..];
     }
@@ -342,14 +378,47 @@ fn scan_sentinels(v: &Value, path: &str, found: &mut Vec<(String, bool)>) {
     }
 }
 
-fn check_step(rep: &mut CheckReport, name: &str, s: &StepDef, dir: &Path) {
-    if !TOOL_IDS.contains(&s.tool.as_str()) {
+/// A path inside a folder that is not known here (the tool bundle): relative, no `..`, no drive.
+fn inside(rel: &str) -> bool {
+    let p = Path::new(rel);
+    !rel.is_empty() && !p.is_absolute() && !rel.contains(':') && !rel.starts_with(['/', '\\']) && !p.components().any(|c| matches!(c, std::path::Component::ParentDir))
+}
+
+/// The keys of format 2 and what replaces the fixed rules of format 1.
+fn check_format(rep: &mut CheckReport, pack: &DevicePack) {
+    let steps: Vec<(&str, &StepDef)> = pack.flow.as_ref().map(|f| { let mut v = vec![("synth", &f.synth), ("place_route", &f.place_route), ("bitstream", &f.bitstream)]; v.extend(f.netlist.as_ref().map(|n| ("netlist", n))); v }).unwrap_or_default();
+    let mut bad = |key: String, text: String| rep.push(PackError::new("PCK-008", key, text));
+    if pack.pack_format < 2 {
+        let two = "needs `pack_format` 2";
+        if pack.xray_db.is_none() { bad("xray_db".into(), "is missing (a pack without X-Ray data needs `pack_format` 2)".into()); }
+        if !pack.files.is_empty() { bad("files".into(), two.into()); }
+        if pack.constraints.as_ref().is_some_and(|c| c.file.is_some()) { bad("constraints.file".into(), two.into()); }
+        for (n, s) in &steps { if s.program.is_some() { bad(format!("flow.{n}.program"), two.into()); } }
+        for p in &pack.parts { if !p.settings.is_empty() { bad(format!("parts[{}].settings", p.name), two.into()); } }
+        return;
+    }
+    if pack.xray_db.is_none() { if let Some(p) = pack.parts.iter().find(|p| p.name.to_ascii_lowercase().starts_with(XRAY_PARTS)) { bad("xray_db".into(), format!("is missing: the part {} needs X-Ray data", p.name)); } }
+    if !pack.pin_file().chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) || pack.pin_file().is_empty() || ["v", "sv", "vh", "svh", "simsch"].contains(&pack.pin_file()) { bad("constraints.file".into(), format!("`{}` is not a file ending for pins (small letters and digits, without the dot)", pack.pin_file())); }
+    for (k, f) in &pack.files {
+        let plain = f.replace("{top}", "");
+        if !k.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_') || k.is_empty() || (k != "bit" && PLACEHOLDERS.contains(&k.as_str())) { bad(format!("files.{k}"), "the name must be `bit` or a new one of small letters, digits and _".into()); }
+        else if !f.contains("{top}") || !plain.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')) || !plain.contains('.') { bad(format!("files.{k}"), format!("`{f}` must be a file name with an ending and with {{top}} in it")); }
+    }
+    // a setting one part has, every part needs: a missing one would be found only when that part is built
+    let keys: std::collections::BTreeSet<&String> = pack.parts.iter().flat_map(|p| p.settings.keys()).collect();
+    for p in &pack.parts { for k in &keys { if !p.settings.contains_key(*k) { bad(format!("parts[{}].settings.{k}", p.name), "is missing (another part of the pack has it)".into()); } } }
+}
+
+fn check_step(rep: &mut CheckReport, name: &str, s: &StepDef, dir: &Path, pack: &DevicePack) {
+    let known = |n: &str| pack.knows(n);
+    if let Some(p) = &s.program { if !inside(p) { rep.push(PackError::new("PCK-005", format!("flow.{name}.program"), format!("`{p}` is not a path inside the tool bundle"))); } }
+    else if !TOOL_IDS.contains(&s.tool.as_str()) {
         rep.push(PackError::new("PCK-006", format!("flow.{name}.tool"), format!("tool id `{}` is not in the registry ({})", s.tool, TOOL_IDS.join(", "))));
     }
     let mut texts: Vec<(&str, &String)> = s.args.iter().map(|a| ("args", a)).collect();
     for (k, v) in [("stdin", &s.stdin), ("stdout", &s.stdout), ("output", &s.output), ("sim_models", &s.sim_models)] { if let Some(v) = v { texts.push((k, v)); } }
     for (k, t) in texts {
-        if let Err(bad) = placeholders_of(t) { rep.push(PackError::new("PCK-007", format!("flow.{name}.{k}"), format!("unknown placeholder `{{{bad}}}`"))); }
+        if let Err(bad) = placeholders_of(t, &known) { rep.push(PackError::new("PCK-007", format!("flow.{name}.{k}"), format!("unknown placeholder `{{{bad}}}`"))); }
     }
     if let Some(script) = &s.script {
         let path = match packcheck::contained(dir, script) {
@@ -359,7 +428,7 @@ fn check_step(rep: &mut CheckReport, name: &str, s: &StepDef, dir: &Path) {
         match crate::fsx::read_to_string(&path) {
             Err(_) => rep.push(PackError::new("PCK-005", script.clone(), "the template file is missing")),
             Ok(t) => {
-                if let Err(bad) = placeholders_of(&t) { rep.push(PackError::new("PCK-007", script.clone(), format!("unknown placeholder `{{{bad}}}`"))); }
+                if let Err(bad) = placeholders_of(&t, &known) { rep.push(PackError::new("PCK-007", script.clone(), format!("unknown placeholder `{{{bad}}}`"))); }
                 for (n, why) in packcheck::check_template(&t) { rep.push(PackError::new("PCK-022", format!("{script}:{n}"), why)); }
             }
         }
@@ -381,7 +450,7 @@ pub fn check_device_pack(dir: &Path, opts: &CheckOpts) -> (Option<DevicePack>, C
         Err(e) => { rep.push(PackError::new("PCK-008", "pack.json", format!("is not valid JSON: {e}"))); return (None, rep); }
     };
     match v.get("pack_format").and_then(|x| x.as_u64()) {
-        Some(f) if f > 1 => { rep.push(PackError::new("PCK-001", "pack_format", format!("is {f}; this SIMILERA reads pack_format 1 (the pack was made for a newer SIMILERA)"))); return (None, rep); }
+        Some(f) if f > PACK_FORMAT => { rep.push(PackError::new("PCK-001", "pack_format", format!("is {f}; this SIMILERA reads pack_format 1 to {PACK_FORMAT} (the pack was made for a newer SIMILERA)"))); return (None, rep); }
         Some(_) => {}
         None => { rep.push(PackError::new("PCK-008", "pack_format", "is missing or not a number")); return (None, rep); }
     }
@@ -405,16 +474,17 @@ pub fn check_device_pack(dir: &Path, opts: &CheckOpts) -> (Option<DevicePack>, C
     if !incomplete.is_empty() { rep.push(PackError::new("PCK-009", "pack.json", format!("incomplete: `{SENTINEL}` in {}", incomplete.join(", ")))); }
 
     // flow
+    check_format(&mut rep, &pack);
     if let Some(f) = &pack.flow {
-        check_step(&mut rep, "synth", &f.synth, dir);
-        if let Some(n) = &f.netlist { check_step(&mut rep, "netlist", n, dir); }
-        check_step(&mut rep, "place_route", &f.place_route, dir);
-        check_step(&mut rep, "bitstream", &f.bitstream, dir);
+        check_step(&mut rep, "synth", &f.synth, dir, &pack);
+        if let Some(n) = &f.netlist { check_step(&mut rep, "netlist", n, dir, &pack); }
+        check_step(&mut rep, "place_route", &f.place_route, dir, &pack);
+        check_step(&mut rep, "bitstream", &f.bitstream, dir, &pack);
     }
     if !TOOL_IDS.contains(&pack.programmer.tool.as_str()) {
         rep.push(PackError::new("PCK-006", "programmer.tool", format!("tool id `{}` is not in the registry", pack.programmer.tool)));
     }
-    if let Err(bad) = placeholders_of(&pack.xray_db) { rep.push(PackError::new("PCK-007", "xray_db", format!("unknown placeholder `{{{bad}}}`"))); }
+    if let Some(Err(bad)) = pack.xray_db.as_deref().map(|x| placeholders_of(x, &|n| pack.knows(n))) { rep.push(PackError::new("PCK-007", "xray_db", format!("unknown placeholder `{{{bad}}}`"))); }
     for (i, c) in pack.programmer.idcodes.iter().enumerate() {
         if c.idcode != SENTINEL && parse_idcode(&c.idcode).is_none() {
             rep.push(PackError::new("PCK-018", format!("programmer.idcodes[{i}].idcode"), format!("`{}` is neither 32-bit hex (0x...) nor `{SENTINEL}`", c.idcode)));
@@ -611,7 +681,10 @@ pub struct Ctx {
     pub xdc: Option<PathBuf>,
     pub freq: f32,
     pub chipdb: PathBuf,
-    pub xray_db: PathBuf,
+    pub xray_db: Option<PathBuf>,
+    /// the pack's own file names and the part's settings (format 2)
+    pub files: BTreeMap<String, String>,
+    pub settings: BTreeMap<String, String>,
     pub sim_models: Option<PathBuf>,
     pub read_sources: String,
     /// the level `{verbosity_args}` is filled for (nothing at `normal`; per tool otherwise: `verbosity::args`)
@@ -659,13 +732,15 @@ impl Ctx {
         Ctx {
             part: cfg.part.clone(), top, build: cfg.build.clone(), project: cfg.dir.clone(), bundle: tools.root.clone(),
             pack_dir: pack_dir.map(|p| p.to_path_buf()), run: run.map(|p| p.to_path_buf()), xdc: cfg.xdc.clone(), freq: cfg.freq,
-            chipdb: cfg.chipdb.clone(), xray_db: tools.prjxray.clone(), sim_models: None, read_sources: rs, verbosity: Level::Normal,
+            chipdb: cfg.chipdb.clone(), xray_db: Some(tools.prjxray.clone()), files: Default::default(), settings: Default::default(), sim_models: None, read_sources: rs, verbosity: Level::Normal,
         }
     }
 
     fn value(&self, name: &str) -> Result<Val, PackError> {
         let top = &self.top;
         let none = |what: &str| PackError::new("PCK-007", format!("{{{name}}}"), format!("has no value here: {what}"));
+        if let Some(k) = name.strip_prefix("settings.") { return self.settings.get(k).map(|v| Val::Text(v.clone())).ok_or_else(|| none("the part has no such setting")); }
+        if let Some(f) = self.files.get(name) { return Ok(Val::Path(self.build.join(f.replace("{top}", top)))); }
         Ok(match name {
             "part" => Val::Text(self.part.clone()),
             "top" => Val::Text(top.clone()),
@@ -681,8 +756,8 @@ impl Ctx {
             "placed" => Val::Path(crate::floorplan::placed_path(&self.build, top)),
             "stat" => Val::Path(self.build.join("stat.txt")),
             // no constraints file: the placeholder is an empty path, and flow.rs refuses the implementation step before any tool starts
-            "xdc" => Val::Path(self.xdc.clone().unwrap_or_default()),
-            "xray_db" => Val::Path(self.xray_db.clone()),
+            "xdc" | "pins" => Val::Path(self.xdc.clone().unwrap_or_default()),
+            "xray_db" => Val::Path(self.xray_db.clone().ok_or_else(|| none("the pack names no X-Ray data"))?),
             "sim_models" => Val::Path(self.sim_models.clone().ok_or_else(|| none("the pack has no netlist step"))?),
             "build" => Val::Path(self.build.clone()),
             "project" => Val::Path(self.project.clone()),
@@ -732,7 +807,10 @@ impl Ctx {
     pub fn expand_args(&self, tool_id: &str, args: &[String]) -> Result<Vec<String>, PackError> {
         let mut v = vec![];
         for a in args {
-            if a == "{verbosity_args}" { v.extend(verbosity::args(tool_id, self.verbosity)); } else { v.push(self.expand(a, false)?); }
+            if a == "{verbosity_args}" { v.extend(verbosity::args(tool_id, self.verbosity)); }
+            // a part's setting that is a whole argument stands for its words: none, one or more options
+            else if a.starts_with("{settings.") && a.find('}') == Some(a.len() - 1) { v.extend(self.expand(a, false)?.split_whitespace().map(str::to_string)); }
+            else { v.push(self.expand(a, false)?); }
         }
         Ok(v)
     }
@@ -748,7 +826,7 @@ pub struct PackRef { pub id: String, pub revision: u32, pub pack_json_sha256: St
 
 /// A tool id (from the registry) with its expanded arguments and the files the runner redirects (no shell redirection is needed).
 #[derive(Clone, Debug, PartialEq)]
-pub struct ToolCall { pub tool_id: String, pub args: Vec<String>, pub stdin: Option<PathBuf>, pub stdout: Option<PathBuf> }
+pub struct ToolCall { pub tool_id: String, /** the program when the pack names it */ pub program: Option<PathBuf>, pub args: Vec<String>, pub stdin: Option<PathBuf>, pub stdout: Option<PathBuf> }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct XdcDialect { pub name: String, pub dict_form_rejected: bool }
@@ -767,6 +845,15 @@ pub struct ResolvedFlow {
     pub synth_template: PathBuf, pub netlist_template: Option<PathBuf>,
     pub synth_script: String, pub netlist_script: Option<String>,
     pub synth: ToolCall, pub netlist: Option<ToolCall>, pub place_route: ToolCall, pub bitstream: ToolCall,
+    /// what the implementation step hands to the bitstream step, and the file that is loaded into the board
+    pub routed: PathBuf, pub bit: PathBuf,
+    /// the target frequency when the pin file names none: the board's clock (`board=`), else 100 MHz
+    pub freq_mhz: f32,
+    /// the family needs X-Ray data (checked before any tool starts)
+    pub needs_xray: bool,
+    /// ending of the pin file, without the dot
+    pub pin_file: String,
+    pub files: BTreeMap<String, String>, pub settings: BTreeMap<String, String>,
     pub sim_models: Option<PathBuf>,
     pub xdc_dialect: XdcDialect,
     /// `(IDCODE as 0x... text, part prefix)`; a sentinel IDCODE stays as the sentinel (the part guard treats it as unknown)
@@ -824,9 +911,10 @@ fn parts_detail(pack: &DevicePack, present: &dyn Fn(&ChipdbDef) -> bool) -> Stri
     }).collect::<Vec<_>>().join(", ")
 }
 
+/// The folders in `d`: the shipped boards in the order of the program's own list, then the others by name.
 fn sorted_subdirs(d: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = crate::fsx::read_dir(d).map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.fs_is_dir()).collect()).unwrap_or_default();
-    v.sort();
+    v.sort_by_key(|p| (crate::board::BUILTIN.iter().position(|b| b.0 == folder_name(p)).unwrap_or(usize::MAX), p.clone()));
     v
 }
 fn folder_name(d: &Path) -> String { d.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default() }
@@ -834,16 +922,18 @@ fn folder_name(d: &Path) -> String { d.file_name().map(|n| n.to_string_lossy().t
 impl Registry {
     fn empty(tools: Tools) -> Registry { Registry { tools, packs: vec![], boards: vec![], board_texts: Default::default(), board_dirs: Default::default(), problems: vec![], entries: vec![] } }
 
-    /// The pack embedded in the program (Artix-7) and the two Nexys A7 board packs; nothing is read from disk.
+    /// The device packs and boards embedded in the program; nothing is read from disk.
     pub fn builtin(tools: Tools) -> Registry {
-        let pack = DevicePack::parse(ARTIX7_PACK_JSON).expect("the shipped artix7 pack.json parses (unit test pack_artix7_json)");
-        let incomplete = ARTIX7_PACK_JSON.contains(SENTINEL);
         let mut reg = Registry::empty(tools);
         let cdir = reg.tools.chipdb_dir.clone();
+        for (json, synth, netlist) in BUILTIN {
+        let pack = DevicePack::parse(json).expect("the shipped pack.json parses (unit tests)");
+        let incomplete = json.contains(SENTINEL);
         let detail = parts_detail(&pack, &|c| cdir.join(Path::new(&c.file).file_name().unwrap_or_default()).fs_is_file());
         reg.entries.push(ListEntry { kind: "device".into(), id: pack.id.clone(), folder: "(built in)".into(), title: pack.title.clone(), detail, state: if incomplete { EntryState::Incomplete } else { EntryState::Ok }, reasons: vec![] });
-        reg.packs.push(Loaded { pack, dir: None, synth_tpl: ARTIX7_SYNTH_TPL.into(), netlist_tpl: Some(ARTIX7_NETLIST_TPL.into()), sha: sha256_hex(ARTIX7_PACK_JSON.as_bytes()), pack_json: ARTIX7_PACK_JSON.into(), incomplete });
-        for t in [crate::board::NEXYS_A7_100, crate::board::NEXYS_A7_50] {
+        reg.packs.push(Loaded { pack, dir: None, synth_tpl: synth.to_string(), netlist_tpl: Some(netlist.to_string()), sha: sha256_hex(json.as_bytes()), pack_json: json.to_string(), incomplete });
+        }
+        for (_, t) in crate::board::BUILTIN {
             let inc = t.contains("\"incomplete\"");
             if let Some(b) = board_info(t, inc) {
                 reg.entries.push(ListEntry { kind: "board".into(), id: b.id.clone(), folder: "(built in)".into(), title: b.title.clone(), detail: b.part.clone(), state: if inc { EntryState::Incomplete } else { EntryState::Ok }, reasons: vec![] });
@@ -957,7 +1047,7 @@ impl Registry {
             match self.boards.iter().find(|x| x.id == b) {
                 Some(bi) if bi.part != proj.part => return Err(PackError::new("PCK-014", "board", format!("board `{b}` is built on {}, the project part is {}", bi.part, proj.part))),
                 Some(_) => {}
-                None => return Err(PackError::new("PCK-004", "board", format!("no installed board `{b}`"))),
+                None => return Err(self.why_refused(&proj.part, b).unwrap_or_else(|| PackError::new("PCK-004", "board", format!("no installed board `{b}`")))),
             }
         }
         if let Some(id) = proj.get("pack").filter(|s| !s.is_empty()) {
@@ -971,6 +1061,23 @@ impl Registry {
             1 => Ok(listing[0]),
             _ => Err(PackError::new("PCK-015", "part", format!("{} packs list the part {}: set `pack=` in similera.proj", listing.len(), proj.part))),
         }
+    }
+
+    /// A board can be missing because the check refused it, or the device pack it needs (a chip database of another version): that reason is told.
+    fn why_refused(&self, part: &str, board: &str) -> Option<PackError> {
+        let pack = builtin_of(part).map(|p| p.id.as_str());
+        [pack, Some(board)].into_iter().flatten().find_map(|id| self.problems.iter().find(|(n, _)| n.rsplit(['/', '\\']).next() == Some(id))).map(|(_, e)| e.clone())
+    }
+
+    /// The pack that builds a part: the one the project names, else the first that lists the part.
+    fn pack_of(&self, part: &str, pack: Option<&str>) -> Option<&Loaded> {
+        self.packs.iter().filter(|l| l.pack.part(part).is_some()).find(|l| pack.map_or(true, |id| id.is_empty() || l.pack.id == id))
+    }
+    /// For a part of a family without X-Ray data: the chip database its build uses.
+    pub fn chipdb_without_xray(&self, part: &str) -> Option<PathBuf> {
+        let l = self.pack_of(part, None).filter(|l| l.pack.xray_db.is_none())?;
+        let c = l.pack.chipdb_of(l.pack.part(part)?)?;
+        Some(l.dir.as_ref().map(|d| d.join(&c.file)).filter(|f| f.fs_is_file()).unwrap_or_else(|| self.tools.chipdb_dir.join(Path::new(&c.file).file_name().unwrap_or_default())))
     }
 
     pub fn resolve(&self, proj: &Project) -> Result<ResolvedFlow, PackError> { self.resolve_at(proj, Level::Normal) }
@@ -987,17 +1094,23 @@ impl Registry {
         let base = Path::new(&cdb.file).file_name().map(|n| n.to_os_string()).unwrap_or_default();
         let in_pack = l.dir.as_ref().map(|d| d.join(&cdb.file)).filter(|f| f.fs_is_file());
         ctx.chipdb = in_pack.unwrap_or_else(|| self.tools.chipdb_dir.join(&base));
-        ctx.xray_db = PathBuf::from(ctx.expand(&p.xray_db, false)?);
+        ctx.xray_db = p.xray_db.as_ref().map(|x| ctx.expand(x, false)).transpose()?.map(PathBuf::from);
+        (ctx.files, ctx.settings) = (p.files.clone(), part.settings.clone());
+        if crate::flow::pin_file_mhz(proj).is_none() { if let Some(b) = proj.get("board").and_then(|b| self.board_pack(b)).filter(|b| b.clock.mhz > 0.0) { ctx.freq = b.clock.mhz as f32; } }
         if let Some(n) = &flow.netlist { if let Some(sm) = &n.sim_models { ctx.sim_models = Some(PathBuf::from(ctx.expand(sm, false)?)); } }
         let call = |s: &StepDef| -> Result<ToolCall, PackError> {
             Ok(ToolCall {
-                tool_id: s.tool.clone(), args: ctx.expand_args(&s.tool, &s.args)?,
+                tool_id: s.tool.clone(), program: s.program.as_ref().map(|p| self.tools.root.join(p)), args: ctx.expand_args(&s.tool, &s.args)?,
                 stdin: s.stdin.as_ref().map(|x| ctx.expand(x, false)).transpose()?.map(PathBuf::from),
                 stdout: s.stdout.as_ref().map(|x| ctx.expand(x, false)).transpose()?.map(PathBuf::from),
             })
         };
         let tpl_path = |f: &Option<String>| f.as_ref().map(|f| match &l.dir { Some(d) => d.join(f), None => PathBuf::from(format!("builtin:{}/{}", p.id, f)) });
         let netlist = flow.netlist.as_ref().map(|n| call(n)).transpose()?;
+        // the files the steps write: a program that writes to its standard output or reads the routed design from its standard input names them there
+        let file = |names: [&Option<String>; 2], default: &str| -> Result<PathBuf, PackError> { Ok(PathBuf::from(ctx.expand(names.into_iter().flatten().next().map_or(default, |s| s.as_str()), false)?)) };
+        let routed = file([&flow.place_route.output, &flow.bitstream.stdin], "{fasm}")?;
+        let bit = file([&flow.bitstream.output, &flow.bitstream.stdout], "{bit}")?;
         // the files of the run's snapshot (`runs/<id>/inputs/pack/`): the manifest and the templates as they were when the run started
         let mut snapshot: Vec<(String, String)> = vec![("pack.json".into(), l.pack_json.clone())];
         if let Some(f) = &flow.synth.script { snapshot.push((f.clone(), l.synth_tpl.clone())); }
@@ -1010,7 +1123,8 @@ impl Registry {
             netlist_template: tpl_path(&flow.netlist.as_ref().and_then(|n| n.script.clone())),
             synth_script: ctx.fill_script(&l.synth_tpl)?,
             netlist_script: l.netlist_tpl.as_ref().map(|t| ctx.fill_script(t)).transpose()?,
-            synth: call(&flow.synth)?, netlist, place_route: call(&flow.place_route)?, bitstream: call(&flow.bitstream)?,
+            synth: call(&flow.synth)?, netlist, place_route: call(&flow.place_route)?, bitstream: call(&flow.bitstream)?, routed, bit,
+            freq_mhz: ctx.freq, needs_xray: p.xray_db.is_some(), pin_file: p.pin_file().to_string(), files: ctx.files.clone(), settings: ctx.settings.clone(),
             sim_models: ctx.sim_models.clone(),
             xdc_dialect: XdcDialect { name: p.constraints.as_ref().map(|c| c.dialect.clone()).unwrap_or_default(), dict_form_rejected: p.constraints.as_ref().map_or(false, |c| c.dict_form == "rejected") },
             idcodes: p.programmer.idcodes.iter().map(|i| (i.idcode.clone(), i.part.clone())).collect(),
@@ -1090,6 +1204,61 @@ pub fn install_registry(r: Registry) { if let Ok(mut g) = INSTALLED.lock() { *g 
 
 /// Runs `f` on the installed registry; `None` when none was installed (then the built-in boards are the choice).
 pub fn installed<R>(f: impl FnOnce(&Registry) -> R) -> Option<R> { INSTALLED.lock().ok().and_then(|g| g.as_ref().map(f)) }
+
+/// The ending of the pin file of a part's family, from the installed packs, else from the packs in the program; `xdc` when none lists the part.
+pub fn pin_file(part: &str, pack: Option<&str>) -> String { installed(|r| r.pack_of(part, pack).map(|l| l.pack.pin_file().to_string())).flatten().or_else(|| builtin_of(part).map(|p| p.pin_file().to_string())).unwrap_or_else(|| XDC.into()) }
+
+/// `f` on the installed pack that lists a part, else on the pack in the program.
+fn with_pack<R>(part: &str, f: impl Fn(&DevicePack) -> Option<R>) -> Option<R> { installed(|r| r.pack_of(part, None).and_then(|l| f(&l.pack))).flatten().or_else(|| builtin_of(part).and_then(&f)) }
+
+/// For a part of a family without X-Ray data: the id of its chip database and its package.
+pub fn chip_of(part: &str) -> Option<(String, String)> { with_pack(part, |p| if p.xray_db.is_some() { None } else { p.part(part).map(|d| (d.chipdb.clone(), d.package.clone())) }) }
+
+/// The name of one of the pack's own files in the build folder (`files`).
+pub fn file_name(part: &str, key: &str, top: &str) -> Option<String> { with_pack(part, |p| p.files.get(key).map(|f| f.replace("{top}", top))) }
+
+/// The pack in the program that lists a part.
+pub fn builtin_of(part: &str) -> Option<&'static DevicePack> {
+    static PACKS: std::sync::OnceLock<Vec<DevicePack>> = std::sync::OnceLock::new();
+    PACKS.get_or_init(|| BUILTIN.iter().filter_map(|b| DevicePack::parse(b.0).ok()).collect()).iter().find(|p| p.part(part).is_some())
+}
+
+/// Can a design for this part be loaded into a board? The pack of its family names the ways (`programmer.modes`); a part no pack lists is left to the
+/// loader's own checks.
+pub fn can_load(part: &str) -> bool {
+    let modes = |p: &DevicePack| p.programmer.modes.iter().any(|m| m == "sram") && !p.parts.iter().any(|x| x.name == part && x.no_load);
+    installed(|r| r.pack_of(part, None).map(|l| modes(&l.pack))).flatten().or_else(|| builtin_of(part).map(modes)).unwrap_or(true)
+}
+
+/// The chip a Gowin part is in the table of chip numbers (`hw::IDCODES`), for example `GW1N-9C`; None: a part of another maker.
+pub fn gowin_chip(part: &str) -> Option<String> {
+    let chip = |p: &DevicePack| if p.family == "gowin" { p.parts.iter().find(|x| x.name == part).and_then(|x| x.settings.get("family").cloned()) } else { None };
+    installed(|r| r.pack_of(part, None).map(|l| chip(&l.pack))).flatten().or_else(|| builtin_of(part).map(chip)).flatten()
+}
+
+/// The name of the bitstream file of a part's pack for the top module `top`.
+pub fn bit_name_of(part: &str, top: &str) -> String {
+    installed(|r| r.pack_of(part, None).map(|l| l.pack.bit_name(top))).flatten().or_else(|| builtin_of(part).map(|p| p.bit_name(top))).unwrap_or_else(|| format!("{top}.bit"))
+}
+
+/// The file Generate Bitstream writes for a project: `build/<top>.bit`, or the name the part's pack gives it.
+pub fn bit_file(proj: &Project) -> PathBuf {
+    proj.dir.join("build").join(of_pack(proj, |p| p.bit_name(&proj.top)).unwrap_or_else(|| format!("{}.bit", proj.top)))
+}
+
+/// `f` of the pack a project's part belongs to: the installed one, else the one in the program.
+fn of_pack<T>(proj: &Project, f: impl Fn(&DevicePack) -> T) -> Option<T> {
+    installed(|r| r.pack_of(&proj.part, proj.get("pack")).map(|l| f(&l.pack))).flatten().or_else(|| builtin_of(&proj.part).map(&f))
+}
+
+/// The file Run Implementation writes for the bitstream step: `build/<top>.fasm`, or the pack's `routed` file.
+pub fn impl_file(proj: &Project) -> PathBuf {
+    let name = of_pack(proj, |p| p.files.get("routed").map(|f| f.replace("{top}", &proj.top))).flatten();
+    proj.dir.join("build").join(name.unwrap_or_else(|| format!("{}.fasm", proj.top)))
+}
+
+/// The tool of the bitstream step, as the run folders name it.
+pub fn bit_tool(proj: &Project) -> String { of_pack(proj, |p| p.flow.as_ref().map(|f| f.bitstream.tool.clone())).flatten().unwrap_or_else(|| "fpga-as".into()) }
 
 /// The resolver of the flow and the GUI: `default_registry`.
 pub struct DefaultResolver(pub Registry);
@@ -1181,7 +1350,15 @@ mod tests {
         assert_eq!(p.chipdbs.iter().map(|c| (c.id.as_str(), c.optional)).collect::<Vec<_>>(), vec![("chipdb-xc7a100t", false), ("chipdb-xc7a50t", true)]);
         // the IDCODE table is the one of hw.rs: only the 100T value, the 50T one is the sentinel
         assert_eq!(p.idcode_table(), vec![(0x0363_1093, "xc7a100t".to_string())]);
-        assert_eq!(crate::hw::IDCODES, &[(0x0363_1093u32, "xc7a100t")]);
+        assert_eq!(crate::hw::IDCODES[0], (0x0363_1093u32, "xc7a100t"));
+        let g = DevicePack::parse(GOWIN_PACK_JSON).unwrap();
+        assert_eq!(g.idcode_table(), [(1, "GW1N-9C"), (2, "GW2A-18"), (3, "GW1NSR-4C"), (4, "GW1NZ-1")].map(|(i, n)| (crate::hw::IDCODES[i].0, n.to_string())));
+        assert_eq!(g.chipdbs.iter().map(|c| c.optional).collect::<Vec<_>>(), [false, true, true, true], "a tool folder with the data of the 9K alone builds for the 9K");
+        for p in &g.parts { assert!(can_load(&p.name) == (p.name == "GW1NR-LV9QN88PC6/I5") && p.settings.contains_key("synth") && p.settings.contains_key("pins"), "{}", p.name); }
+        assert!(can_load("xc7a100tcsg324-1") && can_load("xc7a50tcsg324-1"), "of the Tang Nanos only the 9K was loaded on a board");
+        assert_eq!((gowin_chip("GW1NR-LV9QN88PC6/I5").as_deref(), gowin_chip("xc7a100tcsg324-1")), (Some("GW1N-9C"), None));
+        assert_eq!((bit_name_of("GW1NR-LV9QN88PC6/I5", "t").as_str(), bit_name_of("xc7a100tcsg324-1", "t").as_str()), ("t.fs", "t.bit"));
+        assert_eq!((pin_file("GW1NR-LV9QN88PC6/I5", None).as_str(), pin_file("xc7a100tcsg324-1", None).as_str()), ("cst", "xdc"));
         assert_eq!(p.programmer.idcodes[1].idcode, SENTINEL);
     }
 
@@ -1297,7 +1474,7 @@ mod tests {
 
     #[test]
     fn basic_faults_get_their_pck_ids() {
-        only_error(&edit("fmt", |v| v["pack_format"] = Value::from(2)), "PCK-001");
+        only_error(&edit("fmt", |v| v["pack_format"] = Value::from(3)), "PCK-001");
         only_error(&edit("kind", |v| v["kind"] = Value::from("board")), "PCK-017");
         only_error(&edit("tool", |v| v["flow"]["synth"]["tool"] = Value::from("bash")), "PCK-006");
         only_error(&edit("ph", |v| v["flow"]["place_route"]["args"][1] = Value::from("{nonsense}")), "PCK-007");
@@ -1308,6 +1485,28 @@ mod tests {
         let rep = edit("sent", |v| v["title"] = Value::from("Could not verify"));
         only_error(&rep, "PCK-008");
         assert_eq!(rep.warnings.len(), 1);
+    }
+
+    /// The format 2 keys: refused in a format 1 pack, each checked in a format 2 pack; a Xilinx 7-series part always needs its X-Ray data.
+    #[test]
+    fn format_two_keys() {
+        fn two(tag: &str, f: impl FnOnce(&mut Value)) -> CheckReport { edit(tag, |v| { v["pack_format"] = Value::from(2); f(v) }) }
+        assert!(two("f2", |_| ()).ok(), "the same pack is valid as format 2");
+        only_error(&edit("f1x", |v| { v.as_object_mut().unwrap().remove("xray_db"); }), "PCK-008");
+        only_error(&two("f2x", |v| { v.as_object_mut().unwrap().remove("xray_db"); v["flow"]["bitstream"]["args"] = serde_json::json!([]); }), "PCK-008");
+        only_error(&edit("f1p", |v| v["flow"]["synth"]["program"] = Value::from("a/b.exe")), "PCK-008");
+        only_error(&edit("f1f", |v| v["files"] = serde_json::json!({ "bit": "{top}.fs" })), "PCK-008");
+        only_error(&edit("f1c", |v| v["constraints"]["file"] = Value::from("cst")), "PCK-008");
+        // a tool of the pack's own needs a program, and the program lies in the bundle
+        only_error(&two("f2t", |v| v["flow"]["bitstream"]["tool"] = Value::from("packer")), "PCK-006");
+        assert!(two("f2p", |v| { v["flow"]["bitstream"]["tool"] = Value::from("packer"); v["flow"]["bitstream"]["program"] = Value::from("x/packer.exe"); }).ok());
+        for bad in ["../x.exe", "C:/x.exe", "/x.exe", ""] { only_error(&two("f2o", |v| v["flow"]["bitstream"]["program"] = Value::from(bad)), "PCK-005"); }
+        for bad in [("bit", "x.fs"), ("bit", "../{top}.fs"), ("bit", "{top}"), ("json", "{top}.j"), ("A b", "{top}.x")] { only_error(&two("f2f", |v| v["files"] = serde_json::json!({ bad.0: bad.1 })), "PCK-008"); }
+        for bad in ["", ".cst", "v", "CST"] { only_error(&two("f2c", |v| v["constraints"]["file"] = Value::from(bad)), "PCK-008"); }
+        // `{settings.x}`: unknown everywhere, known everywhere, missing in one part
+        only_error(&two("f2s", |v| v["flow"]["place_route"]["args"][1] = Value::from("{settings.family}")), "PCK-007");
+        assert!(two("f2a", |v| for p in v["parts"].as_array_mut().unwrap() { p["settings"] = serde_json::json!({ "family": "x" }); }).ok());
+        only_error(&two("f2m", |v| v["parts"][0]["settings"] = serde_json::json!({ "family": "x" })), "PCK-008");
     }
 
     #[test]
@@ -1367,7 +1566,7 @@ mod tests {
         let ctx = Ctx {
             part: "xc7a100tcsg324-1".into(), top: "t".into(), build: PathBuf::from("C:\\p\\build"), project: PathBuf::from("C:\\p"), bundle: PathBuf::from("C:\\b"),
             pack_dir: None, run: None, xdc: Some(PathBuf::from("C:\\p\\t.xdc")), freq: 100.0, chipdb: PathBuf::from("C:\\b\\data\\chipdb\\c.bin"),
-            xray_db: PathBuf::from("C:\\b\\x"), sim_models: None, read_sources: "read_verilog a.v".into(), verbosity: Level::Normal,
+            xray_db: Some(PathBuf::from("C:\\b\\x")), files: Default::default(), settings: Default::default(), sim_models: None, read_sources: "read_verilog a.v".into(), verbosity: Level::Normal,
         };
         let e = |s: &str| ctx.expand(s, false).unwrap();
         assert_eq!(e("{build}/pnr.log"), PathBuf::from("C:\\p\\build").join("pnr.log").display().to_string());
@@ -1392,8 +1591,8 @@ mod tests {
 
     #[test]
     fn placeholders_in_the_table_are_all_known() {
-        for p in PLACEHOLDERS { assert!(placeholders_of(&format!("x{{{p}}}y")).is_ok(), "{p}"); }
-        assert_eq!(placeholders_of("{a}").unwrap_err(), "a");
+        for p in PLACEHOLDERS { assert!(placeholders_of(&format!("x{{{p}}}y"), &|n| PLACEHOLDERS.contains(&n)).is_ok(), "{p}"); }
+        assert_eq!(placeholders_of("{a}", &|n| PLACEHOLDERS.contains(&n)).unwrap_err(), "a");
     }
 
     #[test]
@@ -1401,12 +1600,13 @@ mod tests {
         let tools = Tools::from_bundle(Path::new("C:/bundle"));
         let r = BuiltinArtix7Resolver::new(tools.clone());
         let d = r.devices();
-        assert_eq!(d.len(), 1);
+        assert_eq!(d.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(), ["artix7", "gowin"]);
         assert_eq!(d[0].parts.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), vec!["xc7a100tcsg324-1", "xc7a50tcsg324-1"]);
         assert!(d[0].incomplete);
         let b = r.boards();
         assert_eq!(b.iter().map(|x| (x.id.as_str(), x.part.as_str(), x.device_pack.as_str())).collect::<Vec<_>>(),
-            vec![("nexys_a7_100", "xc7a100tcsg324-1", "artix7"), ("nexys_a7_50", "xc7a50tcsg324-1", "artix7")]);
+            vec![("nexys_a7_100", "xc7a100tcsg324-1", "artix7"), ("nexys_a7_50", "xc7a50tcsg324-1", "artix7"), ("tang_nano_9k", "GW1NR-LV9QN88PC6/I5", "gowin"),
+                ("tang_nano_20k", "GW2AR-LV18QN88C8/I7", "gowin"), ("tang_nano_4k", "GW1NSR-LV4CQN48PC6/I5", "gowin"), ("tang_nano_1k", "GW1NZ-LV1QN48C6/I5", "gowin")]);
         // the disk resolver reads the same shipped folders and ends with the same lists
         let disk = DiskResolver::new(&pack_dir().parent().unwrap().to_path_buf(), &boards_dir(), tools);
         assert!(disk.0.problems.is_empty(), "{:?}", disk.0.problems);
